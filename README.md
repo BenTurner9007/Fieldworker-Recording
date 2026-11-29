@@ -59,10 +59,27 @@ To remove someone, tap ✕ next to their name. Their access stops straight away,
 | Relationships for a Harris matrix | The `fw_relationships` view: one row per relationship |
 | Live layer in **QGIS** | Layer → Add Layer → **PostgreSQL**. Details are in Supabase under **Connect → Session pooler**. Set SSL mode to *require* and add any `fw_` view. Each view has a `geom` point column in EPSG:27700. |
 | **ArcGIS Pro** | Same connection details, via **Insert → Connections → New Database Connection** (PostgreSQL). Or export GeoJSON from the app. |
+| Photos in QGIS | See [Seeing photos in QGIS](#seeing-photos-in-qgis) below |
 | One project from a phone | In the app: **Export** tab → CSV / GeoJSON / backup. This works offline. |
 | Everything, raw | The `fw_projects`, `fw_records` and `fw_files` tables. Photos are in **Storage → fieldwork-photos**. |
 
 Deleting in the app only flags a record (`deleted = true`), so it can be recovered from the database.
+
+### Seeing photos in QGIS
+
+Photo images are stored privately, so QGIS can't fetch them directly. Download them into a folder instead, and point QGIS at it:
+
+1. In the app: **Export → Download photos**. Unzip the file into a folder, e.g. `C:\Sites\LEI26\photos`. Every image is named like `LEI26_P12_3f9a1c2e.jpg`.
+2. In QGIS, add **`fw_photo_files`** (one point per image, from the database) or the app's GeoJSON export (`photo_file` field).
+3. Layer **Properties → Attributes Form** → click **`file_name`** (or `photo_file`) → Widget type **Attachment**:
+   - **Default path:** your photos folder
+   - **Store path as:** *Relative to default path*
+   - **Integrated document viewer:** *Image*
+4. Use the **Identify** tool (or open the attribute form) on a point to see the photo.
+
+Optional map tip: in Layer **Properties → Display**, set HTML map tip to `<img src="file:///C:/Sites/LEI26/photos/[% "file_name" %]" width="300">` and turn on **View → Show Map Tips**.
+
+Re-download the ZIP after new photos are taken.
 
 ### Good to know (Supabase free plan)
 

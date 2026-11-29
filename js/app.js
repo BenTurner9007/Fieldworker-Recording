@@ -1,7 +1,7 @@
 import { db, uid } from './db.js';
 import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL } from './schema.js';
 import { wgs84ToBNG, toGridRef } from './osgb.js';
-import { registerCSV, projectGeoJSON, projectBackup, importBackup, download } from './export.js';
+import { registerCSV, projectGeoJSON, projectBackup, importBackup, download, photosZip } from './export.js';
 import { checkMatrix } from './matrix.js';
 import * as sync from './sync.js';
 
@@ -233,6 +233,11 @@ function renderExport($el, project, counts) {
         <button class="btn" id="geojson">Download GeoJSON</button>
       </div>
       <div class="panel">
+        <h3>Photos (ZIP)</h3>
+        <p>Every photo image, named like <code>${esc(safe)}_P12_3f9a1c2e.jpg</code>, plus the photo register. Unzip into a folder and QGIS can show each photo when you click its point (see the README).${cloud.enabled ? ' Photos taken on other phones are downloaded, so you need signal.' : ''}</p>
+        <button class="btn" id="photos-zip" ${counts.photo ? '' : 'disabled'}>Download photos</button>
+      </div>
+      <div class="panel">
         <h3>Backup</h3>
         <p>A single file containing the whole project, including photos. Use it to move a project between devices or to archive it. <strong>Back up at the end of every day.</strong></p>
         <div class="row wrap">
@@ -251,6 +256,18 @@ function renderExport($el, project, counts) {
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
     download(`${safe}_backup_${stamp}.json`, await projectBackup(project, { includePhotos }), 'application/json');
     pref.set(`backup:${project.id}`, new Date().toISOString());
+  };
+  document.getElementById('photos-zip').onclick = async (e) => {
+    const btn = e.target;
+    btn.disabled = true;
+    try {
+      const { blob, count, missing } = await photosZip(project, (i, n) => (btn.textContent = `Preparing ${i} of ${n}…`));
+      download(`${safe}_photos.zip`, blob);
+      toast(missing ? `${count} photos saved — ${missing} couldn’t be downloaded (no signal?)` : `${count} photos saved`, missing ? 'err' : 'ok');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Download photos';
+    }
   };
   document.getElementById('backup').onclick = () => backup(true);
   document.getElementById('backup-lite').onclick = () => backup(false);

@@ -247,3 +247,28 @@ join public.fw_projects p on p.id = r.project_id
 cross join lateral jsonb_array_elements(coalesce(r.data -> 'relationships', '[]'::jsonb)) x
 where r.type = 'context' and not r.deleted and not p.deleted;
 grant select on public.fw_relationships to authenticated;
+
+-- One row per photo IMAGE, with the same file name the app's "Download photos" ZIP uses
+-- (see photoFileName in js/export.js). In QGIS, set file_name to an Attachment widget
+-- pointing at the unzipped folder to see each photo.
+drop view if exists public.fw_photo_files;
+create view public.fw_photo_files with (security_invoker = true) as
+select
+  f.id,
+  p.site_code,
+  'P' || r.number as photo,
+  regexp_replace(p.site_code, '[^A-Za-z0-9_-]+', '_', 'g') || '_P' || r.number || '_' || left(f.id, 8)
+    || case when f.mime ilike '%png%' then '.png' else '.jpg' end as file_name,
+  nullif(r.data ->> 'subject', '') as subject,
+  nullif(r.data ->> 'facing', '') as facing,
+  nullif(r.data ->> 'contexts', '') as contexts,
+  nullif(r.data ->> 'date', '')::date as record_date,
+  f.path as storage_path,
+  r.easting,
+  r.northing,
+  r.geom
+from public.fw_files f
+join public.fw_records r on r.id = f.record_id
+join public.fw_projects p on p.id = r.project_id
+where r.type = 'photo' and not f.deleted and not r.deleted and not p.deleted;
+grant select on public.fw_photo_files to authenticated;
