@@ -3,6 +3,7 @@ import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL } from './schema.js';
 import { wgs84ToBNG, toGridRef } from './osgb.js';
 import { registerCSV, projectGeoJSON, projectBackup, importBackup, download, photosZip } from './export.js';
 import { checkMatrix } from './matrix.js';
+import { renderPlan } from './plan.js';
 import * as sync from './sync.js';
 
 const { cloud } = sync;
@@ -158,7 +159,7 @@ async function viewProjectEdit(id) {
 async function viewProject(pid, tab) {
   const project = await db.get('projects', pid);
   if (!project || project.deleted) return notFound();
-  tab = TYPES[tab] || tab === 'export' || tab === 'matrix' ? tab : pref.get('tab', 'context');
+  tab = TYPES[tab] || ['export', 'matrix', 'plan'].includes(tab) ? tab : pref.get('tab', 'context');
   pref.set('tab', tab);
   setHeader(project.siteCode, '#/');
 
@@ -167,6 +168,7 @@ async function viewProject(pid, tab) {
 
   const tabs = [
     ...Object.entries(TYPES).map(([t, d]) => [t, `${d.plural} <span class="count">${counts[t]}</span>`]),
+    ['plan', 'Site plan'],
     ['matrix', 'Matrix'],
     ['export', 'Export'],
   ];
@@ -182,6 +184,22 @@ async function viewProject(pid, tab) {
   const $tab = document.getElementById('tab');
   if (tab === 'export') return renderExport($tab, project, counts);
   if (tab === 'matrix') return renderMatrix($tab, project, all.filter((r) => r.type === 'context'));
+  if (tab === 'plan') {
+    return renderPlan($tab, {
+      project, records: all, cloud: cloud.enabled && !!cloud.user,
+      href: (t, id) => `#/p/${pid}/${t}/${id}`,
+      onCheckOut: async (n, props) => {
+        const rec = {
+          id: uid(), projectId: pid, type: 'intervention', number: /^\d+$/.test(n) ? Number(n) : n,
+          recorder: pref.get('recorder') || cloud.member?.initials || '', date: today(), relationships: [],
+          notes: 'Number issued from the site plan (slot drawn in QGIS)',
+        };
+        await db.save('records', rec);
+        sync.syncSoon();
+        return rec;
+      },
+    });
+  }
   renderList($tab, project, tab, all.filter((r) => r.type === tab));
 }
 
@@ -797,7 +815,7 @@ window.addEventListener('offline', drawSyncStatus);
 // When other people's changes arrive, refresh the screen — but never under someone mid-edit.
 window.addEventListener('fw:changed', () => {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
-  const editing = parts[0] === 'project' || (parts[0] === 'p' && parts.length === 4);
+  const editing = parts[0] === 'project' || (parts[0] === 'p' && parts.length === 4) || (parts[0] === 'p' && parts[2] === 'plan');
   if (!editing && parts[0] !== 'team') route({ keepScroll: true });
 });
 window.addEventListener('fw:member', () => { if (location.hash === '#/team') viewTeam(); });

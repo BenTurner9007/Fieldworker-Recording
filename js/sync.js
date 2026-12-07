@@ -208,6 +208,7 @@ async function doSync() {
   try {
     await push();
     const changed = await pull();
+    for (const p of await db.projects()) await refreshSiteLayers(p).catch(() => {});
     setStatus('ok');
     if (changed) emit('fw:changed', { changed });
   } catch (err) {
@@ -293,6 +294,22 @@ async function apply(s, row) {
   }
   await db.put(s, fromRow[s](row, local));
   return true;
+}
+
+/**
+ * Download the QGIS layers (gis schema) for a site, for the Site plan tab, and keep
+ * them on the phone for offline use. Refreshed at most every 10 minutes unless forced.
+ */
+export async function refreshSiteLayers(project, force = false) {
+  const cur = await db.get('layers', project.siteCode);
+  if (!cloud.enabled || !cloud.user || !navigator.onLine) return cur || null;
+  if (!force && cur?.fetched && Date.now() - Date.parse(cur.fetched) < 10 * 60 * 1000) return cur;
+  const { data, error } = await cloud.client.rpc('fw_site_layers', { p_site_code: project.siteCode });
+  const rec = error
+    ? { ...(cur || {}), siteCode: project.siteCode, error: error.message, fetched: new Date().toISOString() }
+    : { siteCode: project.siteCode, layers: data || {}, error: '', fetched: new Date().toISOString() };
+  await db.put('layers', rec);
+  return rec;
 }
 
 /** Fetch a photo that another phone uploaded (and keep it for offline use). */

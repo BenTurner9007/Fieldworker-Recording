@@ -5,6 +5,7 @@
 //   projects  { id, siteCode, name, ... }
 //   records   { id, projectId, type, number, ... }   type = context|find|sample|photo|drawing
 //   files     { id, recordId, projectId, blob, name, mime, path }   photo images
+//   layers    { siteCode, layers, fetched }   QGIS layers for the Site plan (from the database)
 //
 // Bookkeeping fields on every item:
 //   updated    when it was last edited (ISO time)
@@ -13,7 +14,7 @@
 //   deleted    true = deleted, waiting to tell the database (when sharing is on)
 
 const DB_NAME = 'fieldworker-recording';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 /** Set by the app: who's signed in, and whether deletes need to be synced. */
 export const session = { email: '', sharing: false };
@@ -37,6 +38,9 @@ function open() {
       if (!db.objectStoreNames.contains('files')) {
         const s = db.createObjectStore('files', { keyPath: 'id' });
         s.createIndex('recordId', 'recordId');
+      }
+      if (!db.objectStoreNames.contains('layers')) {
+        db.createObjectStore('layers', { keyPath: 'siteCode' });
       }
     };
     req.onsuccess = () => resolve(req.result);
