@@ -5,6 +5,7 @@ import { db } from './db.js';
 import { TYPES } from './schema.js';
 import { wgs84ToBNG } from './osgb.js';
 import * as sync from './sync.js';
+import { shapeFields } from './shape-fields.js';
 import { symbolFor, drawSymbol, styleColour, mainColour, evalLabel, drawLabel } from './qgis-style.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -136,7 +137,8 @@ function buildLayers(rec) {
 
 /**
  * Render the Site plan into $el.
- * ctx = { project, records, cloud, createRecord(type, number, props, from) → Promise<record>, href(type, id) }
+ * ctx = { project, records, cloud, createRecord(type, number, props, from) → Promise<record>,
+ *         updateRecord(record, fields) → Promise<bool>, href(type, id) }
  */
 export async function renderPlan($el, ctx) {
   const { project, records } = ctx;
@@ -625,17 +627,25 @@ export async function renderPlan($el, ctx) {
         const saved = await sync.updateGisFeature(project, layer.name, p[form.key], changes);
         f.props = saved;
         // A number typed here that has no app record yet: create the record
-        const made = [];
+        const made = [], madeIds = new Set();
         for (const [key, type] of LINKS) {
           if (!(key in changes) || !bare(val(saved, key)) || findRecord(type, val(saved, key))) continue;
           const rec = await ctx.createRecord(type, val(saved, key), saved, `${layer.label} ${featureName(layer, f)}`);
+          madeIds.add(rec.id);
           made.push(`${TYPES[type].label.toLowerCase()} ${TYPES[type].prefix}${rec.number}`);
+        }
+        // Records this shape already points at: copy the edited values across
+        const updated = [];
+        for (const [key, type] of LINKS) {
+          const rec = findRecord(type, val(saved, key));
+          if (!rec || madeIds.has(rec.id)) continue;
+          if (await ctx.updateRecord(rec, shapeFields(type, saved, Object.keys(changes)))) updated.push(`${TYPES[type].label.toLowerCase()} ${TYPES[type].prefix}${rec.number}`);
         }
         f.sym = symbolFor(layer.style, saved); // a changed category may change its look
         state.editing = false;
         if ($goto.value) { const keep = $feat.value; fillFeatures($goto.value); $feat.value = keep; }
         draw(); showInfo();
-        ctx.toast?.(`Saved to GIS · ${Object.keys(changes).length} change${Object.keys(changes).length === 1 ? '' : 's'}${made.length ? ` · created ${made.join(', ')}` : ''}`);
+        ctx.toast?.(`Saved to GIS · ${Object.keys(changes).length} change${Object.keys(changes).length === 1 ? '' : 's'}${made.length ? ` · created ${made.join(', ')}` : ''}${updated.length ? ` · updated ${updated.join(', ')}` : ''}`);
       } catch (err) {
         $err.textContent = err.message; $err.hidden = false;
         btn.disabled = false; btn.textContent = 'Save to GIS';

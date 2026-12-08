@@ -1,6 +1,7 @@
 import { db, uid } from './db.js';
 import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL } from './schema.js';
 import { wgs84ToBNG, toGridRef } from './osgb.js';
+import { shapeFields } from './shape-fields.js';
 import { registerCSV, projectGeoJSON, projectBackup, importBackup, download, photosZip } from './export.js';
 import { checkMatrix } from './matrix.js';
 import { renderPlan } from './plan.js';
@@ -200,16 +201,20 @@ async function viewProject(pid, tab) {
           recorder: pref.get('recorder') || cloud.member?.initials || '', date: today(), relationships: [],
           notes: `Created from the site plan${from ? ` (${from})` : ''}`,
         };
-        const has = (k) => def.fields.some((f) => f.key === k);
-        const fill = { trench: 'trench_no', intervention: 'intervention_no', feature: 'feature_no', context: 'context_no' };
-        for (const [k, col] of Object.entries(fill)) {
-          const v = props[col] == null ? '' : String(props[col]).trim().replace(/^[A-Za-z]+\s*/, '');
-          if (k !== type && v && has(k)) rec[k] = v;
-        }
+        Object.assign(rec, shapeFields(type, props));
         await db.save('records', rec);
         all.push(rec);
         sync.syncSoon();
         return rec;
+      },
+      // A shape's attributes were edited: copy the changes into its app record
+      updateRecord: async (rec, fields) => {
+        const changed = Object.keys(fields).filter((k) => String(rec[k] ?? '') !== String(fields[k] ?? ''));
+        if (!changed.length) return false;
+        for (const k of changed) { if (fields[k] === '') delete rec[k]; else rec[k] = fields[k]; }
+        await db.save('records', rec);
+        sync.syncSoon();
+        return true;
       },
     });
   }
