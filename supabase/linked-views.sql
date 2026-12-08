@@ -39,6 +39,18 @@ declare
   layer_cols text[]; used text[]; joined text[]; joined_views text[]; sel text[]; joins text[];
   built text[] := '{}';
 begin
+  -- Private copies of the app views for the linked views to read. The app
+  -- views check the *user's* rights (security_invoker); these check the owner's,
+  -- so a QGIS/QField login like qfield_editor sees app fields through the
+  -- linked views without any access to the app tables themselves.
+  create schema if not exists fw_private;
+  revoke all on schema fw_private from public;
+  foreach t slice 1 in array types loop
+    if to_regclass('public.' || t[2]) is null then continue; end if;
+    execute format('drop view if exists fw_private.%I cascade', t[2]);
+    execute format('create view fw_private.%I as %s', t[2], pg_get_viewdef(('public.' || t[2])::regclass));
+  end loop;
+
   for r in
     select g.f_table_name as tab, g.f_geometry_column as geomcol, g.type as gtype
     from extensions.geometry_columns g
@@ -80,7 +92,7 @@ begin
 
       alias := 'a_' || tname;
       joins := joins || format(
-        'left join lateral (select * from public.%I a where a.site_code = s.site_code and gis.fw_bare(a.number::text) = gis.fw_bare(%s) '
+        'left join lateral (select * from fw_private.%I a where a.site_code = s.site_code and gis.fw_bare(a.number::text) = gis.fw_bare(%s) '
         'order by a.updated_at desc nulls last limit 1) %I on true', vname, key, alias);
       joined := joined || alias; joined_views := joined_views || vname;
       outname := tname || '_recorded';
@@ -98,11 +110,11 @@ begin
 
     -- Handy summaries
     if r.tab = 'excavated_slots' and 'intervention_no' = any(layer_cols) and to_regclass('public.fw_contexts') is not null then
-      sel := sel || $$(select string_agg(x.number, ', ' order by length(x.number), x.number) from public.fw_contexts x
+      sel := sel || $$(select string_agg(x.number, ', ' order by length(x.number), x.number) from fw_private.fw_contexts x
                       where x.site_code = s.site_code and gis.fw_bare(x.intervention) = gis.fw_bare(s.intervention_no::text)) as contexts_in_slot$$::text;
     end if;
     if r.tab = 'trench_location' and 'trench_no' = any(layer_cols) and to_regclass('public.fw_contexts') is not null then
-      sel := sel || $$(select count(*) from public.fw_contexts x
+      sel := sel || $$(select count(*) from fw_private.fw_contexts x
                       where x.site_code = s.site_code and gis.fw_bare(x.trench) = gis.fw_bare(s.trench_no::text)) as contexts_recorded$$::text;
     end if;
 

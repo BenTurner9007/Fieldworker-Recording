@@ -21,7 +21,8 @@ begin
   -- keep a name the client set itself (e.g. QGIS default value @user_full_name)
   if tg_op = 'INSERT' and new.edited_by is not null then return new; end if;
   if tg_op = 'UPDATE' and new.edited_by is distinct from old.edited_by then return new; end if;
-  new.edited_by := coalesce(nullif(current_setting('fw.editor', true), ''), 'QGIS / database');
+  new.edited_by := coalesce(nullif(current_setting('fw.editor', true), ''),
+    case when current_user = 'postgres' then 'QGIS / database' else 'QField (' || current_user || ')' end);
   return new;
 end $$;
 
