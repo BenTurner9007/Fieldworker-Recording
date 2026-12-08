@@ -5,6 +5,7 @@ import { db } from './db.js';
 import { TYPES } from './schema.js';
 import { wgs84ToBNG } from './osgb.js';
 import * as sync from './sync.js';
+import { symbolFor, drawSymbol, styleColour, mainColour, evalLabel, drawLabel } from './qgis-style.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -116,14 +117,18 @@ function buildLayers(rec) {
   let extra = 0;
   return names.map((name) => {
     const look = LOOK[name] || { label: prettyKey(name), colour: PALETTE[extra++ % PALETTE.length] };
+    const style = rec?.styles?.[name] || null;
     const feats = (raw[name] || []).map((f, i) => {
       const g = parts(f.geom);
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       const add = ([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
       g.pts.forEach(add); g.lines.forEach((l) => l.forEach(add)); g.polys.forEach((p) => p[0].forEach(add));
-      return { layer: name, i, props: f.props || {}, ...g, bbox: [x0, y0, x1, y1], area: g.polys.reduce((a, p) => a + polyArea(p), 0) };
+      const props = f.props || {};
+      // sym: the QGIS symbol (null = QGIS wouldn't draw this feature, undefined = no usable style)
+      return { layer: name, i, props, ...g, bbox: [x0, y0, x1, y1], area: g.polys.reduce((a, p) => a + polyArea(p), 0), sym: symbolFor(style, props) };
     }).filter((f) => isFinite(f.bbox[0]));
-    return { name, ...look, feats };
+    const hasStyle = feats.some((f) => f.sym !== undefined);
+    return { name, ...look, appColour: look.colour, qColour: (hasStyle && styleColour(style)) || look.colour, style: hasStyle ? style : null, feats };
   }).filter((l) => l.feats.length);
 }
 
@@ -143,13 +148,21 @@ export async function renderPlan($el, ctx) {
     me: null,
     selected: null,
     layerInfo: stored,
+    qgis: true, // draw with the QGIS styles saved in the database
   };
   const setLayers = (rec) => {
     state.layerInfo = rec;
     state.layers = buildLayers(rec);
     for (const l of state.layers) if (!(('gis:' + l.name) in state.show)) state.show['gis:' + l.name] = true;
+    applyColours();
     state.selected = null;
   };
+  function applyColours() {
+    for (const l of state.layers) l.colour = state.qgis && l.style ? l.qColour : l.appColour;
+  }
+  // QGIS-styled and shown? (null symbol = hidden by the QGIS categories)
+  const styled = (l, f) => state.qgis && l.style && f.sym !== undefined;
+  const hiddenByStyle = (l, f) => styled(l, f) && f.sym === null;
   setLayers(stored);
 
   const counts = {};
@@ -163,6 +176,7 @@ export async function renderPlan($el, ctx) {
         <select id="plan-goto" class="small" aria-label="Zoom to a layer"></select>
         <button type="button" class="btn small" id="plan-me">📍 Where am I?</button>
         <button type="button" class="btn small" id="plan-refresh" ${ctx.cloud ? '' : 'hidden'}>↻ Update layers</button>
+        <label class="chip on" id="plan-qgis-chip" hidden><input type="checkbox" id="plan-qgis" checked>QGIS styles</label>
       </div>
     </div>
     <div class="plan" id="plan" tabindex="0" aria-label="Site plan. Drag to pan, pinch or scroll to zoom, tap a feature for details."></div>
@@ -209,6 +223,7 @@ export async function renderPlan($el, ctx) {
       state.layers.map((l) => `<option value="gis:${esc(l.name)}">${esc(l.label)} (${l.feats.length})</option>`).join('') +
       POINT_LAYERS.filter(([t]) => counts[t]).map(([t]) => `<option value="rec:${t}">${esc(TYPES[t].plural)} (${counts[t]})</option>`).join('');
     $goto.hidden = $goto.options.length < 2;
+    document.getElementById('plan-qgis-chip').hidden = !state.layers.some((l) => l.style);
   }
 
   // Bounding box of the given layer keys (default: every layer switched on)
@@ -257,7 +272,14 @@ export async function renderPlan($el, ctx) {
     const { k } = state.view;
     const [mx0, my1] = toMap(0, 0), [mx1, my0] = toMap(W, H);
     const onScreen = (b, pad = 0) => b[2] >= mx0 - pad && b[0] <= mx1 + pad && b[3] >= my0 - pad && b[1] <= my1 + pad;
-    let grid = '', shapes = '', lines = '', dots = '', far = '', labels = '';
+    let grid = '', shapes = '', lines = '', dots = '', far = '', labels = '', hl = '';
+    const placed = []; // label boxes, so QGIS labels don't overlap (like QGIS's "prevent overlap")
+    const place = (lab) => {
+      const b = lab.box;
+      if (b[2] < 0 || b[0] > W || b[3] < 0 || b[1] > H) return;
+      if (placed.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1])) return;
+      placed.push(b); labels += lab.svg;
+    };
 
     // Grid, roughly every 90 px, in round BNG metres
     const step = Math.max(niceLength(90 / k), 1);
@@ -269,15 +291,42 @@ export async function renderPlan($el, ctx) {
       if (!state.show['gis:' + l.name]) continue;
       const showTag = l.tag && (l.small ? k > 25 : k > 6);
       for (const f of l.feats) {
-        if (!onScreen(f.bbox, 30 / k)) continue;
+        if (!onScreen(f.bbox, 30 / k) || hiddenByStyle(l, f)) continue;
         const isSel = sel?.kind === 'gis' && sel.layer === l.name && sel.i === f.i;
-        const st = `style="--c:${l.colour}"`;
+        const q = styled(l, f);
+        const st = `style="--c:${(q && mainColour(f.sym)) || l.colour}"`;
         // Too small to see at this zoom: draw a marker so far-away layers are easy to find
         if (!f.pts.length && pxSize(f) < 5) {
           const [sx, sy] = toScreen(...bboxMid(f));
           far += `<circle class="far${isSel ? ' sel' : ''}" ${st} cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${isSel ? 7 : 5}"/>`;
           continue;
         }
+        if (isSel) {
+          // highlight under the selected feature
+          if (f.polys.length) hl += `<path class="hl" d="${f.polys.map((p) => p.map((r) => path(r) + 'Z').join('')).join('')}"/>`;
+          if (f.lines.length) hl += `<path class="hl" d="${f.lines.map(path).join('')}"/>`;
+          for (const pt of f.pts) { const [sx, sy] = toScreen(...pt); hl += `<circle class="hl" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="11"/>`; }
+        }
+        if (q) {
+          const svg = drawSymbol(f.sym, f, toScreen, k);
+          if (f.polys.length) shapes += svg; else if (f.lines.length) lines += svg; else dots += svg;
+          // QGIS label: text, null (QGIS shows none) or undefined (no label set / too complex: use the app's)
+          const lab = l.style.label ? (k > 1.5 ? evalLabel(l.style.label, f.props) : null) : undefined;
+          if (lab) {
+            if (f.polys.length) {
+              const big = f.polys.reduce((a, p) => (polyArea(p) > polyArea(a) ? p : a));
+              place(drawLabel(l.style.label, lab, ...toScreen(...centroid(big)), 'middle'));
+            } else if (f.lines.length) {
+              const ln = f.lines[0];
+              place(drawLabel(l.style.label, lab, ...toScreen(...ln[Math.floor(ln.length / 2)]), 'middle'));
+            } else {
+              const [sx, sy] = toScreen(...f.pts[0]);
+              place(drawLabel(l.style.label, lab, sx + 8, sy));
+            }
+            continue;
+          }
+          if (lab === null) continue;
+        } else {
         if (f.polys.length) {
           const d = f.polys.map((p) => p.map((r) => path(r) + 'Z').join('')).join('');
           shapes += `<path class="poly${l.outline ? ' outline' : ''}${l.name === 'excavated_slots' ? ' slot' : ''}${isSel ? ' sel' : ''}" ${st} d="${d}" fill-rule="evenodd"/>`;
@@ -286,6 +335,7 @@ export async function renderPlan($el, ctx) {
         for (const [x, y] of f.pts) {
           const [sx, sy] = toScreen(x, y);
           dots += `<circle class="pt${isSel ? ' sel' : ''}" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${isSel ? 8 : l.small ? 3.5 : 5.5}" fill="${l.colour}"/>`;
+        }
         }
         if (showTag && val(f.props, l.tag)) {
           let t = val(f.props, l.tag);
@@ -328,7 +378,7 @@ export async function renderPlan($el, ctx) {
     const furniture = `<g class="scale" transform="translate(14 ${H - 18})"><rect x="0" y="-6" width="${px}" height="6"/><text x="${px + 8}" y="0">${fmtLen(len)}</text></g>
       <g class="north" transform="translate(${W - 26} 30)"><path d="M0,-16 L8,8 L0,3 L-8,8Z"/><text x="0" y="24" text-anchor="middle">N</text></g>`;
 
-    $plan.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">${grid}${shapes}${lines}${far}${dots}${labels}${me}${furniture}</svg>`;
+    $plan.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">${grid}${hl}${shapes}${lines}${far}${dots}${labels}${me}${furniture}</svg>`;
   }
 
   // ---------- tap for details ----------
@@ -346,6 +396,7 @@ export async function renderPlan($el, ctx) {
     for (const l of state.layers) {
       if (!state.show['gis:' + l.name]) continue;
       for (const f of l.feats) {
+        if (hiddenByStyle(l, f)) continue;
         const cand = { kind: 'gis', layer: l.name, i: f.i };
         if (!f.pts.length && pxSize(f) < 5) { const [px, py] = toScreen(...bboxMid(f)); near(Math.hypot(px - sx, py - sy), cand); }
         for (const pt of f.pts) { const [px, py] = toScreen(...pt); near(Math.hypot(px - sx, py - sy), cand); }
@@ -355,7 +406,7 @@ export async function renderPlan($el, ctx) {
       bestD = 10;
       for (const l of state.layers) {
         if (!state.show['gis:' + l.name]) continue;
-        for (const f of l.feats) for (const line of f.lines) for (let i = 1; i < line.length; i++) {
+        for (const f of l.feats) if (!hiddenByStyle(l, f)) for (const line of f.lines) for (let i = 1; i < line.length; i++) {
           near(segDist(sx, sy, toScreen(...line[i - 1]), toScreen(...line[i])), { kind: 'gis', layer: l.name, i: f.i });
         }
       }
@@ -365,7 +416,7 @@ export async function renderPlan($el, ctx) {
       for (const l of state.layers) {
         if (!state.show['gis:' + l.name]) continue;
         for (const f of l.feats) {
-          if (f.area < smallest && f.polys.some((p) => insidePolygon([mx, my], p))) { smallest = f.area; best = { kind: 'gis', layer: l.name, i: f.i }; }
+          if (!hiddenByStyle(l, f) && f.area < smallest && f.polys.some((p) => insidePolygon([mx, my], p))) { smallest = f.area; best = { kind: 'gis', layer: l.name, i: f.i }; }
         }
       }
     }
@@ -506,6 +557,11 @@ export async function renderPlan($el, ctx) {
   document.getElementById('plan-in').onclick = () => zoomAt($plan.clientWidth / 2, $plan.clientHeight / 2, 2);
   document.getElementById('plan-out').onclick = () => zoomAt($plan.clientWidth / 2, $plan.clientHeight / 2, 0.5);
   document.getElementById('plan-fit').onclick = () => fit();
+  document.getElementById('plan-qgis').onchange = (e) => {
+    state.qgis = e.target.checked;
+    e.target.closest('.chip').classList.toggle('on', state.qgis);
+    applyColours(); drawLayerChips(); draw(); showInfo();
+  };
   $goto.onchange = () => {
     const key = $goto.value;
     $goto.value = '';

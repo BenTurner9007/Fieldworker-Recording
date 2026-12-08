@@ -304,10 +304,15 @@ export async function refreshSiteLayers(project, force = false) {
   const cur = await db.get('layers', project.siteCode);
   if (!cloud.enabled || !cloud.user || !navigator.onLine) return cur || null;
   if (!force && cur?.fetched && Date.now() - Date.parse(cur.fetched) < 10 * 60 * 1000) return cur;
-  const { data, error } = await cloud.client.rpc('fw_site_layers', { p_site_code: project.siteCode });
+  const [{ data, error }, st] = await Promise.all([
+    cloud.client.rpc('fw_site_layers', { p_site_code: project.siteCode }),
+    // QGIS styles: optional (older databases won't have this function yet)
+    cloud.client.rpc('fw_site_styles').then((r) => r, () => ({ data: null })),
+  ]);
+  const styles = st?.error ? cur?.styles || {} : st?.data || {};
   const rec = error
     ? { ...(cur || {}), siteCode: project.siteCode, error: error.message, fetched: new Date().toISOString() }
-    : { siteCode: project.siteCode, layers: data || {}, error: '', fetched: new Date().toISOString() };
+    : { siteCode: project.siteCode, layers: data || {}, styles, error: '', fetched: new Date().toISOString() };
   await db.put('layers', rec);
   return rec;
 }
