@@ -47,11 +47,19 @@ function fieldHTML(f, value) {
     case 'textarea':
       input = `<textarea id="${id}" name="${f.key}" rows="3"${hint}${req}>${esc(value)}</textarea>`;
       break;
-    case 'select':
-      input = `<select id="${id}" name="${f.key}"${req}><option value=""></option>${f.options
+    case 'select': {
+      const sel = (cls = '') => `<select id="${id}" name="${f.key}"${cls}${req}><option value=""></option>${f.options
         .map((o) => `<option${o === value ? ' selected' : ''}>${esc(o)}</option>`)
         .join('')}</select>`;
+      // A short list becomes big tap buttons (the select stays underneath as the value)
+      if (f.options.length <= 8 && f.options.every((o) => o.length <= 16)) {
+        return `<div class="field wide" data-key="${f.key}"><label for="${id}">${esc(f.label)}${f.required ? ' *' : ''}</label>${sel(' class="seg-src" tabindex="-1"')}
+          <div class="seg" data-for="${id}" role="group" aria-label="${esc(f.label)}">${f.options.map((o) =>
+            `<button type="button" data-v="${esc(o)}" aria-pressed="${o === value}">${esc(o)}</button>`).join('')}</div></div>`;
+      }
+      input = sel();
       break;
+    }
     case 'checkbox':
       return `<label class="field check${f.wide ? ' wide' : ''}"><input type="checkbox" id="${id}" name="${f.key}"${value ? ' checked' : ''}> ${esc(f.label)}</label>`;
     case 'number':
@@ -63,8 +71,36 @@ function fieldHTML(f, value) {
     default:
       input = `<input id="${id}" name="${f.key}" type="${f.type}" value="${esc(value)}"${f.list ? ` list="${f.list}" autocomplete="off"` : ''}${hint}${req}>`;
   }
-  return `<div class="field${f.wide ? ' wide' : ''}" data-key="${f.key}"><label for="${id}">${esc(f.label)}${f.required ? ' *' : ''}</label>${input}</div>`;
+  return `<div class="field${f.wide ? ' wide' : ''}${f.type === 'number' ? ' num' : ''}" data-key="${f.key}"><label for="${id}">${esc(f.label)}${f.required ? ' *' : ''}</label>${input}</div>`;
 }
+
+// Fields in collapsible sections (a field with `section` starts a new one)
+function fieldsHTML(fields, record, first = '') {
+  if (!fields.some((f) => f.section)) return `<div class="grid">${first}${fields.map((f) => fieldHTML(f, record[f.key])).join('')}</div>`;
+  let out = '', open = false;
+  const start = (title) => { out += `${open ? '</div></details>' : ''}<details class="sect" open><summary>${esc(title)}</summary><div class="grid">`; open = true; };
+  if (!fields[0].section) start('Details');
+  fields.forEach((f, i) => {
+    if (f.section) start(f.section);
+    if (i === 0) out += first;
+    out += fieldHTML(f, record[f.key]);
+  });
+  return out + '</div></details>';
+}
+
+// Tap buttons for short lists: they set the select underneath, so the rest of
+// the form (show/hide, saving) works as before.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('.seg button');
+  if (!b) return;
+  const sel = document.getElementById(b.parentElement.dataset.for);
+  sel.value = sel.value === b.dataset.v && !sel.required ? '' : b.dataset.v;
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+});
+document.addEventListener('change', (e) => {
+  const seg = e.target.id && document.querySelector(`.seg[data-for="${e.target.id}"]`);
+  if (seg) for (const b of seg.children) b.setAttribute('aria-pressed', String(b.dataset.v === e.target.value));
+});
 
 // Look inputs up by name (form.elements["length"] would return the element count!)
 const field = (form, name) => form.querySelector(`[name="${name}"]`);
@@ -161,37 +197,75 @@ async function viewProjectEdit(id) {
 async function viewProject(pid, tab) {
   const project = await db.get('projects', pid);
   if (!project || project.deleted) return notFound();
-  tab = TYPES[tab] || ['export', 'matrix', 'plan'].includes(tab) ? tab : pref.get('tab', 'context');
+  if (tab === 'export') tab = 'more';
+  tab = TYPES[tab] || ['records', 'more', 'matrix', 'plan'].includes(tab) ? tab : pref.get('tab', 'records');
+  if (!TYPES[tab] && !['records', 'more', 'matrix', 'plan'].includes(tab)) tab = 'records';
   pref.set('tab', tab);
-  setHeader(project.siteCode, '#/');
+  // A register list goes back to the record tiles; the tiles go back to the projects
+  setHeader(TYPES[tab] ? `${project.siteCode} · ${TYPES[tab].plural}` : project.siteCode, TYPES[tab] ? `#/p/${pid}/records` : '#/');
   try { sessionStorage.removeItem('fw:back'); sessionStorage.removeItem('fw:link'); } catch {} // records opened from here go back to their list
 
   const all = await db.records(pid);
   const counts = Object.fromEntries(Object.keys(TYPES).map((t) => [t, all.filter((r) => r.type === t).length]));
 
-  const tabs = [
-    ...Object.entries(TYPES).map(([t, d]) => [t, `${d.plural} <span class="count">${counts[t]}</span>`]),
-    ['plan', 'Site plan'],
-    ['matrix', 'Matrix'],
-    ['export', 'Export'],
-  ];
+  // Bottom navigation: four big thumb-reach buttons
+  const section = TYPES[tab] ? 'records' : tab;
+  const nav = [['records', '▦', 'Records'], ['plan', '◩', 'Site plan'], ['matrix', '⋮⋮', 'Matrix'], ['more', '•••', 'More']];
+  document.body.classList.add('has-nav');
+  document.body.classList.toggle('fullmap', tab === 'plan');
+  document.getElementById('bottom-nav')?.remove();
+  document.body.insertAdjacentHTML('beforeend', `<nav class="bottom-nav" id="bottom-nav" aria-label="Project">${nav.map(([t, i, l]) =>
+    `<a href="#/p/${pid}/${t}"${t === section ? ' class="active" aria-current="page"' : ''}><span class="ico" aria-hidden="true">${i}</span>${l}</a>`).join('')}</nav>`);
 
-  $app.innerHTML = `
-    <div class="project-head">
-      <div><strong>${esc(project.name)}</strong><small>${esc([project.ngr, project.projectType].filter(Boolean).join(' · '))}</small></div>
-      <a class="btn small" href="#/project/${pid}">Edit</a>
-    </div>
-    <nav class="tabs">${tabs.map(([t, l]) => `<a href="#/p/${pid}/${t}" class="${t === tab ? 'active' : ''}">${l}</a>`).join('')}</nav>
-    <section id="tab"></section>`;
-
+  $app.innerHTML = `<section id="tab"></section>`;
   const $tab = document.getElementById('tab');
-  if (tab === 'export') return renderExport($tab, project, counts);
+  if (tab === 'records') return renderTiles($tab, project, counts);
+  if (tab === 'more') return renderMore($tab, project, counts);
   if (tab === 'matrix') return renderMatrix($tab, project, all.filter((r) => r.type === 'context'));
-  if (tab === 'plan') {
-    return renderPlan($tab, planCtx(project, all));
-  }
+  if (tab === 'plan') return renderPlan($tab, planCtx(project, all, { full: true }));
   renderList($tab, project, tab, all.filter((r) => r.type === tab));
 }
+
+// Records: one big tile per register, with its count and a quick "+ New"
+function renderTiles($el, project, counts) {
+  const pid = project.id;
+  $el.innerHTML = `
+    <div class="project-head">
+      <div><strong>${esc(project.name)}</strong><small>${esc([project.ngr, project.projectType].filter(Boolean).join(' · '))}</small></div>
+      <a class="btn" href="#/project/${pid}">Edit</a>
+    </div>
+    <ul class="tiles">${Object.entries(TYPES).map(([t, d]) => `
+      <li class="tile">
+        <a class="tile-main" href="#/p/${pid}/${t}"><span class="tile-n">${counts[t]}</span><span class="tile-l">${esc(d.plural)}</span></a>
+        <a class="tile-add" href="#/p/${pid}/${t}/new" aria-label="New ${esc(d.label.toLowerCase())}">＋</a>
+      </li>`).join('')}
+    </ul>`;
+}
+
+// More: project settings, sun mode, team and the exports
+function renderMore($el, project, counts) {
+  $el.innerHTML = `
+    <div class="panel more-list">
+      <a class="btn" href="#/project/${project.id}">✎ Edit project details</a>
+      <label class="field check sun-switch"><input type="checkbox" id="sun-mode" ${sunMode() ? 'checked' : ''}> ☀ Sun mode: extra contrast for bright light</label>
+      ${cloud.enabled ? '<a class="btn" href="#/team">👥 Team &amp; account</a>' : ''}
+      <a class="btn" href="#/">⌂ All projects</a>
+    </div>
+    <h2 class="sect-title">Export</h2>
+    <div id="export"></div>`;
+  document.getElementById('sun-mode').onchange = (e) => setSunMode(e.target.checked);
+  renderExport(document.getElementById('export'), project, counts);
+}
+
+// Sun mode: high contrast for bright daylight, remembered on this phone
+const sunMode = () => pref.get('sun') === '1';
+function setSunMode(on) {
+  pref.set('sun', on ? '1' : '0');
+  document.documentElement.toggleAttribute('data-sun', on);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', on ? '#000000' : '#2f4f3a');
+  toast(on ? 'Sun mode on' : 'Sun mode off');
+}
+if (sunMode()) document.documentElement.setAttribute('data-sun', '');
 
 // What the Site plan needs from the app (also used by the plan inside a trench form)
 function planCtx(project, all, extra = {}) {
@@ -384,11 +458,8 @@ async function viewRecord(pid, type, rid) {
       .filter((t) => /open area|strip|watching/i.test(t.trenchType || '')).map((t) =>
       `<option value="${esc(t.number)}">${esc(TYPES.trench.summary(t))}</option>`).join('')}</datalist>` : ''}
     <form class="form" id="form" novalidate>
-      <div class="grid">
-        <div class="field"><label for="f-number">${def.label} number *</label>
-          <input id="f-number" name="number" type="text" inputmode="numeric" value="${esc(record.number)}" required></div>
-        ${def.fields.map((f) => fieldHTML(f, record[f.key])).join('')}
-      </div>
+      ${fieldsHTML(def.fields, record, `<div class="field"><label for="f-number">${def.label} number *</label>
+          <input id="f-number" name="number" type="text" inputmode="numeric" value="${esc(record.number)}" required></div>`)}
 
       ${linked.length ? `
         <fieldset class="panel"><legend>Linked records</legend>
@@ -984,6 +1055,11 @@ async function route(opts = {}) {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (!opts.keepScroll) window.scrollTo(0, 0);
   drawSyncStatus();
+  // The bottom navigation belongs to the project pages; forms keep the bottom for Save
+  if (!(parts[0] === 'p' && parts.length <= 3)) {
+    document.getElementById('bottom-nav')?.remove();
+    document.body.classList.remove('has-nav', 'fullmap');
+  }
   try {
     if (cloud.enabled && !cloud.user) return viewSignIn();
     if (parts[0] === 'team' && cloud.enabled) return await viewTeam();

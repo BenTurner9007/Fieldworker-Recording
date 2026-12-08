@@ -186,27 +186,40 @@ export async function renderPlan($el, ctx) {
   const counts = {};
   for (const [t] of POINT_LAYERS) counts[t] = state.points.filter((r) => r.type === t).length;
 
+  // The map fills the space; layers and "find" live in a pull-up panel, and the
+  // feature card slides up over the bottom of the map.
   $el.innerHTML = `
-    <div class="plan-tools">
-      <div class="chips" id="plan-layers"></div>
-      <div class="row wrap plan-buttons">
-        <button type="button" class="btn small" id="plan-fit">Fit all</button>
-        <button type="button" class="btn small" id="plan-me">📍 Where am I?</button>
-        <button type="button" class="btn small" id="plan-refresh" ${ctx.cloud ? '' : 'hidden'}>↻ Update layers</button>
-        <label class="chip on" id="plan-qgis-chip" hidden><input type="checkbox" id="plan-qgis" checked>QGIS styles</label>
+    <div class="plan-wrap${ctx.full ? ' full' : ''}">
+      <div class="plan" id="plan" tabindex="0" aria-label="Site plan. Drag to pan, pinch or scroll to zoom, tap a feature for details."></div>
+      <button type="button" class="fab plan-layers-btn" id="plan-layers-btn" aria-expanded="false" aria-controls="plan-sheet">☰ Layers &amp; find</button>
+      <div class="plan-fabs">
+        <button type="button" class="fab" id="plan-in" aria-label="Zoom in">＋</button>
+        <button type="button" class="fab" id="plan-out" aria-label="Zoom out">－</button>
+        <button type="button" class="fab" id="plan-me" aria-label="Where am I?" title="Where am I?">◎</button>
+        <button type="button" class="fab" id="plan-fit" aria-label="Fit all" title="Fit all">⤢</button>
       </div>
-      <div class="plan-feature">
-        <select id="plan-goto" aria-label="Find: choose a layer"></select>
-        <select id="plan-feature" aria-label="Find: choose a feature" hidden></select>
+      <div class="plan-sheet" id="plan-sheet" hidden>
+        <div class="sheet-head"><strong>Layers &amp; find</strong><button type="button" class="fab small" id="plan-sheet-close" aria-label="Close">✕</button></div>
+        <div class="plan-feature">
+          <select id="plan-goto" aria-label="Find: choose a layer"></select>
+          <select id="plan-feature" aria-label="Find: choose a feature" hidden></select>
+        </div>
+        <div class="chips" id="plan-layers"></div>
+        <div class="row wrap plan-buttons">
+          <button type="button" class="btn" id="plan-refresh" ${ctx.cloud ? '' : 'hidden'}>↻ Update layers</button>
+          <label class="chip on" id="plan-qgis-chip" hidden><input type="checkbox" id="plan-qgis" checked>QGIS styles</label>
+        </div>
+        <p class="muted plan-status" id="plan-status"></p>
       </div>
-    </div>
-    <div id="plan-info"></div>
-    <div class="plan" id="plan" tabindex="0" aria-label="Site plan. Drag to pan, pinch or scroll to zoom, tap a feature for details."></div>
-    <div class="row wrap plan-zoom">
-      <button type="button" class="btn small" id="plan-in" aria-label="Zoom in">＋</button>
-      <button type="button" class="btn small" id="plan-out" aria-label="Zoom out">－</button>
-      <p class="muted plan-status" id="plan-status"></p>
+      <div class="plan-info" id="plan-info"></div>
     </div>`;
+  const $sheet = document.getElementById('plan-sheet');
+  const $sheetBtn = document.getElementById('plan-layers-btn');
+  const openSheet = (open) => { $sheet.hidden = !open; $sheetBtn.setAttribute('aria-expanded', String(open)); };
+  $sheetBtn.onclick = () => openSheet($sheet.hidden);
+  document.getElementById('plan-sheet-close').onclick = () => openSheet(false);
+  // Picking a feature to zoom to closes the panel so the map shows
+  $el.querySelector('#plan-feature').addEventListener('change', (e) => { if (e.target.value) openSheet(false); });
 
   const $plan = document.getElementById('plan');
   const $info = document.getElementById('plan-info');
@@ -457,6 +470,11 @@ export async function renderPlan($el, ctx) {
   function showInfo() {
     const top = $plan.getBoundingClientRect().top;
     renderInfo();
+    // The card sits over the bottom of the map: give it a close button
+    if ($info.firstElementChild) {
+      $info.firstElementChild.insertAdjacentHTML('afterbegin', '<button type="button" class="info-close" aria-label="Close">✕</button>');
+      $info.querySelector('.info-close').onclick = () => { state.selected = null; state.editing = false; draw(); showInfo(); };
+    }
     const shift = $plan.getBoundingClientRect().top - top;
     if (shift && !state.editing) window.scrollBy(0, shift); // keep the map where the finger is
   }

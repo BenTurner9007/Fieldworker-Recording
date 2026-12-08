@@ -59,26 +59,26 @@ export const TYPES = {
     summary: (r) => [r.trenchType, r.length && r.width ? `${r.length} × ${r.width} m` : '',
       r.archaeologyPresent === 'Yes' ? 'archaeology present' : r.archaeologyPresent === 'No' ? 'no archaeology' : ''].filter(Boolean).join(' — '),
     fields: [
-      { key: 'trenchType', label: 'Type', type: 'select',
+      { key: 'trenchType', label: 'Type', type: 'select', section: 'Trench',
         options: ['Evaluation trench', 'Open area', 'Test pit', 'Strip, map & sample', 'Watching brief area', 'Other'] },
       { key: 'purpose', label: 'Purpose / target', type: 'text', wide: true, hint: 'e.g. geophysical anomaly, blank area' },
-      { key: 'length', label: 'Length (m)', type: 'number' },
+      { key: 'length', label: 'Length (m)', type: 'number', section: 'Dimensions' },
       { key: 'width', label: 'Width (m)', type: 'number' },
       { key: 'area', label: 'Area (m²)', type: 'number' },
       { key: 'depthMax', label: 'Max depth (m)', type: 'number' },
       { key: 'orientation', label: 'Orientation', type: 'text', hint: 'e.g. NE–SW' },
-      { key: 'topsoilDepth', label: 'Topsoil depth (m)', type: 'number' },
+      { key: 'topsoilDepth', label: 'Topsoil depth (m)', type: 'number', section: 'Soils & levels' },
       { key: 'subsoilDepth', label: 'Subsoil depth (m)', type: 'number' },
       { key: 'levelTop', label: 'Ground level (m OD)', type: 'number' },
       { key: 'levelNatural', label: 'Top of natural (m OD)', type: 'number' },
       { key: 'natural', label: 'Natural geology', type: 'text', wide: true, hint: 'e.g. orange-brown sandy clay' },
       { key: 'machine', label: 'Machine / bucket', type: 'text', hint: 'e.g. 13 t 360°, 1.8 m ditching bucket' },
       { key: 'dateOpened', label: 'Date opened', type: 'date' },
-      { key: 'archaeologyPresent', label: 'Archaeology present', type: 'select', options: ['Yes', 'No', 'Unsure'] },
+      { key: 'archaeologyPresent', label: 'Archaeology present', type: 'select', section: 'Archaeology', options: ['Yes', 'No', 'Unsure'] },
       { key: 'archaeologyRecorded', label: 'Archaeology recorded', type: 'select', options: ['Yes', 'No'] },
       { key: 'backfilled', label: 'Backfilled', type: 'select', options: ['Yes', 'No'] },
-      { key: 'description', label: 'Description', type: 'textarea', wide: true, hint: 'Sequence, deposits, features seen, truncation, finds' },
-      common.notes, common.recorder, common.date,
+      { key: 'description', label: 'Description', type: 'textarea', wide: true, section: 'Description', hint: 'Sequence, deposits, features seen, truncation, finds' },
+      { ...common.notes, section: 'Notes & recorder' }, common.recorder, common.date,
     ],
   },
 
@@ -90,7 +90,7 @@ export const TYPES = {
     location: false, // located by the surveyor
     summary: (r) => [r.contextType, r.interpretation].filter(Boolean).join(' — '),
     fields: [
-      { key: 'contextType', label: 'Type', type: 'select', options: CONTEXT_TYPES, required: true },
+      { key: 'contextType', label: 'Type', type: 'select', options: CONTEXT_TYPES, required: true, section: 'Context' },
       { key: 'trench', label: 'Trench no.', type: 'ref', refType: 'trench', hint: 'Evaluations: the trench it lies in' },
       { key: 'area', label: 'Area', type: 'text', list: 'area-list', hint: 'Strip, map & sample: the open area' },
       // Filled in from the intervention; not on the form but kept for QGIS
@@ -98,7 +98,7 @@ export const TYPES = {
       { key: 'intervention', label: 'Intervention no.', type: 'ref', refType: 'intervention' },
 
       // Deposit description
-      { key: 'colour', label: 'Colour', type: 'text', hint: 'e.g. mid greyish brown', showIf: isDeposit },
+      { key: 'colour', label: 'Colour', type: 'text', hint: 'e.g. mid greyish brown', showIf: isDeposit, section: 'Description' },
       { key: 'composition', label: 'Composition', type: 'select', showIf: isDeposit,
         options: ['Clay', 'Silty clay', 'Clayey silt', 'Silt', 'Sandy silt', 'Silty sand', 'Sand', 'Gravel', 'Loam', 'Peat', 'Other'] },
       { key: 'compaction', label: 'Compaction', type: 'select', showIf: isDeposit,
@@ -119,17 +119,17 @@ export const TYPES = {
       { key: 'bond', label: 'Bond / Coursing', type: 'text', showIf: isMasonry },
       { key: 'bonding', label: 'Bonding material', type: 'text', showIf: isMasonry },
 
-      { key: 'length', label: 'Length (m)', type: 'number' },
-      { key: 'width', label: 'Width / Diameter (m)', type: 'number' },
-      { key: 'depth', label: 'Depth / Thickness (m)', type: 'number' },
+      { key: 'length', label: 'Length (m)', type: 'number', section: 'Dimensions & levels' },
+      { key: 'width', label: 'Width / Diam. (m)', type: 'number' },
+      { key: 'depth', label: 'Depth / Thick. (m)', type: 'number' },
       { key: 'levelTop', label: 'Top level (m OD)', type: 'number' },
 
-      { key: 'description', label: 'Description', type: 'textarea', wide: true },
+      { key: 'description', label: 'Description', type: 'textarea', wide: true, section: 'Interpretation' },
       { key: 'interpretation', label: 'Interpretation', type: 'text', wide: true },
       { key: 'excavationMethod', label: 'Method', type: 'select',
         options: ['Hand — 50%', 'Hand — 100%', 'Hand — slot', 'Machine', 'Unexcavated'] },
       { key: 'datingEvidence', label: 'Dating evidence', type: 'text', wide: true },
-      common.recorder, { ...common.date, label: 'Date recorded' }, common.notes,
+      { ...common.recorder, section: 'Recorder & notes' }, { ...common.date, label: 'Date recorded' }, common.notes,
     ],
   },
 
