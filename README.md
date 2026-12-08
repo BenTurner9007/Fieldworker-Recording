@@ -110,6 +110,8 @@ Each project has a **Site plan** tab. It shows every layer in the `gis` schema (
 
 **Edit stamps from QGIS / QField:** every layer has `edited_by` and `edited_at`, filled automatically. App edits record the team member's name. For QGIS/QField edits to record a name too, set the `edited_by` field's default value to `@user_full_name` with *Apply default value on update* ticked (Layer Properties → Attributes Form); otherwise they show as "QGIS / database".
 
+**Site boundary:** draw the red line in `gis.site_boundary` and give it the site code. Every shape inside it, in any layer, takes that site code automatically, now and whenever it's added or moved; shapes outside every boundary keep the code typed on them. Nested boundaries: the smallest wins. Set up by [`supabase/site-boundary.sql`](supabase/site-boundary.sql).
+
 **Setup (once):**
 1. Each QGIS layer in `gis` needs a `site_code` column matching the app's site code ([`supabase/gis-tidy.sql`](supabase/gis-tidy.sql) adds it). New layers appear automatically.
 2. In the Supabase SQL Editor, run [`supabase/site-plan.sql`](supabase/site-plan.sql), then [`supabase/gis-edit.sql`](supabase/gis-edit.sql).
@@ -198,6 +200,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `supabase/site-plan.sql` | Lets the app read the QGIS layers for the Site plan |
 | `js/plan.js` | The Site plan tab |
 | `supabase/qfield-login.sql` | Restricted `qfield_editor` login for QGIS / QField / QFieldCloud |
+| `supabase/site-boundary.sql` | `gis.site_boundary` red-line layer: shapes inside a boundary take its site code (re-run after adding a layer) |
 | `supabase/gis-fid.sql` | Auto-numbers `fid` on every `gis` layer so new shapes from QField / QFieldCloud save (re-run after adding a layer) |
 | `supabase/linked-views.sql` | Builds the QGIS `gis.*_linked` views: every app field joined onto each survey layer |
 | `js/shape-fields.js` | Which QGIS shape attributes fill which app record fields |
