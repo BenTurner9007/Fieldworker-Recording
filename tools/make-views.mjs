@@ -35,7 +35,7 @@ let sql = `-- Export views: one tidy table per record type, plus stratigraphic r
 `;
 
 for (const [type, def] of Object.entries(TYPES)) {
-  const name = `fw_${def.plural.toLowerCase()}`;
+  const name = def.view || `fw_${def.plural.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
   const cols = [
     '  r.id',
     '  p.site_code',
@@ -45,6 +45,15 @@ for (const [type, def] of Object.entries(TYPES)) {
   if (type === 'context') {
     cols.push(`  (select string_agg((case x ->> 'rel' ${relLabels} else x ->> 'rel' end) || ' ' || (x ->> 'target'), '; ')
      from jsonb_array_elements(coalesce(r.data -> 'relationships', '[]'::jsonb)) x) as relationships`);
+    // Finds and samples come from their own forms (no tick boxes)
+    const of = (type, expr, order) => `(select string_agg(${expr}, '; ' order by ${order}) from public.fw_records f
+     where f.project_id = r.project_id and f.type = '${type}' and not f.deleted
+       and lower(regexp_replace(trim(f.data ->> 'context'), '^[A-Za-z]+\\s*', '')) = lower(r.number::text))`;
+    cols.push(
+      `  ${of('find', `'SF' || f.number || coalesce(' ' || nullif(f.data ->> 'material', ''), '')`, 'f.number')} as small_finds`,
+      `  ${of('bulk', `concat_ws(' ', nullif(f.data ->> 'material', ''), '×' || nullif(f.data ->> 'count', ''), nullif(f.data ->> 'weight', '') || ' g')`, "f.data ->> 'material'")} as bulk_finds`,
+      `  ${of('sample', `'S' || f.number || coalesce(' ' || nullif(f.data ->> 'sampleType', ''), '')`, 'f.number')} as samples`,
+    );
   }
   cols.push(
     "  r.data -> 'location' ->> 'gridRef' as grid_ref",

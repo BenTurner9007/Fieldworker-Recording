@@ -5,6 +5,11 @@
 //   key, label, type (text|textarea|number|select|date|time|checkbox|ref)
 //   refType (for ref: which register the number must come from, e.g. 'feature')
 //   options (for select), hint, required, wide (span full width), showIf(record)
+//   hidden (kept on the record and in the database/QGIS, but not shown on the form)
+//   list (text: suggestions from a datalist the form builds, e.g. 'area-list')
+//
+// Type options: view (database view name, default fw_<plural>), location (GPS
+// capture on the form), hasImages.
 
 export const CONTEXT_TYPES = ['Cut', 'Fill', 'Layer', 'Deposit', 'Masonry', 'Timber', 'Skeleton', 'Other'];
 
@@ -12,16 +17,17 @@ const isDeposit = (r) => ['Fill', 'Layer', 'Deposit'].includes(r.contextType);
 const isCut = (r) => r.contextType === 'Cut';
 const isMasonry = (r) => r.contextType === 'Masonry';
 
+// Worded to read as a sentence: "Context 1001 is ABOVE context 1002"
 export const RELATIONSHIPS = {
-  above: 'Above (later than)',
-  below: 'Below (earlier than)',
-  cuts: 'Cuts',
-  cutBy: 'Cut by',
-  fills: 'Fills',
-  filledBy: 'Filled by',
-  abuts: 'Abuts',
-  abuttedBy: 'Abutted by',
-  sameAs: 'Same as',
+  above: 'is ABOVE',
+  below: 'is BELOW',
+  cuts: 'CUTS',
+  cutBy: 'is CUT BY',
+  fills: 'FILLS',
+  filledBy: 'is FILLED BY',
+  abuts: 'ABUTS',
+  abuttedBy: 'is ABUTTED BY',
+  sameAs: 'is the SAME AS',
 };
 
 // Each relationship and what it means from the other context's point of view.
@@ -81,12 +87,14 @@ export const TYPES = {
     plural: 'Contexts',
     prefix: '',
     startNumber: 1000,
-    location: true,
+    location: false, // located by the surveyor
     summary: (r) => [r.contextType, r.interpretation].filter(Boolean).join(' — '),
     fields: [
       { key: 'contextType', label: 'Type', type: 'select', options: CONTEXT_TYPES, required: true },
-      { key: 'trench', label: 'Trench / Area', type: 'text' },
-      { key: 'feature', label: 'Feature no.', type: 'ref', refType: 'feature' },
+      { key: 'trench', label: 'Trench no.', type: 'ref', refType: 'trench', hint: 'Evaluations: the trench it lies in' },
+      { key: 'area', label: 'Area', type: 'text', list: 'area-list', hint: 'Strip, map & sample: the open area' },
+      // Filled in from the intervention; not on the form but kept for QGIS
+      { key: 'feature', label: 'Feature no.', type: 'ref', refType: 'feature', hidden: true },
       { key: 'intervention', label: 'Intervention no.', type: 'ref', refType: 'intervention' },
 
       // Deposit description
@@ -115,16 +123,13 @@ export const TYPES = {
       { key: 'width', label: 'Width / Diameter (m)', type: 'number' },
       { key: 'depth', label: 'Depth / Thickness (m)', type: 'number' },
       { key: 'levelTop', label: 'Top level (m OD)', type: 'number' },
-      { key: 'levelBase', label: 'Base level (m OD)', type: 'number' },
 
       { key: 'description', label: 'Description', type: 'textarea', wide: true },
       { key: 'interpretation', label: 'Interpretation', type: 'text', wide: true },
       { key: 'excavationMethod', label: 'Method', type: 'select',
         options: ['Hand — 50%', 'Hand — 100%', 'Hand — slot', 'Machine', 'Unexcavated'] },
-      { key: 'finds', label: 'Finds present', type: 'checkbox' },
-      { key: 'samples', label: 'Samples taken', type: 'checkbox' },
       { key: 'datingEvidence', label: 'Dating evidence', type: 'text', wide: true },
-      common.recorder, common.date, common.notes,
+      common.recorder, { ...common.date, label: 'Date recorded' }, common.notes,
     ],
   },
 
@@ -165,12 +170,14 @@ export const TYPES = {
     ],
   },
 
+  // Small finds: numbered from the register and surveyed in (shape in gis.small_finds)
   find: {
-    label: 'Find',
-    plural: 'Finds',
+    label: 'Small find',
+    plural: 'Small finds',
+    view: 'fw_finds',
     prefix: 'SF',
     startNumber: 1,
-    location: true,
+    location: false,
     summary: (r) => [r.material, r.objectType, r.context && `context ${r.context}`].filter(Boolean).join(' — '),
     fields: [
       { key: 'context', label: 'Context', type: 'ref', refType: 'context', required: true },
@@ -179,7 +186,29 @@ export const TYPES = {
       { key: 'objectType', label: 'Object', type: 'text', hint: 'e.g. brooch, coin, sherd' },
       { key: 'count', label: 'Count', type: 'number' },
       { key: 'period', label: 'Period (field ID)', type: 'text' },
-      { key: 'levelZ', label: 'Level (m OD)', type: 'number' },
+      { key: 'bagged', label: 'Bagged & labelled', type: 'checkbox' },
+      { key: 'description', label: 'Description', type: 'textarea', wide: true },
+      common.recorder, common.date,
+    ],
+  },
+
+  // Bulk finds: collected by context (one bag per material), not surveyed individually
+  bulk: {
+    label: 'Bulk find',
+    plural: 'Bulk finds',
+    view: 'fw_bulk_finds',
+    prefix: 'BF',
+    startNumber: 1,
+    location: false,
+    summary: (r) => [r.material, r.count && `× ${r.count}`, r.weight && `${r.weight} g`, r.context && `context ${r.context}`].filter(Boolean).join(' — '),
+    fields: [
+      { key: 'context', label: 'Context', type: 'ref', refType: 'context', required: true },
+      { key: 'intervention', label: 'Intervention no.', type: 'ref', refType: 'intervention', hint: 'Filled in from the context' },
+      { key: 'material', label: 'Material', type: 'select', required: true,
+        options: ['Pottery', 'CBM', 'Animal bone', 'Human bone', 'Burnt bone', 'Flint / Lithic', 'Burnt flint', 'Glass', 'Clay pipe', 'Iron', 'Slag', 'Fired clay', 'Stone', 'Shell', 'Other'] },
+      { key: 'count', label: 'Count', type: 'number' },
+      { key: 'weight', label: 'Weight (g)', type: 'number' },
+      { key: 'period', label: 'Period (field ID)', type: 'text' },
       { key: 'bagged', label: 'Bagged & labelled', type: 'checkbox' },
       { key: 'description', label: 'Description', type: 'textarea', wide: true },
       common.recorder, common.date,

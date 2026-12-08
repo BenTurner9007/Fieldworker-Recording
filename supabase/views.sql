@@ -53,6 +53,7 @@ select
   r.number as number,
   nullif(r.data ->> 'contextType', '') as context_type,
   nullif(r.data ->> 'trench', '') as trench,
+  nullif(r.data ->> 'area', '') as area,
   nullif(r.data ->> 'feature', '') as feature,
   nullif(r.data ->> 'intervention', '') as intervention,
   nullif(r.data ->> 'colour', '') as colour,
@@ -72,18 +73,24 @@ select
   nullif(r.data ->> 'width', '')::numeric as width,
   nullif(r.data ->> 'depth', '')::numeric as depth,
   nullif(r.data ->> 'levelTop', '')::numeric as level_top,
-  nullif(r.data ->> 'levelBase', '')::numeric as level_base,
   nullif(r.data ->> 'description', '') as description,
   nullif(r.data ->> 'interpretation', '') as interpretation,
   nullif(r.data ->> 'excavationMethod', '') as excavation_method,
-  coalesce((r.data ->> 'finds')::boolean, false) as finds,
-  coalesce((r.data ->> 'samples')::boolean, false) as samples,
   nullif(r.data ->> 'datingEvidence', '') as dating_evidence,
   nullif(r.data ->> 'recorder', '') as recorder,
   nullif(r.data ->> 'date', '')::date as record_date,
   nullif(r.data ->> 'notes', '') as notes,
-  (select string_agg((case x ->> 'rel' when 'above' then 'Above (later than)' when 'below' then 'Below (earlier than)' when 'cuts' then 'Cuts' when 'cutBy' then 'Cut by' when 'fills' then 'Fills' when 'filledBy' then 'Filled by' when 'abuts' then 'Abuts' when 'abuttedBy' then 'Abutted by' when 'sameAs' then 'Same as' else x ->> 'rel' end) || ' ' || (x ->> 'target'), '; ')
+  (select string_agg((case x ->> 'rel' when 'above' then 'is ABOVE' when 'below' then 'is BELOW' when 'cuts' then 'CUTS' when 'cutBy' then 'is CUT BY' when 'fills' then 'FILLS' when 'filledBy' then 'is FILLED BY' when 'abuts' then 'ABUTS' when 'abuttedBy' then 'is ABUTTED BY' when 'sameAs' then 'is the SAME AS' else x ->> 'rel' end) || ' ' || (x ->> 'target'), '; ')
      from jsonb_array_elements(coalesce(r.data -> 'relationships', '[]'::jsonb)) x) as relationships,
+  (select string_agg('SF' || f.number || coalesce(' ' || nullif(f.data ->> 'material', ''), ''), '; ' order by f.number) from public.fw_records f
+     where f.project_id = r.project_id and f.type = 'find' and not f.deleted
+       and lower(regexp_replace(trim(f.data ->> 'context'), '^[A-Za-z]+\s*', '')) = lower(r.number::text)) as small_finds,
+  (select string_agg(concat_ws(' ', nullif(f.data ->> 'material', ''), '×' || nullif(f.data ->> 'count', ''), nullif(f.data ->> 'weight', '') || ' g'), '; ' order by f.data ->> 'material') from public.fw_records f
+     where f.project_id = r.project_id and f.type = 'bulk' and not f.deleted
+       and lower(regexp_replace(trim(f.data ->> 'context'), '^[A-Za-z]+\s*', '')) = lower(r.number::text)) as bulk_finds,
+  (select string_agg('S' || f.number || coalesce(' ' || nullif(f.data ->> 'sampleType', ''), ''), '; ' order by f.number) from public.fw_records f
+     where f.project_id = r.project_id and f.type = 'sample' and not f.deleted
+       and lower(regexp_replace(trim(f.data ->> 'context'), '^[A-Za-z]+\s*', '')) = lower(r.number::text)) as samples,
   r.data -> 'location' ->> 'gridRef' as grid_ref,
   nullif(r.data -> 'location' ->> 'accuracy', '')::numeric as gps_accuracy_m,
   r.latitude,
@@ -169,7 +176,6 @@ select
   nullif(r.data ->> 'objectType', '') as object_type,
   nullif(r.data ->> 'count', '')::numeric as count,
   nullif(r.data ->> 'period', '') as period,
-  nullif(r.data ->> 'levelZ', '')::numeric as level_z,
   coalesce((r.data ->> 'bagged')::boolean, false) as bagged,
   nullif(r.data ->> 'description', '') as description,
   nullif(r.data ->> 'recorder', '') as recorder,
@@ -188,6 +194,37 @@ from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
 where r.type = 'find' and not r.deleted and not p.deleted;
 grant select on public.fw_finds to authenticated;
+
+drop view if exists public.fw_bulk_finds cascade; -- the QGIS *_linked views are rebuilt at the end
+create view public.fw_bulk_finds with (security_invoker = true) as
+select
+  r.id,
+  p.site_code,
+  'BF' || r.number as number,
+  nullif(r.data ->> 'context', '') as context,
+  nullif(r.data ->> 'intervention', '') as intervention,
+  nullif(r.data ->> 'material', '') as material,
+  nullif(r.data ->> 'count', '')::numeric as count,
+  nullif(r.data ->> 'weight', '')::numeric as weight,
+  nullif(r.data ->> 'period', '') as period,
+  coalesce((r.data ->> 'bagged')::boolean, false) as bagged,
+  nullif(r.data ->> 'description', '') as description,
+  nullif(r.data ->> 'recorder', '') as recorder,
+  nullif(r.data ->> 'date', '')::date as record_date,
+  r.data -> 'location' ->> 'gridRef' as grid_ref,
+  nullif(r.data -> 'location' ->> 'accuracy', '')::numeric as gps_accuracy_m,
+  r.latitude,
+  r.longitude,
+  r.easting,
+  r.northing,
+  r.geom,
+  r.updated_by,
+  r.updated_at,
+  r.synced_at
+from public.fw_records r
+join public.fw_projects p on p.id = r.project_id
+where r.type = 'bulk' and not r.deleted and not p.deleted;
+grant select on public.fw_bulk_finds to authenticated;
 
 drop view if exists public.fw_samples cascade; -- the QGIS *_linked views are rebuilt at the end
 create view public.fw_samples with (security_invoker = true) as
@@ -282,7 +319,7 @@ create view public.fw_relationships with (security_invoker = true) as
 select
   p.site_code,
   r.number as context,
-  case x ->> 'rel' when 'above' then 'Above (later than)' when 'below' then 'Below (earlier than)' when 'cuts' then 'Cuts' when 'cutBy' then 'Cut by' when 'fills' then 'Fills' when 'filledBy' then 'Filled by' when 'abuts' then 'Abuts' when 'abuttedBy' then 'Abutted by' when 'sameAs' then 'Same as' else x ->> 'rel' end as relationship,
+  case x ->> 'rel' when 'above' then 'is ABOVE' when 'below' then 'is BELOW' when 'cuts' then 'CUTS' when 'cutBy' then 'is CUT BY' when 'fills' then 'FILLS' when 'filledBy' then 'is FILLED BY' when 'abuts' then 'ABUTS' when 'abuttedBy' then 'is ABUTTED BY' when 'sameAs' then 'is the SAME AS' else x ->> 'rel' end as relationship,
   x ->> 'target' as other_context
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id

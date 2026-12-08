@@ -22,6 +22,17 @@ An offline-first app for recording archaeological fieldwork on a phone or tablet
 3. Create a project, then record contexts, finds and so on.
 4. **Export → Full backup at the end of every day.** Browser storage can be cleared by the device, so the backup file is your safety net.
 
+### The context sheet
+
+- **Trench no.** links to the Trenches register (evaluations: the trench it lies in). A new number asks to check it out of the register. **Area** is for strip, map & sample projects: it suggests the open areas in the Trenches register.
+- **Feature no.** isn't on the form: it's filled in from the intervention, and still goes to the database and QGIS (`context_feature`).
+- **No location:** contexts and small finds are located by the surveyor.
+- **Finds & samples** come from their own forms, not tick boxes. The context sheet lists its small finds, bulk finds and samples, with **+ Small find / + Bulk find / + Sample** buttons that open a new form already filled in with the context (and intervention), and come back to the context when saved.
+  - **Small finds** take the next SF number from the register and are surveyed in (`gis.small_finds`).
+  - **Bulk finds** (BF numbers) are bagged by context and material, with count and weight; the intervention is filled in from the context.
+- **Stratigraphy** reads as a sentence: *Context 1001* **is ABOVE** *context 1000*, **is BELOW** *context 1002* (also CUTS, FILLS, ABUTS…). The other context gets the matching entry on save.
+- In the database/QGIS the context also carries `small_finds`, `bulk_finds` and `samples` lists, built from those forms.
+
 ## Team sharing setup
 
 This uses the same free Supabase setup as the Harcourt Kanban. It takes about 15 minutes, once.

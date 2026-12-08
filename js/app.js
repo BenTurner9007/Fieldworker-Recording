@@ -1,4 +1,4 @@
-import { db, uid } from './db.js';
+import { db, uid, numericSort } from './db.js';
 import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL } from './schema.js';
 import { wgs84ToBNG, toGridRef } from './osgb.js';
 import { shapeFields, recordToShapes, measure } from './shape-fields.js';
@@ -39,6 +39,7 @@ function setHeader(title, backHref) {
 
 function fieldHTML(f, value) {
   const id = `f-${f.key}`;
+  if (f.hidden) return `<input type="hidden" id="${id}" name="${f.key}" value="${esc(value)}">`;
   const req = f.required ? ' required' : '';
   const hint = f.hint ? ` placeholder="${esc(f.hint)}"` : '';
   let input;
@@ -60,7 +61,7 @@ function fieldHTML(f, value) {
       input = `<input id="${id}" name="${f.key}" type="text" inputmode="numeric" list="${f.refType}-list" autocomplete="off" value="${esc(value)}"${hint}${req}>`;
       break;
     default:
-      input = `<input id="${id}" name="${f.key}" type="${f.type}" value="${esc(value)}"${hint}${req}>`;
+      input = `<input id="${id}" name="${f.key}" type="${f.type}" value="${esc(value)}"${f.list ? ` list="${f.list}" autocomplete="off"` : ''}${hint}${req}>`;
   }
   return `<div class="field${f.wide ? ' wide' : ''}" data-key="${f.key}"><label for="${id}">${esc(f.label)}${f.required ? ' *' : ''}</label>${input}</div>`;
 }
@@ -349,12 +350,20 @@ async function viewRecord(pid, type, rid) {
     : await db.get('records', rid);
   if (!record || record.deleted) return notFound();
   record.relationships ||= [];
+  // "+ Small find" etc. from a context sheet: start filled in
+  if (isNew) {
+    try {
+      const pre = JSON.parse(sessionStorage.getItem('fw:prefill') || 'null');
+      if (pre?.type === type) Object.assign(record, pre.fields);
+      sessionStorage.removeItem('fw:prefill');
+    } catch {}
+  }
   if (record.sondage && !record.intervention) record.intervention = record.sondage; // renamed field
   const original = isNew ? null : structuredClone(record);
 
   // Opened from the Site plan? Back and Save return there.
   let backTo = `#/p/${pid}/${type}`;
-  try { const b = sessionStorage.getItem('fw:back'); if (b && b.startsWith(`#/p/${pid}/`)) backTo = b; } catch {}
+  try { const b = sessionStorage.getItem('fw:back'); if (b && b.startsWith(`#/p/${pid}/`) && b !== location.hash) backTo = b; } catch {}
   setHeader(`${isNew ? 'New ' : ''}${def.label} ${def.prefix}${record.number}`, backTo);
 
   // Registers this form can pick numbers from (always contexts, for relationships).
@@ -362,7 +371,8 @@ async function viewRecord(pid, type, rid) {
   const registers = {};
   for (const t of refTypes) registers[t] = await db.records(pid, t);
   const contexts = registers.context;
-  const linked = await linkedRecords(pid, type, record);
+  const linked = (await linkedRecords(pid, type, record)).filter(([t]) => !(type === 'context' && ['find', 'bulk', 'sample'].includes(t)));
+  const fromContext = type === 'context' && !isNew ? await contextFinds(pid, record) : null;
   const pendingImages = []; // images added before save
   const removedImages = [];
   const existingImages = isNew ? [] : await db.filesFor(record.id);
@@ -370,6 +380,9 @@ async function viewRecord(pid, type, rid) {
   $app.innerHTML = `
     ${refTypes.map((t) => `<datalist id="${t}-list">${registers[t].map((c) =>
       `<option value="${esc(c.number)}">${esc(TYPES[t].summary(c))}</option>`).join('')}</datalist>`).join('')}
+    ${def.fields.some((f) => f.list === 'area-list') ? `<datalist id="area-list">${(await db.records(pid, 'trench'))
+      .filter((t) => /open area|strip|watching/i.test(t.trenchType || '')).map((t) =>
+      `<option value="${esc(t.number)}">${esc(TYPES.trench.summary(t))}</option>`).join('')}</datalist>` : ''}
     <form class="form" id="form" novalidate>
       <div class="grid">
         <div class="field"><label for="f-number">${def.label} number *</label>
@@ -384,14 +397,28 @@ async function viewRecord(pid, type, rid) {
         </fieldset>` : ''}
 
       ${type === 'context' ? `
-        <fieldset class="panel"><legend>Stratigraphic relationships</legend>
+        <fieldset class="panel"><legend>Finds &amp; samples</legend>
+          ${fromContext ? `
+            ${[['find', 'Small finds'], ['bulk', 'Bulk finds'], ['sample', 'Samples']].map(([t, l]) => `<p><span class="muted">${l}:</span> ${
+              fromContext[t].length ? fromContext[t].map((r) => `<a class="ctx" href="#/p/${pid}/${t}/${r.id}" title="${esc(TYPES[t].summary(r))}">${esc(TYPES[t].prefix + r.number)}${t === 'bulk' && r.material ? ' ' + esc(r.material) : ''}</a>`).join('') : '<span class="muted">none</span>'}</p>`).join('')}
+            <div class="row wrap">
+              <button type="button" class="btn small" data-add="find">+ Small find</button>
+              <button type="button" class="btn small" data-add="bulk">+ Bulk find</button>
+              <button type="button" class="btn small" data-add="sample">+ Sample</button>
+            </div>`
+          : '<p class="muted">Save the context, then add its small finds, bulk finds and samples here.</p>'}
+        </fieldset>
+
+        <fieldset class="panel"><legend>Stratigraphy</legend>
           <ul class="rels" id="rels"></ul>
-          <div class="row">
+          <div class="row wrap rel-row">
+            <span class="rel-me">Context <strong id="rel-me">${esc(record.number)}</strong></span>
             <select id="rel-type" aria-label="Relationship">${Object.entries(RELATIONSHIPS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
-            <input id="rel-target" type="text" inputmode="numeric" list="context-list" placeholder="Context no." aria-label="Context number">
+            <span>context</span>
+            <input id="rel-target" type="text" inputmode="numeric" list="context-list" placeholder="no." aria-label="Other context number">
             <button type="button" class="btn" id="rel-add">Add</button>
           </div>
-          <p class="muted">The matching relationship is added to the other context automatically when you save.</p>
+          <p class="muted">e.g. <em>Context 1001 is ABOVE context 1000</em> and <em>is BELOW context 1002</em>. The other context gets the matching entry when you save.</p>
         </fieldset>` : ''}
 
       ${def.hasImages ? `
@@ -438,19 +465,39 @@ async function viewRecord(pid, type, rid) {
 
   // Picking an intervention fills in its feature (if the feature box is empty).
   const $int = field(form, 'intervention'), $feat = field(form, 'feature');
+  const featureHidden = def.fields.some((f) => f.key === 'feature' && f.hidden);
   if ($int && $feat && registers.intervention) {
     $int.addEventListener('change', () => {
       const i = registers.intervention.find((r) => String(r.number) === $int.value.trim());
-      if (i?.feature && !$feat.value.trim()) $feat.value = i.feature;
+      if (i?.feature && (featureHidden || !$feat.value.trim())) $feat.value = i.feature;
     });
   }
+  // Bulk finds: the intervention comes from the context
+  const $ctx = field(form, 'context');
+  if (type === 'bulk' && $ctx && $int) {
+    $ctx.addEventListener('change', () => {
+      const c = registers.context.find((r) => String(r.number) === $ctx.value.trim());
+      if (c?.intervention && !$int.value.trim()) $int.value = c.intervention;
+    });
+  }
+  document.getElementById('rel-me') && field(form, 'number').addEventListener('input', (e) => { document.getElementById('rel-me').textContent = e.target.value; });
+  // + Small find / Bulk find / Sample from a context sheet: filled in, and back here after saving
+  for (const b of document.querySelectorAll('[data-add]')) b.onclick = () => {
+    const fields = { context: String(record.number) };
+    if (b.dataset.add === 'bulk' && record.intervention) fields.intervention = record.intervention;
+    try {
+      sessionStorage.setItem('fw:prefill', JSON.stringify({ type: b.dataset.add, fields }));
+      sessionStorage.setItem('fw:back', location.hash);
+    } catch {}
+    location.hash = `#/p/${pid}/${b.dataset.add}/new`;
+  };
 
   // Relationships
   if (type === 'context') {
     const $rels = document.getElementById('rels');
     const draw = () => {
       $rels.innerHTML = record.relationships.length
-        ? record.relationships.map((r, i) => `<li>${esc(RELATIONSHIPS[r.rel])} <strong>${esc(r.target)}</strong>
+        ? record.relationships.map((r, i) => `<li>${esc(field(form, 'number').value.trim() || record.number)} ${esc(RELATIONSHIPS[r.rel] || r.rel)} <strong>${esc(r.target)}</strong>
             <button type="button" class="x" data-i="${i}" aria-label="Remove">✕</button></li>`).join('')
         : '<li class="muted">None yet</li>';
       $rels.querySelectorAll('.x').forEach((b) => (b.onclick = () => { record.relationships.splice(+b.dataset.i, 1); draw(); }));
@@ -560,7 +607,7 @@ async function viewRecord(pid, type, rid) {
 
     // Numbers from other registers must have been issued (checked out) first.
     const checkOut = [];
-    for (const f of def.fields.filter((x) => x.type === 'ref')) {
+    for (const f of def.fields.filter((x) => x.type === 'ref' && !x.hidden)) {
       const el = field(form, f.key);
       const n = el?.value.trim();
       if (!n || el.closest('.field')?.hidden) continue;
@@ -575,6 +622,14 @@ async function viewRecord(pid, type, rid) {
     }
 
     readForm(form, def.fields, record);
+    if (featureHidden && record.intervention) {
+      const i = (await db.records(pid, 'intervention')).find((r) => String(r.number) === String(record.intervention));
+      if (i?.feature) record.feature = i.feature;
+    }
+    if (type === 'bulk' && record.context && !record.intervention) {
+      const c = contexts.find((r) => String(r.number) === String(record.context));
+      if (c?.intervention) record.intervention = c.intervention;
+    }
     record.number = /^\d+$/.test(number) ? Number(number) : number;
     if (record.recorder) pref.set('recorder', record.recorder);
 
@@ -636,11 +691,19 @@ async function linkedRecords(pid, type, record) {
   if (record.number === undefined || record.number === '') return [];
   const out = [];
   for (const [t, d] of Object.entries(TYPES)) {
-    const keys = d.fields.filter((f) => (f.type === 'ref' && f.refType === type) || (type === 'trench' && f.key === 'trench')).map((f) => f.key);
+    const keys = d.fields.filter((f) => (f.type === 'ref' && f.refType === type) || (type === 'trench' && ['trench', 'area'].includes(f.key))).map((f) => f.key);
     if (!keys.length) continue;
     const list = (await db.records(pid, t)).filter((r) => r.id !== record.id && keys.some((k) => bareNo(r[k]) === bareNo(record.number)));
     if (list.length) out.push([t, list]);
   }
+  return out;
+}
+
+/** Small finds, bulk finds and samples recorded against a context (from their own forms). */
+async function contextFinds(pid, record) {
+  const n = bareNo(record.number);
+  const out = {};
+  for (const t of ['find', 'bulk', 'sample']) out[t] = (await db.records(pid, t)).filter((r) => bareNo(r.context) === n).sort((a, b) => numericSort(a.number, b.number));
   return out;
 }
 

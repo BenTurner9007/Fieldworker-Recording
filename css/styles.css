@@ -263,3 +263,9 @@ textarea { resize: vertical; }
 .trench-plan { margin-top: 1rem; }
 .trench-plan h3 { margin-bottom: .4rem; }
 .trench-plan #trench-map { margin-top: .6rem; }
+
+/* Stratigraphy written as a sentence: Context 1001 [is ABOVE] context [1000] */
+.rel-row { align-items: center; gap: .4rem; }
+.rel-row select { width: auto; flex: 0 1 auto; }
+.rel-row input { width: 6.5rem; flex: 0 0 auto; }
+.rel-me { white-space: nowrap; }
