@@ -39,7 +39,7 @@ const POINT_LAYERS = [
 
 // Columns in QGIS layers that hold app register numbers.
 const LINKS = [
-  ['intervention_no', 'intervention'], ['context_no', 'context'], ['feature_no', 'feature'],
+  ['trench_no', 'trench'], ['intervention_no', 'intervention'], ['context_no', 'context'], ['feature_no', 'feature'],
   ['find_no', 'find'], ['sample_no', 'sample'], ['drawing_no', 'drawing'],
 ];
 const HIDDEN_PROPS = ['fid', 'id', 'site_code', 'edited_by', 'edited_at'];
@@ -111,6 +111,9 @@ function niceLength(m) {
 const fmtLen = (m) => (m >= 1000 ? `${m / 1000} km` : m >= 1 ? `${m} m` : `${m.toFixed(1)} m`);
 
 /** Turn the downloaded layers into drawable features with bounding boxes. */
+/** A layer's display name, e.g. levels → "Levels", small_finds → "Small finds (survey)". */
+export const layerLabel = (name) => LOOK[name]?.label || prettyKey(name);
+
 function buildLayers(rec) {
   const raw = rec?.layers || {};
   const names = Object.keys(raw).sort((a, b) => {
@@ -138,7 +141,9 @@ function buildLayers(rec) {
 /**
  * Render the Site plan into $el.
  * ctx = { project, records, cloud, createRecord(type, number, props, from) → Promise<record>,
- *         updateRecord(record, fields) → Promise<bool>, href(type, id) }
+ *         updateRecord(record, fields) → Promise<bool>, href(type, id),
+ *         focus?: { layer, column, value } — open zoomed to that feature (e.g. a trench in its form),
+ *         backHash?: where linked records return to (default: the Site plan tab) }
  */
 export async function renderPlan($el, ctx) {
   const { project, records } = ctx;
@@ -157,7 +162,8 @@ export async function renderPlan($el, ctx) {
   };
   // Remember the view and selection while this tab is open, so coming back from
   // editing a linked record shows the same place.
-  const VIEW_KEY = 'fw:plan:' + project.id;
+  const focus = ctx.focus;
+  const VIEW_KEY = 'fw:plan:' + project.id + (focus ? `:${focus.layer}:${focus.value}` : '');
   const saved = (() => { try { return JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null'); } catch { return null; } })();
   const remember = () => { try { sessionStorage.setItem(VIEW_KEY, JSON.stringify({ view: state.view, selected: state.selected })); } catch {} };
   const setLayers = (rec) => {
@@ -662,7 +668,7 @@ export async function renderPlan($el, ctx) {
     return JSON.stringify({ recordId: rec.id, layer: layer.name, key: String(f.props[keyCol]), column,
       prefixed: /^[A-Za-z]/.test(v), label: `${layer.label} ${featureName(layer, f)}` });
   }
-  const rememberLink = (json) => { try { json ? sessionStorage.setItem('fw:link', json) : sessionStorage.removeItem('fw:link'); sessionStorage.setItem('fw:back', `#/p/${project.id}/plan`); } catch {} };
+  const rememberLink = (json) => { try { json ? sessionStorage.setItem('fw:link', json) : sessionStorage.removeItem('fw:link'); sessionStorage.setItem('fw:back', ctx.backHash || `#/p/${project.id}/plan`); } catch {} };
   // Links from the Site plan to app records come back here afterwards
   $info.addEventListener('click', (e) => {
     const a = e.target.closest('a[href^="#/p/"]');
@@ -800,12 +806,34 @@ export async function renderPlan($el, ctx) {
   const stop = () => { if (watch != null) navigator.geolocation.clearWatch(watch); window.removeEventListener('hashchange', stop); };
   window.addEventListener('hashchange', stop);
 
-  const planObserver = new ResizeObserver(() => (state.view ? requestDraw() : fit()));
+  const planObserver = new ResizeObserver(() => (state.view ? requestDraw() : focusOn() || fit()));
   planObserver.observe($plan);
 
   drawLayerChips();
   drawStatus();
-  if (saved?.view) { state.view = saved.view; state.selected = saved.selected; draw(); showInfo(); } else fit();
+  if (saved?.view) { state.view = saved.view; state.selected = saved.selected; draw(); showInfo(); } else if (!focusOn()) fit();
+
+  // Opened from a record (e.g. a trench form): zoom to its shape, or else to
+  // everything tagged with it (levels, slots… with that trench number)
+  function focusOn() {
+    if (!focus || !bare(focus.value)) return false;
+    const match = (f) => bare(val(f.props, focus.column)) === bare(focus.value);
+    const l = state.layers.find((x) => x.name === focus.layer);
+    const f = l?.feats.find(match);
+    if (f) {
+      if (!$plan.clientWidth) return false;
+      zoomToFeature(f);
+      state.selected = { kind: 'gis', layer: l.name, i: f.i };
+      draw(); showInfo();
+      return true;
+    }
+    let b = null;
+    for (const x of state.layers) for (const g of x.feats) if (match(g)) b = b ? [Math.min(b[0], g.bbox[0]), Math.min(b[1], g.bbox[1]), Math.max(b[2], g.bbox[2]), Math.max(b[3], g.bbox[3])] : [...g.bbox];
+    if (!b) return false;
+    zoomToFeature({ bbox: b });
+    draw();
+    return true;
+  }
 
   // Fetch the latest layers in the background (if online and due)
   if (ctx.cloud && navigator.onLine) {
@@ -814,7 +842,7 @@ export async function renderPlan($el, ctx) {
         const hadView = !!state.view && nFeats();
         setLayers(rec);
         drawLayerChips(); drawStatus(); showInfo();
-        hadView ? draw() : fit();
+        hadView ? draw() : focusOn() || fit();
       }
     }).catch(() => {});
   }

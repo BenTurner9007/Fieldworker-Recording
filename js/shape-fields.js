@@ -20,6 +20,10 @@ const MAP = [
   { col: 'drawing_type', field: 'drawingType', kind: 'pick', types: ['drawing'] },
   { col: 'plan_type', field: 'featureType', kind: 'pick', types: ['feature'] },
   { col: 'phase', field: 'period', types: ['feature'] },
+  { col: 'archaeology_present', field: 'archaeologyPresent', kind: 'pick', types: ['trench'] },
+  { col: 'archaeology_recorded', field: 'archaeologyRecorded', kind: 'pick', types: ['trench'] },
+  { col: 'backfilled', field: 'backfilled', kind: 'pick', types: ['trench'] },
+  { col: 'notes', field: 'notes', types: ['trench'] },
 ];
 
 // "Lithic" → "Flint / Lithic", "bulk" → "Bulk (environmental)"
@@ -65,7 +69,7 @@ export function shapeFields(type, props, cols = null) {
 // ---------- the other way: an app record was edited → update its shapes ----------
 
 // The column on a shape that holds each record type's number
-export const OWN_COLUMN = { context: 'context_no', feature: 'feature_no', intervention: 'intervention_no', find: 'find_no', sample: 'sample_no', drawing: 'drawing_no' };
+export const OWN_COLUMN = { trench: 'trench_no', context: 'context_no', feature: 'feature_no', intervention: 'intervention_no', find: 'find_no', sample: 'sample_no', drawing: 'drawing_no' };
 // A shape's "identity": e.g. a slot IS intervention 1, a small find IS SF7. A
 // context record that merely touches that shape must never renumber it.
 const IDENTITY = ['find_no', 'sample_no', 'drawing_no', 'intervention_no', 'feature_no'];
@@ -134,4 +138,42 @@ export function recordToShapes(type, before, after, cache) {
     }
   }
   return edits;
+}
+
+// ---------- trench dimensions from its outline ----------
+
+const ringArea = (r) => Math.abs(r.reduce((a, p, i) => { const q = r[(i + 1) % r.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+
+/**
+ * Length, width (smallest rotated rectangle round the outline), area and
+ * orientation of a (Multi)Polygon in metres. null if it isn't a polygon.
+ */
+export function measure(geom) {
+  if (!geom) return null;
+  const polys = geom.type === 'Polygon' ? [geom.coordinates] : geom.type === 'MultiPolygon' ? geom.coordinates : null;
+  if (!polys?.length) return null;
+  const area = polys.reduce((a, rings) => a + ringArea(rings[0]) - rings.slice(1).reduce((b, h) => b + ringArea(h), 0), 0);
+  const pts = polys.flatMap((rings) => rings[0]);
+  let best = null;
+  for (let deg = 0; deg < 180; deg += 0.5) {
+    const t = (deg * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const [x, y] of pts) {
+      const u = x * c + y * s, v = -x * s + y * c;
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    }
+    const a = (u1 - u0) * (v1 - v0);
+    if (!best || a < best.a - 1e-9) best = { a, deg, du: u1 - u0, dv: v1 - v0 };
+  }
+  // Long axis as a compass bearing (0–180°): along u if du is longer, else along v
+  const axis = best.du >= best.dv ? best.deg : best.deg + 90; // degrees anticlockwise from east
+  const bearing = ((90 - axis) % 180 + 180) % 180;
+  const NAMES = ['N–S', 'NNE–SSW', 'NE–SW', 'ENE–WSW', 'E–W', 'WNW–ESE', 'NW–SE', 'NNW–SSE'];
+  const round = (n, d = 1) => Math.round(n * 10 ** d) / 10 ** d;
+  return {
+    length: round(Math.max(best.du, best.dv)),
+    width: round(Math.min(best.du, best.dv)),
+    area: round(area),
+    orientation: NAMES[Math.round(bearing / 22.5) % 8],
+  };
 }

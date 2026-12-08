@@ -1,10 +1,10 @@
 import { db, uid } from './db.js';
 import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL } from './schema.js';
 import { wgs84ToBNG, toGridRef } from './osgb.js';
-import { shapeFields, recordToShapes } from './shape-fields.js';
+import { shapeFields, recordToShapes, measure } from './shape-fields.js';
 import { registerCSV, projectGeoJSON, projectBackup, importBackup, download, photosZip } from './export.js';
 import { checkMatrix } from './matrix.js';
-import { renderPlan } from './plan.js';
+import { renderPlan, layerLabel } from './plan.js';
 import * as sync from './sync.js';
 
 const { cloud } = sync;
@@ -187,38 +187,44 @@ async function viewProject(pid, tab) {
   if (tab === 'export') return renderExport($tab, project, counts);
   if (tab === 'matrix') return renderMatrix($tab, project, all.filter((r) => r.type === 'context'));
   if (tab === 'plan') {
-    return renderPlan($tab, {
-      project, records: all, cloud: cloud.enabled && !!cloud.user,
-      href: (t, id) => `#/p/${pid}/${t}/${id}`,
-      toast,
-      // Create a missing app record for a number typed or found on a QGIS shape,
-      // filling in what the shape already knows (trench, intervention, feature, context)
-      createRecord: async (type, n, props = {}, from = '') => {
-        const def = TYPES[type];
-        const num = String(n).trim().replace(/^[A-Za-z]+\s*/, '');
-        const rec = {
-          id: uid(), projectId: pid, type, number: /^\d+$/.test(num) ? Number(num) : num,
-          recorder: pref.get('recorder') || cloud.member?.initials || '', date: today(), relationships: [],
-          notes: `Created from the site plan${from ? ` (${from})` : ''}`,
-        };
-        Object.assign(rec, shapeFields(type, props));
-        await db.save('records', rec);
-        all.push(rec);
-        sync.syncSoon();
-        return rec;
-      },
-      // A shape's attributes were edited: copy the changes into its app record
-      updateRecord: async (rec, fields) => {
-        const changed = Object.keys(fields).filter((k) => String(rec[k] ?? '') !== String(fields[k] ?? ''));
-        if (!changed.length) return false;
-        for (const k of changed) { if (fields[k] === '') delete rec[k]; else rec[k] = fields[k]; }
-        await db.save('records', rec);
-        sync.syncSoon();
-        return true;
-      },
-    });
+    return renderPlan($tab, planCtx(project, all));
   }
   renderList($tab, project, tab, all.filter((r) => r.type === tab));
+}
+
+// What the Site plan needs from the app (also used by the plan inside a trench form)
+function planCtx(project, all, extra = {}) {
+  const pid = project.id;
+  return {
+    project, records: all, cloud: cloud.enabled && !!cloud.user,
+    href: (t, id) => `#/p/${pid}/${t}/${id}`,
+    toast,
+    // Create a missing app record for a number typed or found on a QGIS shape,
+    // filling in what the shape already knows (trench, intervention, feature, context…)
+    createRecord: async (type, n, props = {}, from = '') => {
+      const num = String(n).trim().replace(/^[A-Za-z]+\s*/, '');
+      const rec = {
+        id: uid(), projectId: pid, type, number: /^\d+$/.test(num) ? Number(num) : num,
+        recorder: pref.get('recorder') || cloud.member?.initials || '', date: today(), relationships: [],
+        notes: `Created from the site plan${from ? ` (${from})` : ''}`,
+      };
+      Object.assign(rec, shapeFields(type, props));
+      await db.save('records', rec);
+      all.push(rec);
+      sync.syncSoon();
+      return rec;
+    },
+    // A shape's attributes were edited: copy the changes into its app record
+    updateRecord: async (rec, fields) => {
+      const changed = Object.keys(fields).filter((k) => String(rec[k] ?? '') !== String(fields[k] ?? ''));
+      if (!changed.length) return false;
+      for (const k of changed) { if (fields[k] === '') delete rec[k]; else rec[k] = fields[k]; }
+      await db.save('records', rec);
+      sync.syncSoon();
+      return true;
+    },
+    ...extra,
+  };
 }
 
 function renderList($el, project, type, records) {
@@ -411,6 +417,7 @@ async function viewRecord(pid, type, rid) {
     </form>`;
 
   const form = document.getElementById('form');
+  if (type === 'trench') await trenchPlan(form, project, record, isNew);
   // Opened from a shape on the Site plan: the shape follows this record if its number changes
   let shapeLink = null;
   try { shapeLink = JSON.parse(sessionStorage.getItem('fw:link') || 'null'); } catch {}
@@ -622,17 +629,68 @@ async function viewRecord(pid, type, rid) {
   };
 }
 
+const bareNo = (v) => String(v ?? '').trim().replace(/^[A-Za-z]+\s*/, '').toLowerCase();
+
 /** Records in other registers that point at this one (e.g. contexts in a feature). */
 async function linkedRecords(pid, type, record) {
   if (record.number === undefined || record.number === '') return [];
   const out = [];
   for (const [t, d] of Object.entries(TYPES)) {
-    const keys = d.fields.filter((f) => f.type === 'ref' && f.refType === type).map((f) => f.key);
+    const keys = d.fields.filter((f) => (f.type === 'ref' && f.refType === type) || (type === 'trench' && f.key === 'trench')).map((f) => f.key);
     if (!keys.length) continue;
-    const list = (await db.records(pid, t)).filter((r) => r.id !== record.id && keys.some((k) => String(r[k] ?? '') === String(record.number)));
+    const list = (await db.records(pid, t)).filter((r) => r.id !== record.id && keys.some((k) => bareNo(r[k]) === bareNo(record.number)));
     if (list.length) out.push([t, list]);
   }
   return out;
+}
+
+/** Trench form: what's in the trench, dimensions from its outline, and its plan with every layer. */
+async function trenchPlan(form, project, record, isNew) {
+  const cache = await db.get('layers', project.siteCode);
+  const n = bareNo(record.number);
+  const outline = cache?.layers?.trench_location?.find((f) => bareNo(f.props?.trench_no) === n);
+  const m = outline && measure(outline.geom);
+  // Shapes in this trench: tagged with its number, or lying inside its outline
+  const inside = [];
+  for (const [layer, feats] of Object.entries(cache?.layers || {})) {
+    if (layer === 'trench_location' || !Array.isArray(feats)) continue;
+    const k = feats.filter((f) => bareNo(f.props?.trench_no) === n || (outline && insideShape(f.geom, outline.geom))).length;
+    if (k) inside.push(`${k} ${layerLabel(layer)}`);
+  }
+  form.insertAdjacentHTML('afterend', `<section class="panel trench-plan">
+      <h3>Trench plan</h3>
+      ${isNew ? '<p class="muted">Save the trench to see its plan.</p>' : `
+      <p>${outline ? `Outline from QGIS${m ? `: <strong>${m.length} × ${m.width} m</strong>, ${m.area} m², ${esc(m.orientation)}` : ''}.`
+        : `No trench outline in QGIS yet. When the surveyor’s <code>trench_location</code> shape has trench number ${esc(record.number)}, it appears here.`}</p>
+      ${inside.length ? `<p class="muted">In this trench: ${esc(inside.join(' · '))}</p>` : ''}
+      ${m ? '<button type="button" class="btn small" id="trench-measure">📐 Fill dimensions from the outline</button>' : ''}
+      <div id="trench-map"></div>`}
+    </section>`);
+  if (isNew) return;
+  const btn = document.getElementById('trench-measure');
+  if (btn) btn.onclick = () => {
+    for (const k of ['length', 'width', 'area', 'orientation']) { const el = field(form, k); if (el) el.value = m[k]; }
+    toast('Dimensions filled from the outline: check them, then Save');
+  };
+  const all = await db.records(project.id);
+  await renderPlan(document.getElementById('trench-map'), planCtx(project, all, {
+    focus: { layer: 'trench_location', column: 'trench_no', value: String(record.number) },
+    backHash: location.hash,
+  }));
+}
+
+// Is a shape (its first point, or its middle) inside a (Multi)Polygon outline?
+function insideShape(geom, outline) {
+  const c = geom?.coordinates;
+  if (!c) return false;
+  const positions = (a) => (typeof a[0] === 'number' ? [a] : a.flatMap(positions));
+  const ps = positions(c);
+  // average of the vertices: good enough to say "in this trench"
+  const pt = [ps.reduce((a, p) => a + p[0], 0) / ps.length, ps.reduce((a, p) => a + p[1], 0) / ps.length];
+  const polys = outline.type === 'Polygon' ? [outline.coordinates] : outline.coordinates;
+  const inRing = (r) => { let ins = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    if ((r[i][1] > pt[1]) !== (r[j][1] > pt[1]) && pt[0] < ((r[j][0] - r[i][0]) * (pt[1] - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) ins = !ins; } return ins; };
+  return polys.some((rings) => inRing(rings[0]) && !rings.slice(1).some(inRing));
 }
 
 /** Keep relationships two-way: "1001 cuts 1002" also records "1002 cut by 1001". */

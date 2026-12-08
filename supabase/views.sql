@@ -3,6 +3,48 @@
 -- Paste into Supabase > SQL Editor and Run (after schema.sql).
 -- Deleted records are left out. Every view has a geom column (EPSG:27700) for QGIS / ArcGIS Pro.
 
+drop view if exists public.fw_trenches;
+create view public.fw_trenches with (security_invoker = true) as
+select
+  r.id,
+  p.site_code,
+  r.number as number,
+  nullif(r.data ->> 'trenchType', '') as trench_type,
+  nullif(r.data ->> 'purpose', '') as purpose,
+  nullif(r.data ->> 'length', '')::numeric as length_m,
+  nullif(r.data ->> 'width', '')::numeric as width,
+  nullif(r.data ->> 'area', '')::numeric as area,
+  nullif(r.data ->> 'depthMax', '')::numeric as depth_max,
+  nullif(r.data ->> 'orientation', '') as orientation,
+  nullif(r.data ->> 'topsoilDepth', '')::numeric as topsoil_depth,
+  nullif(r.data ->> 'subsoilDepth', '')::numeric as subsoil_depth,
+  nullif(r.data ->> 'levelTop', '')::numeric as level_top,
+  nullif(r.data ->> 'levelNatural', '')::numeric as level_natural,
+  nullif(r.data ->> 'natural', '') as natural,
+  nullif(r.data ->> 'machine', '') as machine,
+  nullif(r.data ->> 'dateOpened', '')::date as date_opened,
+  nullif(r.data ->> 'archaeologyPresent', '') as archaeology_present,
+  nullif(r.data ->> 'archaeologyRecorded', '') as archaeology_recorded,
+  nullif(r.data ->> 'backfilled', '') as backfilled,
+  nullif(r.data ->> 'description', '') as description,
+  nullif(r.data ->> 'notes', '') as notes,
+  nullif(r.data ->> 'recorder', '') as recorder,
+  nullif(r.data ->> 'date', '')::date as record_date,
+  r.data -> 'location' ->> 'gridRef' as grid_ref,
+  nullif(r.data -> 'location' ->> 'accuracy', '')::numeric as gps_accuracy_m,
+  r.latitude,
+  r.longitude,
+  r.easting,
+  r.northing,
+  r.geom,
+  r.updated_by,
+  r.updated_at,
+  r.synced_at
+from public.fw_records r
+join public.fw_projects p on p.id = r.project_id
+where r.type = 'trench' and not r.deleted and not p.deleted;
+grant select on public.fw_trenches to authenticated;
+
 drop view if exists public.fw_contexts;
 create view public.fw_contexts with (security_invoker = true) as
 select

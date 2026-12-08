@@ -43,6 +43,39 @@ const common = {
 };
 
 export const TYPES = {
+  trench: {
+    label: 'Trench',
+    plural: 'Trenches',
+    prefix: '',
+    startNumber: 1,
+    location: false, // the trench outline is the trench_location shape in QGIS
+    hasImages: true,
+    summary: (r) => [r.trenchType, r.length && r.width ? `${r.length} × ${r.width} m` : '',
+      r.archaeologyPresent === 'Yes' ? 'archaeology present' : r.archaeologyPresent === 'No' ? 'no archaeology' : ''].filter(Boolean).join(' — '),
+    fields: [
+      { key: 'trenchType', label: 'Type', type: 'select',
+        options: ['Evaluation trench', 'Open area', 'Test pit', 'Strip, map & sample', 'Watching brief area', 'Other'] },
+      { key: 'purpose', label: 'Purpose / target', type: 'text', wide: true, hint: 'e.g. geophysical anomaly, blank area' },
+      { key: 'length', label: 'Length (m)', type: 'number' },
+      { key: 'width', label: 'Width (m)', type: 'number' },
+      { key: 'area', label: 'Area (m²)', type: 'number' },
+      { key: 'depthMax', label: 'Max depth (m)', type: 'number' },
+      { key: 'orientation', label: 'Orientation', type: 'text', hint: 'e.g. NE–SW' },
+      { key: 'topsoilDepth', label: 'Topsoil depth (m)', type: 'number' },
+      { key: 'subsoilDepth', label: 'Subsoil depth (m)', type: 'number' },
+      { key: 'levelTop', label: 'Ground level (m OD)', type: 'number' },
+      { key: 'levelNatural', label: 'Top of natural (m OD)', type: 'number' },
+      { key: 'natural', label: 'Natural geology', type: 'text', wide: true, hint: 'e.g. orange-brown sandy clay' },
+      { key: 'machine', label: 'Machine / bucket', type: 'text', hint: 'e.g. 13 t 360°, 1.8 m ditching bucket' },
+      { key: 'dateOpened', label: 'Date opened', type: 'date' },
+      { key: 'archaeologyPresent', label: 'Archaeology present', type: 'select', options: ['Yes', 'No', 'Unsure'] },
+      { key: 'archaeologyRecorded', label: 'Archaeology recorded', type: 'select', options: ['Yes', 'No'] },
+      { key: 'backfilled', label: 'Backfilled', type: 'select', options: ['Yes', 'No'] },
+      { key: 'description', label: 'Description', type: 'textarea', wide: true, hint: 'Sequence, deposits, features seen, truncation, finds' },
+      common.notes, common.recorder, common.date,
+    ],
+  },
+
   context: {
     label: 'Context',
     plural: 'Contexts',
