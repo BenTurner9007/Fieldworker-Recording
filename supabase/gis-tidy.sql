@@ -8,7 +8,7 @@
 --   3. Converts text dates to real timestamps.
 --   4. Sorts out the Levels import columns (level type, trench number).
 --   5. Adds site_code to every layer and fills existing rows with SITE CODE.
---   6. Creates *_linked views joining each layer to the app records.
+--   6. Rebuilds the *_linked views (see linked-views.sql) if that's been run.
 --
 -- Afterwards in QGIS: remove the old layers and re-add them from the Browser
 -- (gis schema). The saved styles load automatically. Re-package QField.
@@ -141,50 +141,12 @@ begin
 end $$;
 
 -- ---- 6. Linked views ----------------------------------------------------------
--- App numbers carry a prefix (finds SF1, samples S1, drawings D1); the survey
--- may hold "1" or "SF1", so both are matched.
-
-create or replace view gis.small_finds_linked as
-select s.*, f.material, f.object_type, f.count as find_count, f.period,
-       f.description as find_description, c.context_type,
-       c.interpretation as context_interpretation, c.feature as feature_no
-from gis.small_finds s
-left join public.fw_finds f on f.site_code = s.site_code and f.number in (s.find_no, 'SF' || s.find_no)
-left join public.fw_contexts c on c.site_code = s.site_code and c.number = s.context_no;
-
-create or replace view gis.enviro_samples_linked as
-select s.*, a.purpose, a.volume, a.containers, a.percent_of_deposit,
-       a.description as sample_description, c.context_type,
-       c.interpretation as context_interpretation, c.feature as feature_no
-from gis.enviro_samples s
-left join public.fw_samples a on a.site_code = s.site_code and a.number in (s.sample_no, 'S' || s.sample_no)
-left join public.fw_contexts c on c.site_code = s.site_code and c.number = s.context_no;
-
-create or replace view gis.bulk_finds_linked as
-select b.*, c.context_type, c.interpretation as context_interpretation,
-       c.feature as feature_no, c.intervention as intervention_no
-from gis.bulk_finds b
-left join public.fw_contexts c on c.site_code = b.site_code and c.number = b.context_no;
-
-create or replace view gis.levels_linked as
-select l.*, c.context_type, c.interpretation as context_interpretation,
-       c.feature as feature_no, c.intervention as intervention_no
-from gis.levels l
-left join public.fw_contexts c on c.site_code = l.site_code and c.number = l.context_no;
-
-create or replace view gis.drawing_points_linked as
-select p.*, d.drawing_type as app_drawing_type, d.scale, d.contexts as drawn_contexts,
-       d.description as drawing_description
-from gis.drawing_points p
-left join public.fw_drawings d on d.site_code = p.site_code and d.number in (p.drawing_no, 'D' || p.drawing_no);
-
-create or replace view gis.site_plan_linked as
-select p.*, f.feature_type, f.interpretation as feature_interpretation,
-       f.period as feature_period, c.context_type,
-       c.interpretation as context_interpretation
-from gis.site_plan p
-left join public.fw_features f on f.site_code = p.site_code and f.number = p.feature_no
-left join public.fw_contexts c on c.site_code = p.site_code and c.number = p.context_no;
+-- Now built by supabase/linked-views.sql (every app field, kept up to date).
+do $$ begin
+  if to_regprocedure('gis.fw_build_linked_views()') is not null then
+    perform gis.fw_build_linked_views();
+  end if;
+end $$;
 
 commit;
 

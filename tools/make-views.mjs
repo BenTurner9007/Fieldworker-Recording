@@ -53,7 +53,7 @@ for (const [type, def] of Object.entries(TYPES)) {
     '  r.updated_by', '  r.updated_at', '  r.synced_at',
   );
   sql += `
-drop view if exists public.${name};
+drop view if exists public.${name} cascade; -- the QGIS *_linked views are rebuilt at the end
 create view public.${name} with (security_invoker = true) as
 select
 ${cols.join(',\n')}
@@ -105,6 +105,16 @@ join public.fw_records r on r.id = f.record_id
 join public.fw_projects p on p.id = r.project_id
 where r.type = 'photo' and not f.deleted and not r.deleted and not p.deleted;
 grant select on public.fw_photo_files to authenticated;
+`;
+
+sql += `
+-- Rebuild the QGIS gis.*_linked views (every app field joined onto each survey
+-- layer) if supabase/linked-views.sql has been run on this database.
+do $$ begin
+  if to_regprocedure('gis.fw_build_linked_views()') is not null then
+    perform gis.fw_build_linked_views();
+  end if;
+end $$;
 `;
 
 writeFileSync(new URL('../supabase/views.sql', import.meta.url), sql);

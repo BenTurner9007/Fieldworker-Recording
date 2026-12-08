@@ -1,0 +1,122 @@
+-- ============================================================================
+-- linked-views.sql: join EVERY app form field onto the QGIS survey layers.
+--
+-- For each gis layer that carries a record number (trench_no, feature_no,
+-- intervention_no, context_no, find_no, sample_no, drawing_no) this builds
+-- gis.<layer>_linked: the layer plus every field of the matching app record,
+-- prefixed with the record type (context_colour, find_material, trench_type…).
+--
+-- Records the layer doesn't name directly are found through the chain:
+-- a small find's context gives its intervention, feature and trench, so
+-- small_finds_linked carries the find, its context, intervention, feature
+-- and trench forms. <type>_recorded is true when the app has that record —
+-- handy for styling "surveyed but not yet recorded" in QGIS.
+--
+-- Run after views.sql. It rebuilds itself: views.sql calls it at the end, so
+-- new app fields appear in QGIS after you re-run views.sql. To rebuild by hand:
+--   select gis.fw_build_linked_views();
+-- ============================================================================
+
+-- "SF12", "sf 12" and "12" are the same number
+create or replace function gis.fw_bare(v text) returns text
+language sql immutable as $$ select lower(regexp_replace(trim(v), '^[A-Za-z]+\s*', '')) $$;
+
+create or replace function gis.fw_build_linked_views() returns text
+language plpgsql as $fn$
+declare
+  -- record type, app view, column on the shape; processed in this order so a
+  -- find or sample can lead to its context, and a context to its intervention,
+  -- feature and trench
+  types constant text[][] := array[
+    ['find', 'fw_finds', 'find_no'], ['sample', 'fw_samples', 'sample_no'], ['drawing', 'fw_drawings', 'drawing_no'],
+    ['context', 'fw_contexts', 'context_no'], ['intervention', 'fw_interventions', 'intervention_no'],
+    ['feature', 'fw_features', 'feature_no'], ['trench', 'fw_trenches', 'trench_no']];
+  -- app view columns not worth repeating on a shape (the shape is the location)
+  skip constant text[] := array['id', 'site_code', 'number', 'geom', 'latitude', 'longitude', 'easting',
+    'northing', 'synced_at', 'grid_ref', 'gps_accuracy_m'];
+  r record; c record;
+  t text[]; tname text; vname text; key text; alias text; outname text; gcol text; gtype text;
+  layer_cols text[]; used text[]; joined text[]; joined_views text[]; sel text[]; joins text[];
+  built text[] := '{}';
+begin
+  for r in
+    select g.f_table_name as tab, g.f_geometry_column as geomcol, g.type as gtype
+    from extensions.geometry_columns g
+    where g.f_table_schema = 'gis'
+      and exists (select 1 from information_schema.tables x where x.table_schema = 'gis' and x.table_name = g.f_table_name and x.table_type = 'BASE TABLE')
+      and exists (select 1 from information_schema.columns x where x.table_schema = 'gis' and x.table_name = g.f_table_name and x.column_name = 'site_code')
+    order by 1
+  loop
+    select array_agg(column_name::text) into layer_cols from information_schema.columns where table_schema = 'gis' and table_name = r.tab;
+    -- only layers that name at least one app record
+    if not layer_cols && array['find_no', 'sample_no', 'drawing_no', 'context_no', 'intervention_no', 'feature_no', 'trench_no'] then
+      continue;
+    end if;
+    used := layer_cols; joined := '{}'; joined_views := '{}'; sel := array['s.*']; joins := '{}';
+    gtype := upper(r.gtype);
+    if gtype like '%POLYGON%' and not 'area_m2' = any(used) then
+      sel := sel || format('round(extensions.st_area(s.%I)::numeric, 2) as area_m2', r.geomcol); used := used || 'area_m2'::text;
+    elsif gtype like '%LINE%' and not 'length_m' = any(used) then
+      sel := sel || format('round(extensions.st_length(s.%I)::numeric, 2) as length_m', r.geomcol); used := used || 'length_m'::text;
+    end if;
+
+    foreach t slice 1 in array types loop
+      tname := t[1]; vname := t[2]; gcol := t[3];
+      if to_regclass('public.' || vname) is null then continue; end if;
+      -- the shape's own number, else a record already joined that names it
+      key := null;
+      if gcol = any(layer_cols) then
+        key := format('s.%I::text', gcol);
+      else
+        for i in 1 .. coalesce(cardinality(joined), 0) loop
+          if exists (select 1 from information_schema.columns where table_schema = 'public'
+                       and table_name = joined_views[i] and column_name = tname) then
+            key := format('%I.%I', joined[i], tname);
+            exit;
+          end if;
+        end loop;
+      end if;
+      if key is null then continue; end if;
+
+      alias := 'a_' || tname;
+      joins := joins || format(
+        'left join lateral (select * from public.%I a where a.site_code = s.site_code and gis.fw_bare(a.number::text) = gis.fw_bare(%s) '
+        'order by a.updated_at desc nulls last limit 1) %I on true', vname, key, alias);
+      joined := joined || alias; joined_views := joined_views || vname;
+      outname := tname || '_recorded';
+      if not outname = any(used) then sel := sel || format('(%I.id is not null) as %I', alias, outname); used := used || outname; end if;
+
+      for c in select column_name::text as col from information_schema.columns
+               where table_schema = 'public' and table_name = vname and not column_name = any(skip) order by ordinal_position loop
+        outname := case when c.col like tname || '\_%' then c.col else tname || '_' || c.col end;
+        if outname = any(used) then outname := tname || '_' || c.col; end if;
+        if outname = any(used) then continue; end if;
+        sel := sel || format('%I.%I as %I', alias, c.col, outname);
+        used := used || outname;
+      end loop;
+    end loop;
+
+    -- Handy summaries
+    if r.tab = 'excavated_slots' and 'intervention_no' = any(layer_cols) and to_regclass('public.fw_contexts') is not null then
+      sel := sel || $$(select string_agg(x.number, ', ' order by length(x.number), x.number) from public.fw_contexts x
+                      where x.site_code = s.site_code and gis.fw_bare(x.intervention) = gis.fw_bare(s.intervention_no::text)) as contexts_in_slot$$::text;
+    end if;
+    if r.tab = 'trench_location' and 'trench_no' = any(layer_cols) and to_regclass('public.fw_contexts') is not null then
+      sel := sel || $$(select count(*) from public.fw_contexts x
+                      where x.site_code = s.site_code and gis.fw_bare(x.trench) = gis.fw_bare(s.trench_no::text)) as contexts_recorded$$::text;
+    end if;
+
+    execute format('drop view if exists gis.%I', r.tab || '_linked');
+    execute format('create view gis.%I as select %s from gis.%I s %s',
+      r.tab || '_linked', array_to_string(sel, ', '), r.tab, array_to_string(joins, ' '));
+    execute format('comment on view gis.%I is %L', r.tab || '_linked',
+      'gis.' || r.tab || ' with every field of its linked app records. Rebuilt by gis.fw_build_linked_views().');
+    built := built || (r.tab || '_linked (' || cardinality(sel) - 1 || ' extra columns)');
+  end loop;
+  return array_to_string(built, E'\n');
+end
+$fn$;
+
+revoke all on function gis.fw_build_linked_views() from public;
+
+select gis.fw_build_linked_views();

@@ -3,7 +3,7 @@
 -- Paste into Supabase > SQL Editor and Run (after schema.sql).
 -- Deleted records are left out. Every view has a geom column (EPSG:27700) for QGIS / ArcGIS Pro.
 
-drop view if exists public.fw_trenches;
+drop view if exists public.fw_trenches cascade; -- the QGIS *_linked views are rebuilt at the end
 create view public.fw_trenches with (security_invoker = true) as
 select
   r.id,
@@ -45,7 +45,7 @@ join public.fw_projects p on p.id = r.project_id
 where r.type = 'trench' and not r.deleted and not p.deleted;
 grant select on public.fw_trenches to authenticated;
 
-drop view if exists public.fw_contexts;
+drop view if exists public.fw_contexts cascade; -- the QGIS *_linked views are rebuilt at the end
 create view public.fw_contexts with (security_invoker = true) as
 select
   r.id,
@@ -99,7 +99,7 @@ join public.fw_projects p on p.id = r.project_id
 where r.type = 'context' and not r.deleted and not p.deleted;
 grant select on public.fw_contexts to authenticated;
 
-drop view if exists public.fw_features;
+drop view if exists public.fw_features cascade; -- the QGIS *_linked views are rebuilt at the end
 create view public.fw_features with (security_invoker = true) as
 select
   r.id,
@@ -128,7 +128,7 @@ join public.fw_projects p on p.id = r.project_id
 where r.type = 'feature' and not r.deleted and not p.deleted;
 grant select on public.fw_features to authenticated;
 
-drop view if exists public.fw_interventions;
+drop view if exists public.fw_interventions cascade; -- the QGIS *_linked views are rebuilt at the end
 create view public.fw_interventions with (security_invoker = true) as
 select
   r.id,
@@ -158,7 +158,7 @@ join public.fw_projects p on p.id = r.project_id
 where r.type = 'intervention' and not r.deleted and not p.deleted;
 grant select on public.fw_interventions to authenticated;
 
-drop view if exists public.fw_finds;
+drop view if exists public.fw_finds cascade; -- the QGIS *_linked views are rebuilt at the end
 create view public.fw_finds with (security_invoker = true) as
 select
   r.id,
@@ -189,7 +189,7 @@ join public.fw_projects p on p.id = r.project_id
 where r.type = 'find' and not r.deleted and not p.deleted;
 grant select on public.fw_finds to authenticated;
 
-drop view if exists public.fw_samples;
+drop view if exists public.fw_samples cascade; -- the QGIS *_linked views are rebuilt at the end
 create view public.fw_samples with (security_invoker = true) as
 select
   r.id,
@@ -220,7 +220,7 @@ join public.fw_projects p on p.id = r.project_id
 where r.type = 'sample' and not r.deleted and not p.deleted;
 grant select on public.fw_samples to authenticated;
 
-drop view if exists public.fw_photos;
+drop view if exists public.fw_photos cascade; -- the QGIS *_linked views are rebuilt at the end
 create view public.fw_photos with (security_invoker = true) as
 select
   r.id,
@@ -248,7 +248,7 @@ join public.fw_projects p on p.id = r.project_id
 where r.type = 'photo' and not r.deleted and not p.deleted;
 grant select on public.fw_photos to authenticated;
 
-drop view if exists public.fw_drawings;
+drop view if exists public.fw_drawings cascade; -- the QGIS *_linked views are rebuilt at the end
 create view public.fw_drawings with (security_invoker = true) as
 select
   r.id,
@@ -314,3 +314,11 @@ join public.fw_records r on r.id = f.record_id
 join public.fw_projects p on p.id = r.project_id
 where r.type = 'photo' and not f.deleted and not r.deleted and not p.deleted;
 grant select on public.fw_photo_files to authenticated;
+
+-- Rebuild the QGIS gis.*_linked views (every app field joined onto each survey
+-- layer) if supabase/linked-views.sql has been run on this database.
+do $$ begin
+  if to_regprocedure('gis.fw_build_linked_views()') is not null then
+    perform gis.fw_build_linked_views();
+  end if;
+end $$;
