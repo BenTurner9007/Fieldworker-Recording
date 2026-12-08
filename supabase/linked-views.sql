@@ -75,18 +75,21 @@ begin
     foreach t slice 1 in array types loop
       tname := t[1]; vname := t[2]; gcol := t[3];
       if to_regclass('public.' || vname) is null then continue; end if;
-      -- the shape's own number, else a record already joined that names it
+      -- The number from an app record already joined (a find's context, a
+      -- context's intervention…), else the number typed on the shape. The app
+      -- record comes first so a small find picks up its context even when the
+      -- shape's context_no was left blank in QField.
       key := null;
+      for i in 1 .. coalesce(cardinality(joined), 0) loop
+        if exists (select 1 from information_schema.columns where table_schema = 'public'
+                     and table_name = joined_views[i] and column_name = tname) then
+          key := format('nullif(trim(%I.%I::text), %L)', joined[i], tname, '');
+          exit;
+        end if;
+      end loop;
       if gcol = any(layer_cols) then
-        key := format('s.%I::text', gcol);
-      else
-        for i in 1 .. coalesce(cardinality(joined), 0) loop
-          if exists (select 1 from information_schema.columns where table_schema = 'public'
-                       and table_name = joined_views[i] and column_name = tname) then
-            key := format('%I.%I', joined[i], tname);
-            exit;
-          end if;
-        end loop;
+        key := case when key is null then format('s.%I::text', gcol)
+                    else format('coalesce(%s, nullif(trim(s.%I::text), %L))', key, gcol, '') end;
       end if;
       if key is null then continue; end if;
 
