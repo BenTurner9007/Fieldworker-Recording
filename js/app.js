@@ -190,13 +190,24 @@ async function viewProject(pid, tab) {
       project, records: all, cloud: cloud.enabled && !!cloud.user,
       href: (t, id) => `#/p/${pid}/${t}/${id}`,
       toast,
-      onCheckOut: async (n, props) => {
+      // Create a missing app record for a number typed or found on a QGIS shape,
+      // filling in what the shape already knows (trench, intervention, feature, context)
+      createRecord: async (type, n, props = {}, from = '') => {
+        const def = TYPES[type];
+        const num = String(n).trim().replace(/^[A-Za-z]+\s*/, '');
         const rec = {
-          id: uid(), projectId: pid, type: 'intervention', number: /^\d+$/.test(n) ? Number(n) : n,
+          id: uid(), projectId: pid, type, number: /^\d+$/.test(num) ? Number(num) : num,
           recorder: pref.get('recorder') || cloud.member?.initials || '', date: today(), relationships: [],
-          notes: 'Number issued from the site plan (slot drawn in QGIS)',
+          notes: `Created from the site plan${from ? ` (${from})` : ''}`,
         };
+        const has = (k) => def.fields.some((f) => f.key === k);
+        const fill = { trench: 'trench_no', intervention: 'intervention_no', feature: 'feature_no', context: 'context_no' };
+        for (const [k, col] of Object.entries(fill)) {
+          const v = props[col] == null ? '' : String(props[col]).trim().replace(/^[A-Za-z]+\s*/, '');
+          if (k !== type && v && has(k)) rec[k] = v;
+        }
         await db.save('records', rec);
+        all.push(rec);
         sync.syncSoon();
         return rec;
       },

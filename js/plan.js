@@ -136,7 +136,7 @@ function buildLayers(rec) {
 
 /**
  * Render the Site plan into $el.
- * ctx = { project, records, cloud, onCheckOut(interventionNo) → Promise<record>, href(type, id) }
+ * ctx = { project, records, cloud, createRecord(type, number, props, from) → Promise<record>, href(type, id) }
  */
 export async function renderPlan($el, ctx) {
   const { project, records } = ctx;
@@ -479,11 +479,14 @@ export async function renderPlan($el, ctx) {
     }
     for (const [key, v] of Object.entries(p)) if (!HIDDEN_PROPS.includes(key) && v !== '' && v != null) rows.push([prettyKey(key), prettyVal(v)]);
 
-    const links = [];
+    const links = [], missing = [];
     for (const [key, type] of LINKS) {
+      if (isSlot && type === 'intervention') continue;
       const rec = findRecord(type, val(p, key));
-      if (rec && !(isSlot && type === 'intervention')) links.push(`<a class="btn small" href="${ctx.href(type, rec.id)}" data-link="${esc(linkData(layer, f, key, rec))}">✏️ ${esc(TYPES[type].label)} ${esc(TYPES[type].prefix + rec.number)}</a>`);
+      if (rec) links.push(`<a class="btn small" href="${ctx.href(type, rec.id)}" data-link="${esc(linkData(layer, f, key, rec))}">✏️ ${esc(TYPES[type].label)} ${esc(TYPES[type].prefix + rec.number)}</a>`);
+      else if (bare(val(p, key))) missing.push([key, type]);
     }
+    for (const [key, type] of missing) links.push(`<button type="button" class="btn small" data-create="${esc(key)}">＋ Create ${esc(TYPES[type].label.toLowerCase())} ${esc(TYPES[type].prefix + bare(val(p, key)))}</button>`);
     const title = isSlot ? (n ? `Slot · intervention ${esc(n)}` : 'Slot (no intervention number)')
       : `${esc(layer.label)}${layer.tag && val(p, layer.tag) ? ' · ' + esc(val(p, layer.tag)) : ''}`;
 
@@ -505,16 +508,19 @@ export async function renderPlan($el, ctx) {
         <button type="button" class="btn small" id="plan-zoomto">Zoom to this</button>
       </div>
       ${isSlot && !intv && n ? '<p class="muted">Intervention ' + esc(n) + ' isn’t in the register yet. Checking it out issues the number so you can record it.</p>' : ''}
+      ${missing.length ? `<p class="muted">${missing.map(([k, t]) => esc(TYPES[t].label + ' ' + TYPES[t].prefix + bare(val(p, k)))).join(', ')} ${missing.length === 1 ? 'isn’t' : 'aren’t'} in the app yet. Tap <strong>＋ Create</strong> to add ${missing.length === 1 ? 'it' : 'them'}, filled in from this shape.</p>` : ''}
     </div>`;
     const editBtn = document.getElementById('plan-edit');
     if (editBtn) editBtn.onclick = () => { state.editing = true; showInfo(); };
-    const btn = document.getElementById('plan-checkout');
-    if (btn) btn.onclick = async () => {
+    const open = async (btn, key, type) => {
       btn.disabled = true;
-      const rec = await ctx.onCheckOut(n, p);
-      rememberLink(linkData(layer, f, 'intervention_no', rec));
-      location.hash = ctx.href('intervention', rec.id);
+      const rec = await ctx.createRecord(type, val(p, key), p, `${layer.label} ${featureName(layer, f)}`);
+      rememberLink(linkData(layer, f, key, rec));
+      location.hash = ctx.href(type, rec.id);
     };
+    const btn = document.getElementById('plan-checkout');
+    if (btn) btn.onclick = () => open(btn, 'intervention_no', 'intervention');
+    for (const b of $info.querySelectorAll('[data-create]')) b.onclick = () => open(b, b.dataset.create, LINKS.find(([k]) => k === b.dataset.create)[1]);
     document.getElementById('plan-zoomto').onclick = () => {
       zoomToFeature(f);
       draw();
@@ -618,11 +624,18 @@ export async function renderPlan($el, ctx) {
       try {
         const saved = await sync.updateGisFeature(project, layer.name, p[form.key], changes);
         f.props = saved;
+        // A number typed here that has no app record yet: create the record
+        const made = [];
+        for (const [key, type] of LINKS) {
+          if (!(key in changes) || !bare(val(saved, key)) || findRecord(type, val(saved, key))) continue;
+          const rec = await ctx.createRecord(type, val(saved, key), saved, `${layer.label} ${featureName(layer, f)}`);
+          made.push(`${TYPES[type].label.toLowerCase()} ${TYPES[type].prefix}${rec.number}`);
+        }
         f.sym = symbolFor(layer.style, saved); // a changed category may change its look
         state.editing = false;
         if ($goto.value) { const keep = $feat.value; fillFeatures($goto.value); $feat.value = keep; }
         draw(); showInfo();
-        ctx.toast?.(`Saved to GIS · ${Object.keys(changes).length} change${Object.keys(changes).length === 1 ? '' : 's'}`);
+        ctx.toast?.(`Saved to GIS · ${Object.keys(changes).length} change${Object.keys(changes).length === 1 ? '' : 's'}${made.length ? ` · created ${made.join(', ')}` : ''}`);
       } catch (err) {
         $err.textContent = err.message; $err.hidden = false;
         btn.disabled = false; btn.textContent = 'Save to GIS';
