@@ -91,6 +91,8 @@ Each project has a **Site plan** tab. It shows every layer in the `gis` schema (
 - **Tap a feature** to see its attributes, with buttons to open the linked context, find, sample, feature or drawing. Tap a slot for its intervention and contexts; if the intervention hasn't been recorded yet, **Check out intervention** issues the number.
 
 - **Check and correct on site:** tap a feature → **✏️ Edit attributes** to fix its values (with the same dropdowns as the QGIS form). It saves straight to the GIS database (needs signal) and records who changed it in `edited_by` / `edited_at`. Buttons like **✏️ Context 1003** open the linked app record; saving it brings you back to the Site plan in the same place.
+- **Find a feature:** pick a layer in the **Find a feature** list, then pick a feature (e.g. *Intervention 1*, *61.3 · Natural*) to zoom straight to it. The feature's details and editor appear **above the map**.
+- **Records stay tied to their shape:** a record opened from a shape shows *🔗 Linked to … on the site plan*. Editing it updates that same record — never a new one — and if you change its number, the shape's number changes to match (straight away with signal, otherwise at the next sync).
 
 **Edit stamps from QGIS / QField:** every layer has `edited_by` and `edited_at`, filled automatically. App edits record the team member's name. For QGIS/QField edits to record a name too, set the `edited_by` field's default value to `@user_full_name` with *Apply default value on update* ticked (Layer Properties → Attributes Form); otherwise they show as "QGIS / database".
 

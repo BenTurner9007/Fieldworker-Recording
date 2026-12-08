@@ -162,7 +162,7 @@ async function viewProject(pid, tab) {
   tab = TYPES[tab] || ['export', 'matrix', 'plan'].includes(tab) ? tab : pref.get('tab', 'context');
   pref.set('tab', tab);
   setHeader(project.siteCode, '#/');
-  try { sessionStorage.removeItem('fw:back'); } catch {} // records opened from here go back to their list
+  try { sessionStorage.removeItem('fw:back'); sessionStorage.removeItem('fw:link'); } catch {} // records opened from here go back to their list
 
   const all = await db.records(pid);
   const counts = Object.fromEntries(Object.keys(TYPES).map((t) => [t, all.filter((r) => r.type === t).length]));
@@ -395,6 +395,11 @@ async function viewRecord(pid, type, rid) {
     </form>`;
 
   const form = document.getElementById('form');
+  // Opened from a shape on the Site plan: the shape follows this record if its number changes
+  let shapeLink = null;
+  try { shapeLink = JSON.parse(sessionStorage.getItem('fw:link') || 'null'); } catch {}
+  if (shapeLink?.recordId !== record.id) shapeLink = null;
+  if (shapeLink) form.insertAdjacentHTML('beforebegin', `<p class="link-note">🔗 Linked to <strong>${esc(shapeLink.label)}</strong> on the site plan. Changes here update this record, and if you change its number the shape is updated to match.</p>`);
 
   // Show/hide fields depending on other values (e.g. context type)
   const applyShowIf = () => {
@@ -564,11 +569,21 @@ async function viewRecord(pid, type, rid) {
     for (const id of removedImages) await db.removeFile(id);
     if (type === 'context') await syncReciprocals(pid, original, record, siblings);
 
+    // Keep the linked shape pointing at this record if its number changed
+    let shapeMsg = '';
+    if (shapeLink && original && String(original.number) !== String(record.number)) {
+      const value = shapeLink.prefixed ? def.prefix + record.number : String(record.number);
+      const ok = await sync.setGisValue(project.siteCode, shapeLink.layer, shapeLink.key, shapeLink.column, value);
+      shapeMsg = ok ? ` · shape updated to ${value}` : ` · shape updates to ${value} at the next sync`;
+      shapeLink.number = record.number;
+      try { sessionStorage.setItem('fw:link', JSON.stringify(shapeLink)); } catch {}
+    }
+
     project.updated = record.updated; // local only: sorts recently-used projects to the top
     await db.put('projects', project);
     sync.syncSoon();
     const issued = checkOut.map(([t, n]) => `${TYPES[t].label.toLowerCase()} ${n}`).join(', ');
-    toast(`${def.label} ${def.prefix}${record.number} saved${issued ? ` · issued ${issued}` : ''}`);
+    toast(`${def.label} ${def.prefix}${record.number} saved${issued ? ` · issued ${issued}` : ''}${shapeMsg}`);
     return true;
   };
 

@@ -183,24 +183,28 @@ export async function renderPlan($el, ctx) {
       <div class="chips" id="plan-layers"></div>
       <div class="row wrap plan-buttons">
         <button type="button" class="btn small" id="plan-fit">Fit all</button>
-        <select id="plan-goto" class="small" aria-label="Zoom to a layer"></select>
         <button type="button" class="btn small" id="plan-me">📍 Where am I?</button>
         <button type="button" class="btn small" id="plan-refresh" ${ctx.cloud ? '' : 'hidden'}>↻ Update layers</button>
         <label class="chip on" id="plan-qgis-chip" hidden><input type="checkbox" id="plan-qgis" checked>QGIS styles</label>
       </div>
+      <div class="plan-feature">
+        <select id="plan-goto" aria-label="Find: choose a layer"></select>
+        <select id="plan-feature" aria-label="Find: choose a feature" hidden></select>
+      </div>
     </div>
+    <div id="plan-info"></div>
     <div class="plan" id="plan" tabindex="0" aria-label="Site plan. Drag to pan, pinch or scroll to zoom, tap a feature for details."></div>
     <div class="row wrap plan-zoom">
       <button type="button" class="btn small" id="plan-in" aria-label="Zoom in">＋</button>
       <button type="button" class="btn small" id="plan-out" aria-label="Zoom out">－</button>
       <p class="muted plan-status" id="plan-status"></p>
-    </div>
-    <div id="plan-info"></div>`;
+    </div>`;
 
   const $plan = document.getElementById('plan');
   const $info = document.getElementById('plan-info');
   const $status = document.getElementById('plan-status');
   const $goto = document.getElementById('plan-goto');
+  const $feat = document.getElementById('plan-feature');
 
   const nFeats = () => state.layers.reduce((a, l) => a + l.feats.length, 0);
 
@@ -229,10 +233,13 @@ export async function renderPlan($el, ctx) {
       cb.closest('.chip').classList.toggle('on', cb.checked);
       draw();
     }));
-    $goto.innerHTML = '<option value="">Zoom to…</option>' +
+    const chosen = $goto.value;
+    $goto.innerHTML = '<option value="">Find a feature: choose a layer…</option>' +
       state.layers.map((l) => `<option value="gis:${esc(l.name)}">${esc(l.label)} (${l.feats.length})</option>`).join('') +
       POINT_LAYERS.filter(([t]) => counts[t]).map(([t]) => `<option value="rec:${t}">${esc(TYPES[t].plural)} (${counts[t]})</option>`).join('');
     $goto.hidden = $goto.options.length < 2;
+    if (chosen && [...$goto.options].some((o) => o.value === chosen)) { $goto.value = chosen; fillFeatures(chosen); }
+    else { $feat.hidden = true; }
     document.getElementById('plan-qgis-chip').hidden = !state.layers.some((l) => l.style);
   }
 
@@ -440,6 +447,12 @@ export async function renderPlan($el, ctx) {
   const findRecord = (type, v) => v && records.find((r) => r.type === type && String(r.number) === bare(v));
 
   function showInfo() {
+    const top = $plan.getBoundingClientRect().top;
+    renderInfo();
+    const shift = $plan.getBoundingClientRect().top - top;
+    if (shift && !state.editing) window.scrollBy(0, shift); // keep the map where the finger is
+  }
+  function renderInfo() {
     const s = state.selected;
     if (!s) { $info.innerHTML = ''; return; }
     if (s.kind === 'rec') {
@@ -469,7 +482,7 @@ export async function renderPlan($el, ctx) {
     const links = [];
     for (const [key, type] of LINKS) {
       const rec = findRecord(type, val(p, key));
-      if (rec && !(isSlot && type === 'intervention')) links.push(`<a class="btn small" href="${ctx.href(type, rec.id)}">✏️ ${esc(TYPES[type].label)} ${esc(TYPES[type].prefix + rec.number)}</a>`);
+      if (rec && !(isSlot && type === 'intervention')) links.push(`<a class="btn small" href="${ctx.href(type, rec.id)}" data-link="${esc(linkData(layer, f, key, rec))}">✏️ ${esc(TYPES[type].label)} ${esc(TYPES[type].prefix + rec.number)}</a>`);
     }
     const title = isSlot ? (n ? `Slot · intervention ${esc(n)}` : 'Slot (no intervention number)')
       : `${esc(layer.label)}${layer.tag && val(p, layer.tag) ? ' · ' + esc(val(p, layer.tag)) : ''}`;
@@ -485,7 +498,7 @@ export async function renderPlan($el, ctx) {
       ${isSlot && intv ? `<p><strong>${esc(TYPES.intervention.summary(intv) || 'Intervention ' + n)}</strong></p>` : ''}
       ${isSlot && inSlot.length ? `<p class="muted">Contexts in this intervention: ${inSlot.map((r) => `<a class="ctx" href="${ctx.href('context', r.id)}">${esc(r.number)}</a>`).join('')}</p>` : ''}
       <div class="row wrap">
-        ${isSlot && intv ? `<a class="btn small primary" href="${ctx.href('intervention', intv.id)}">Open intervention ${esc(n)}</a>`
+        ${isSlot && intv ? `<a class="btn small primary" href="${ctx.href('intervention', intv.id)}" data-link="${esc(linkData(layer, f, 'intervention_no', intv))}">✏️ Intervention ${esc(n)}</a>`
           : isSlot && n ? `<button type="button" class="btn small primary" id="plan-checkout">Check out intervention ${esc(n)}</button>` : ''}
         ${canEdit ? '<button type="button" class="btn small" id="plan-edit">✏️ Edit attributes</button>' : ''}
         ${links.join('')}
@@ -499,15 +512,49 @@ export async function renderPlan($el, ctx) {
     if (btn) btn.onclick = async () => {
       btn.disabled = true;
       const rec = await ctx.onCheckOut(n, p);
+      rememberLink(linkData(layer, f, 'intervention_no', rec));
       location.hash = ctx.href('intervention', rec.id);
     };
     document.getElementById('plan-zoomto').onclick = () => {
-      const W = $plan.clientWidth, H = $plan.clientHeight, b = f.bbox;
-      const w = Math.max(b[2] - b[0], 4), h = Math.max(b[3] - b[1], 4);
-      state.view = { cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, k: clampK(Math.min((W - 80) / w, (H - 80) / h, 80)) };
+      zoomToFeature(f);
       draw();
       $plan.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     };
+  }
+
+  function zoomToFeature(f) {
+    const W = $plan.clientWidth, H = $plan.clientHeight, b = f.bbox;
+    const w = Math.max(b[2] - b[0], 4), h = Math.max(b[3] - b[1], 4);
+    state.view = { cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, k: clampK(Math.min((W - 80) / w, (H - 80) / h, 80)) };
+  }
+
+  // A readable name for each feature in the "Find" list
+  const KIND_COLS = ['level_type', 'line_type', 'finds_type', 'sample_type', 'plan_type', 'slope_type', 'drawing_type', 'trench_no'];
+  function featureName(l, f) {
+    const p = f.props;
+    let main = '';
+    if (l.name === 'excavated_slots') main = val(p, 'intervention_no') ? `Intervention ${val(p, 'intervention_no')}` : '';
+    if (!main && l.style?.label) { const t = evalLabel(l.style.label, p); if (t) main = t; }
+    if (!main && l.tag && val(p, l.tag)) main = l.tag === 'height' && !isNaN(val(p, l.tag)) ? `${Number(val(p, l.tag)).toFixed(2)} m` : val(p, l.tag);
+    const extra = KIND_COLS.map((c) => val(p, c) && (c === 'trench_no' ? `Tr ${val(p, c)}` : val(p, c))).filter((x) => x && !main.includes(x)).slice(0, 2);
+    const key = p.fid ?? p.id ?? f.i + 1;
+    return [main || `Feature ${key}`, ...extra].join(' · ');
+  }
+  function fillFeatures(key) {
+    const [kind, name] = [key.slice(0, 3), key.slice(4)];
+    let opts = [];
+    if (kind === 'gis') {
+      const l = state.layers.find((x) => x.name === name);
+      if (!l) { $feat.hidden = true; return; }
+      opts = l.feats.filter((f) => !hiddenByStyle(l, f)).map((f) => [`gis:${l.name}:${f.i}`, featureName(l, f)]);
+    } else {
+      opts = state.points.filter((r) => r.type === name).map((r) => [`rec:${r.id}`, [TYPES[name].prefix + r.number, TYPES[name].summary(r)].filter(Boolean).join(' · ')]);
+    }
+    const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+    opts.sort((a, b) => coll.compare(a[1], b[1]));
+    $feat.innerHTML = `<option value="">All ${opts.length} — choose one to zoom to it…</option>` +
+      opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+    $feat.hidden = false;
   }
 
   // ---------- edit a QGIS feature's attributes ----------
@@ -573,6 +620,7 @@ export async function renderPlan($el, ctx) {
         f.props = saved;
         f.sym = symbolFor(layer.style, saved); // a changed category may change its look
         state.editing = false;
+        if ($goto.value) { const keep = $feat.value; fillFeatures($goto.value); $feat.value = keep; }
         draw(); showInfo();
         ctx.toast?.(`Saved to GIS · ${Object.keys(changes).length} change${Object.keys(changes).length === 1 ? '' : 's'}`);
       } catch (err) {
@@ -583,9 +631,19 @@ export async function renderPlan($el, ctx) {
     $info.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
+  // Which shape a record was opened from, so renumbering the record updates that shape
+  function linkData(layer, f, column, rec) {
+    const keyCol = state.forms?.[layer.name]?.key || 'fid';
+    if (f.props[keyCol] == null) return '';
+    const v = val(f.props, column);
+    return JSON.stringify({ recordId: rec.id, layer: layer.name, key: String(f.props[keyCol]), column,
+      prefixed: /^[A-Za-z]/.test(v), label: `${layer.label} ${featureName(layer, f)}` });
+  }
+  const rememberLink = (json) => { try { json ? sessionStorage.setItem('fw:link', json) : sessionStorage.removeItem('fw:link'); sessionStorage.setItem('fw:back', `#/p/${project.id}/plan`); } catch {} };
   // Links from the Site plan to app records come back here afterwards
   $info.addEventListener('click', (e) => {
-    if (e.target.closest('a[href^="#/p/"]')) try { sessionStorage.setItem('fw:back', `#/p/${project.id}/plan`); } catch {}
+    const a = e.target.closest('a[href^="#/p/"]');
+    if (a) rememberLink(a.dataset.link || '');
   });
 
   // ---------- pan and zoom (mouse, touch, pinch, buttons) ----------
@@ -662,10 +720,28 @@ export async function renderPlan($el, ctx) {
   };
   $goto.onchange = () => {
     const key = $goto.value;
-    $goto.value = '';
-    if (!key) return;
+    if (!key) { $feat.hidden = true; return; }
     if (!state.show[key]) { state.show[key] = true; drawLayerChips(); }
+    fillFeatures(key);
     fit([key]);
+  };
+  $feat.onchange = () => {
+    const [kind, ...rest] = $feat.value.split(':');
+    if (!kind) return fit([$goto.value]);
+    if (kind === 'rec') {
+      const r = records.find((x) => x.id === rest.join(':'));
+      if (!r) return;
+      state.view = { cx: r.location.easting, cy: r.location.northing, k: clampK(Math.max(state.view?.k || 0, 20)) };
+      state.selected = { kind: 'rec', id: r.id };
+    } else {
+      const [layerName, i] = [rest.slice(0, -1).join(':'), Number(rest[rest.length - 1])];
+      const f = state.layers.find((l) => l.name === layerName)?.feats.find((x) => x.i === i);
+      if (!f) return;
+      zoomToFeature(f);
+      state.selected = { kind: 'gis', layer: layerName, i };
+    }
+    state.editing = false;
+    draw(); showInfo();
   };
   let watch = null;
   document.getElementById('plan-me').onclick = (e) => {

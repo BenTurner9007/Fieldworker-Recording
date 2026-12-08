@@ -208,6 +208,7 @@ async function doSync() {
   try {
     await push();
     const changed = await pull();
+    await flushGisPending().catch(() => {});
     for (const p of await db.projects()) await refreshSiteLayers(p).catch(() => {});
     setStatus('ok');
     if (changed) emit('fw:changed', { changed });
@@ -336,6 +337,38 @@ export async function updateGisFeature(project, layer, key, changes) {
   const feat = rec?.layers?.[layer]?.find((f) => String(f.props?.[keyCol]) === String(key));
   if (feat) { feat.props = data; await db.put('layers', rec); }
   return data;
+}
+
+/**
+ * Set one attribute of a QGIS feature, e.g. a slot's intervention_no after the
+ * intervention was renumbered in the app. The phone's copy changes straight away;
+ * the database now if there's signal, otherwise at the next sync.
+ * Returns true if the database was updated now.
+ */
+export async function setGisValue(siteCode, layer, key, column, value) {
+  const rec = await db.get('layers', siteCode);
+  const keyCol = rec?.forms?.[layer]?.key || 'fid';
+  const feat = rec?.layers?.[layer]?.find((f) => String(f.props?.[keyCol]) === String(key));
+  if (feat) { feat.props[column] = value; await db.put('layers', rec); }
+  const pending = gisPending().filter((p) => !(p.siteCode === siteCode && p.layer === layer && p.key === String(key) && p.column === column));
+  pending.push({ siteCode, layer, key: String(key), column, value });
+  saveGisPending(pending);
+  await flushGisPending();
+  return !gisPending().some((p) => p.siteCode === siteCode && p.layer === layer && p.key === String(key) && p.column === column);
+}
+const gisPending = () => { try { return JSON.parse(localStorage.getItem('fw:gisPending') || '[]'); } catch { return []; } };
+const saveGisPending = (list) => { try { localStorage.setItem('fw:gisPending', JSON.stringify(list)); } catch {} };
+async function flushGisPending() {
+  if (!cloud.enabled || !cloud.user || !navigator.onLine) return;
+  for (const p of gisPending()) {
+    const { error } = await cloud.client.rpc('fw_update_gis_feature', {
+      p_site_code: p.siteCode, p_layer: p.layer, p_key: p.key, p_changes: { [p.column]: p.value },
+    });
+    // network trouble: keep it for next time; anything else (feature deleted, no permission): give up
+    if (error && /fetch|network|timeout/i.test(error.message)) return;
+    if (error) console.warn('GIS link update dropped:', error.message);
+    saveGisPending(gisPending().filter((x) => !(x.siteCode === p.siteCode && x.layer === p.layer && x.key === p.key && x.column === p.column)));
+  }
 }
 
 /** Fetch a photo that another phone uploaded (and keep it for offline use). */
