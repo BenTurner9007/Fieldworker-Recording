@@ -145,7 +145,7 @@ Don't use the `postgres` admin login in QGIS projects that go to the field. Use 
 2. **Service file** on your PC (`%APPDATA%\postgresql\.pg_service.conf`, or point `PGSERVICEFILE` at it). Use the **Session pooler** host from Supabase → Connect — QFieldCloud connects over IPv4, and the direct `db.….supabase.co` host is IPv6 only:
    ```
    [fieldwork]
-   host=aws-0-eu-west-1.pooler.supabase.com
+   host=aws-1-eu-west-1.pooler.supabase.com
    port=5432
    dbname=postgres
    user=qfield_editor.<project-ref>
