@@ -198,6 +198,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `supabase/site-plan.sql` | Lets the app read the QGIS layers for the Site plan |
 | `js/plan.js` | The Site plan tab |
 | `supabase/qfield-login.sql` | Restricted `qfield_editor` login for QGIS / QField / QFieldCloud |
+| `supabase/gis-fid.sql` | Auto-numbers `fid` on every `gis` layer so new shapes from QField / QFieldCloud save (re-run after adding a layer) |
 | `supabase/linked-views.sql` | Builds the QGIS `gis.*_linked` views: every app field joined onto each survey layer |
 | `js/shape-fields.js` | Which QGIS shape attributes fill which app record fields |
 | `js/qgis-style.js` | Draws layers with their saved QGIS styles |
