@@ -251,3 +251,7 @@ textarea { resize: vertical; }
 .plan .hl { fill: none; stroke: #ffd60a; stroke-width: 9; stroke-opacity: .75; stroke-linejoin: round; stroke-linecap: round; }
 .plan circle.hl { fill: rgb(255 214 10 / .45); stroke-width: 3; }
 .plan .ql { font-family: system-ui, sans-serif; font-weight: 500; pointer-events: none; }
+.plan-edit .field { margin-bottom: .7rem; }
+.plan-edit .ro { padding: .5rem 0; color: var(--muted); }
+.plan-card .small, .plan-edit .small { font-size: .85rem; }
+.err-msg { color: #b42318; font-weight: 600; margin: .4rem 0; }

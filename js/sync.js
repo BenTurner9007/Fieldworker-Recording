@@ -304,17 +304,38 @@ export async function refreshSiteLayers(project, force = false) {
   const cur = await db.get('layers', project.siteCode);
   if (!cloud.enabled || !cloud.user || !navigator.onLine) return cur || null;
   if (!force && cur?.fetched && Date.now() - Date.parse(cur.fetched) < 10 * 60 * 1000) return cur;
-  const [{ data, error }, st] = await Promise.all([
+  const [{ data, error }, st, fm] = await Promise.all([
     cloud.client.rpc('fw_site_layers', { p_site_code: project.siteCode }),
     // QGIS styles: optional (older databases won't have this function yet)
     cloud.client.rpc('fw_site_styles').then((r) => r, () => ({ data: null })),
+    cloud.client.rpc('fw_gis_forms').then((r) => r, () => ({ data: null })),
   ]);
   const styles = st?.error ? cur?.styles || {} : st?.data || {};
+  const forms = fm?.error ? cur?.forms || {} : fm?.data || {};
   const rec = error
     ? { ...(cur || {}), siteCode: project.siteCode, error: error.message, fetched: new Date().toISOString() }
-    : { siteCode: project.siteCode, layers: data || {}, styles, error: '', fetched: new Date().toISOString() };
+    : { siteCode: project.siteCode, layers: data || {}, styles, forms, error: '', fetched: new Date().toISOString() };
   await db.put('layers', rec);
   return rec;
+}
+
+/**
+ * Save attribute changes to a QGIS feature (gis schema). Needs signal: the change goes
+ * straight to the database, stamped with the editor's name. Updates the phone's copy too.
+ * Returns the feature's attributes as saved.
+ */
+export async function updateGisFeature(project, layer, key, changes) {
+  if (!cloud.enabled || !cloud.user) throw new Error('Sign in with team sharing to edit GIS features');
+  if (!navigator.onLine) throw new Error('No signal: GIS edits are saved straight to the database. Try again when you have signal.');
+  const { data, error } = await cloud.client.rpc('fw_update_gis_feature', {
+    p_site_code: project.siteCode, p_layer: layer, p_key: String(key), p_changes: changes,
+  });
+  if (error) throw new Error(error.message);
+  const rec = await db.get('layers', project.siteCode);
+  const keyCol = rec?.forms?.[layer]?.key || 'fid';
+  const feat = rec?.layers?.[layer]?.find((f) => String(f.props?.[keyCol]) === String(key));
+  if (feat) { feat.props = data; await db.put('layers', rec); }
+  return data;
 }
 
 /** Fetch a photo that another phone uploaded (and keep it for offline use). */

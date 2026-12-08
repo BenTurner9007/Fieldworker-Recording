@@ -90,9 +90,13 @@ Each project has a **Site plan** tab. It shows every layer in the `gis` schema (
 - **QGIS styles:** each layer is drawn with the style saved from QGIS (colours, line widths, dashes, categories, labels). Save styles in QGIS with *Layer Properties → Style → Save as Default → Datasource Database*, then tap **↻ Update layers**. Untick **QGIS styles** to use the app's simple colours.
 - **Tap a feature** to see its attributes, with buttons to open the linked context, find, sample, feature or drawing. Tap a slot for its intervention and contexts; if the intervention hasn't been recorded yet, **Check out intervention** issues the number.
 
+- **Check and correct on site:** tap a feature → **✏️ Edit attributes** to fix its values (with the same dropdowns as the QGIS form). It saves straight to the GIS database (needs signal) and records who changed it in `edited_by` / `edited_at`. Buttons like **✏️ Context 1003** open the linked app record; saving it brings you back to the Site plan in the same place.
+
+**Edit stamps from QGIS / QField:** every layer has `edited_by` and `edited_at`, filled automatically. App edits record the team member's name. For QGIS/QField edits to record a name too, set the `edited_by` field's default value to `@user_full_name` with *Apply default value on update* ticked (Layer Properties → Attributes Form); otherwise they show as "QGIS / database".
+
 **Setup (once):**
 1. Each QGIS layer in `gis` needs a `site_code` column matching the app's site code ([`supabase/gis-tidy.sql`](supabase/gis-tidy.sql) adds it). New layers appear automatically.
-2. In the Supabase SQL Editor, run [`supabase/site-plan.sql`](supabase/site-plan.sql).
+2. In the Supabase SQL Editor, run [`supabase/site-plan.sql`](supabase/site-plan.sql), then [`supabase/gis-edit.sql`](supabase/gis-edit.sql).
 3. In the app, open **Site plan** and tap **↻ Update layers**.
 
 The `gis` schema stays private. The phones can only read layers through that one function, only when signed in as a team member, and only for their site.
@@ -137,6 +141,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `supabase/site-plan.sql` | Lets the app read the QGIS layers for the Site plan |
 | `js/plan.js` | The Site plan tab |
 | `js/qgis-style.js` | Draws layers with their saved QGIS styles |
+| `supabase/gis-edit.sql` | Edit stamps on GIS layers, and editing feature attributes from the app |
 | `supabase/gis-tidy.sql` | Tidies the QGIS layer names and links them to the app records |
 | `js/osgb.js` | WGS84 → British National Grid conversion |
 | `js/matrix.js` | Stratigraphic checks |

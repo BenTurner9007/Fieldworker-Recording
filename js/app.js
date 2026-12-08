@@ -162,6 +162,7 @@ async function viewProject(pid, tab) {
   tab = TYPES[tab] || ['export', 'matrix', 'plan'].includes(tab) ? tab : pref.get('tab', 'context');
   pref.set('tab', tab);
   setHeader(project.siteCode, '#/');
+  try { sessionStorage.removeItem('fw:back'); } catch {} // records opened from here go back to their list
 
   const all = await db.records(pid);
   const counts = Object.fromEntries(Object.keys(TYPES).map((t) => [t, all.filter((r) => r.type === t).length]));
@@ -188,6 +189,7 @@ async function viewProject(pid, tab) {
     return renderPlan($tab, {
       project, records: all, cloud: cloud.enabled && !!cloud.user,
       href: (t, id) => `#/p/${pid}/${t}/${id}`,
+      toast,
       onCheckOut: async (n, props) => {
         const rec = {
           id: uid(), projectId: pid, type: 'intervention', number: /^\d+$/.test(n) ? Number(n) : n,
@@ -328,7 +330,10 @@ async function viewRecord(pid, type, rid) {
   if (record.sondage && !record.intervention) record.intervention = record.sondage; // renamed field
   const original = isNew ? null : structuredClone(record);
 
-  setHeader(`${isNew ? 'New ' : ''}${def.label} ${def.prefix}${record.number}`, `#/p/${pid}/${type}`);
+  // Opened from the Site plan? Back and Save return there.
+  let backTo = `#/p/${pid}/${type}`;
+  try { const b = sessionStorage.getItem('fw:back'); if (b && b.startsWith(`#/p/${pid}/`)) backTo = b; } catch {}
+  setHeader(`${isNew ? 'New ' : ''}${def.label} ${def.prefix}${record.number}`, backTo);
 
   // Registers this form can pick numbers from (always contexts, for relationships).
   const refTypes = [...new Set(['context', ...def.fields.filter((f) => f.type === 'ref').map((f) => f.refType)])];
@@ -569,7 +574,7 @@ async function viewRecord(pid, type, rid) {
 
   form.onsubmit = async (e) => {
     e.preventDefault();
-    if (await save()) location.hash = `#/p/${pid}/${type}`;
+    if (await save()) location.hash = backTo;
   };
   document.getElementById('save-new').onclick = async () => {
     if (await save()) { location.hash = `#/p/${pid}/${type}/new`; if (isNew) route(); }
@@ -580,7 +585,7 @@ async function viewRecord(pid, type, rid) {
     await db.deleteRecord(record.id);
     sync.syncSoon();
     toast('Deleted');
-    location.hash = `#/p/${pid}/${type}`;
+    location.hash = backTo;
   };
 }
 

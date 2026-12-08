@@ -41,7 +41,9 @@ const LINKS = [
   ['intervention_no', 'intervention'], ['context_no', 'context'], ['feature_no', 'feature'],
   ['find_no', 'find'], ['sample_no', 'sample'], ['drawing_no', 'drawing'],
 ];
-const HIDDEN_PROPS = ['fid', 'id', 'site_code'];
+const HIDDEN_PROPS = ['fid', 'id', 'site_code', 'edited_by', 'edited_at'];
+// Shown but not editable in the app: survey-derived or bookkeeping columns
+const READ_ONLY = ['id', 'easting', 'northing', 'source_layer', 'import_note', 'last_user', 'area_m2'];
 
 const K_MIN = 0.0002; // pixels per metre: about the whole of Britain on a phone
 const K_MAX = 400;
@@ -149,13 +151,21 @@ export async function renderPlan($el, ctx) {
     selected: null,
     layerInfo: stored,
     qgis: true, // draw with the QGIS styles saved in the database
+    editing: false,
   };
+  // Remember the view and selection while this tab is open, so coming back from
+  // editing a linked record shows the same place.
+  const VIEW_KEY = 'fw:plan:' + project.id;
+  const saved = (() => { try { return JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null'); } catch { return null; } })();
+  const remember = () => { try { sessionStorage.setItem(VIEW_KEY, JSON.stringify({ view: state.view, selected: state.selected })); } catch {} };
   const setLayers = (rec) => {
     state.layerInfo = rec;
     state.layers = buildLayers(rec);
+    state.forms = rec?.forms || {};
     for (const l of state.layers) if (!(('gis:' + l.name) in state.show)) state.show['gis:' + l.name] = true;
     applyColours();
     state.selected = null;
+    state.editing = false;
   };
   function applyColours() {
     for (const l of state.layers) l.colour = state.qgis && l.style ? l.qColour : l.appColour;
@@ -378,6 +388,7 @@ export async function renderPlan($el, ctx) {
     const furniture = `<g class="scale" transform="translate(14 ${H - 18})"><rect x="0" y="-6" width="${px}" height="6"/><text x="${px + 8}" y="0">${fmtLen(len)}</text></g>
       <g class="north" transform="translate(${W - 26} 30)"><path d="M0,-16 L8,8 L0,3 L-8,8Z"/><text x="0" y="24" text-anchor="middle">N</text></g>`;
 
+    remember();
     $plan.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">${grid}${hl}${shapes}${lines}${far}${dots}${labels}${me}${furniture}</svg>`;
   }
 
@@ -421,6 +432,7 @@ export async function renderPlan($el, ctx) {
       }
     }
     state.selected = best;
+    state.editing = false;
     draw();
     showInfo();
   }
@@ -457,24 +469,32 @@ export async function renderPlan($el, ctx) {
     const links = [];
     for (const [key, type] of LINKS) {
       const rec = findRecord(type, val(p, key));
-      if (rec && !(isSlot && type === 'intervention')) links.push(`<a class="btn small" href="${ctx.href(type, rec.id)}">Open ${esc(TYPES[type].label.toLowerCase())} ${esc(TYPES[type].prefix + rec.number)}</a>`);
+      if (rec && !(isSlot && type === 'intervention')) links.push(`<a class="btn small" href="${ctx.href(type, rec.id)}">✏️ ${esc(TYPES[type].label)} ${esc(TYPES[type].prefix + rec.number)}</a>`);
     }
     const title = isSlot ? (n ? `Slot · intervention ${esc(n)}` : 'Slot (no intervention number)')
       : `${esc(layer.label)}${layer.tag && val(p, layer.tag) ? ' · ' + esc(val(p, layer.tag)) : ''}`;
 
+    const form = state.forms?.[layer.name];
+    const canEdit = ctx.cloud && form?.key && p[form.key] != null;
+    if (state.editing && canEdit) return editForm(layer, f, form, title);
+    const edited = p.edited_by ? `<p class="muted small">Last edited by ${esc(p.edited_by)}${p.edited_at ? ' · ' + esc(new Date(p.edited_at).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })) : ''}</p>` : '';
     $info.innerHTML = `<div class="panel plan-card">
       <h3><span class="sw" style="--c:${layer.colour}"></span>${title}</h3>
       <dl class="loc">${rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>
+      ${edited}
       ${isSlot && intv ? `<p><strong>${esc(TYPES.intervention.summary(intv) || 'Intervention ' + n)}</strong></p>` : ''}
       ${isSlot && inSlot.length ? `<p class="muted">Contexts in this intervention: ${inSlot.map((r) => `<a class="ctx" href="${ctx.href('context', r.id)}">${esc(r.number)}</a>`).join('')}</p>` : ''}
       <div class="row wrap">
         ${isSlot && intv ? `<a class="btn small primary" href="${ctx.href('intervention', intv.id)}">Open intervention ${esc(n)}</a>`
           : isSlot && n ? `<button type="button" class="btn small primary" id="plan-checkout">Check out intervention ${esc(n)}</button>` : ''}
+        ${canEdit ? '<button type="button" class="btn small" id="plan-edit">✏️ Edit attributes</button>' : ''}
         ${links.join('')}
         <button type="button" class="btn small" id="plan-zoomto">Zoom to this</button>
       </div>
       ${isSlot && !intv && n ? '<p class="muted">Intervention ' + esc(n) + ' isn’t in the register yet. Checking it out issues the number so you can record it.</p>' : ''}
     </div>`;
+    const editBtn = document.getElementById('plan-edit');
+    if (editBtn) editBtn.onclick = () => { state.editing = true; showInfo(); };
     const btn = document.getElementById('plan-checkout');
     if (btn) btn.onclick = async () => {
       btn.disabled = true;
@@ -489,6 +509,84 @@ export async function renderPlan($el, ctx) {
       $plan.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     };
   }
+
+  // ---------- edit a QGIS feature's attributes ----------
+  function editForm(layer, f, form, title) {
+    const p = f.props;
+    const cols = form.columns.filter((c) => !HIDDEN_PROPS.includes(c.name) && c.widget !== 'Hidden');
+    const input = (c) => {
+      const id = 'ga-' + c.name;
+      const v = p[c.name];
+      const label = c.alias || prettyKey(c.name);
+      if (!c.edit || READ_ONLY.includes(c.name)) {
+        return `<div class="field"><label>${esc(label)}</label><div class="ro">${esc(v == null || v === '' ? '—' : prettyVal(v))}</div></div>`;
+      }
+      let ctl;
+      if (c.options?.length) {
+        const opts = c.options.some((o) => o.value === String(v ?? '')) || v == null || v === '' ? c.options : [{ value: String(v), label: String(v) }, ...c.options];
+        ctl = `<select id="${id}" name="${esc(c.name)}"><option value=""></option>${opts.map((o) => `<option value="${esc(o.value)}"${String(v ?? '') === o.value ? ' selected' : ''}>${esc(o.label || o.value)}</option>`).join('')}</select>`;
+      } else if (c.type === 'boolean') {
+        ctl = `<select id="${id}" name="${esc(c.name)}"><option value=""></option><option value="true"${v === true ? ' selected' : ''}>Yes</option><option value="false"${v === false ? ' selected' : ''}>No</option></select>`;
+      } else {
+        const type = c.type === 'number' ? 'number" step="any' : c.type === 'date' ? 'date' : c.type === 'datetime' ? 'datetime-local' : 'text';
+        const val = v == null ? '' : c.type === 'datetime' ? String(v).slice(0, 16) : c.type === 'date' ? String(v).slice(0, 10) : String(v);
+        ctl = `<input id="${id}" name="${esc(c.name)}" type="${type}" value="${esc(val)}"${c.type === 'number' ? ' inputmode="decimal"' : ''}>`;
+      }
+      return `<div class="field"><label for="${id}">${esc(label)}</label>${ctl}</div>`;
+    };
+    $info.innerHTML = `<form class="panel plan-card plan-edit" id="plan-edit-form" novalidate>
+      <h3><span class="sw" style="--c:${layer.colour}"></span>Edit ${title}</h3>
+      <p class="muted small">Changes save straight to the GIS database (needs signal) and are stamped with your name.</p>
+      ${cols.map(input).join('')}
+      <p class="err-msg" id="plan-edit-err" hidden></p>
+      <div class="row wrap">
+        <button type="submit" class="btn primary">Save to GIS</button>
+        <button type="button" class="btn" id="plan-edit-cancel">Cancel</button>
+      </div>
+    </form>`;
+    const $form = document.getElementById('plan-edit-form');
+    const $err = document.getElementById('plan-edit-err');
+    document.getElementById('plan-edit-cancel').onclick = () => { state.editing = false; showInfo(); };
+    $form.onsubmit = async (e) => {
+      e.preventDefault();
+      const changes = {};
+      for (const c of cols) {
+        const el = $form.elements.namedItem(c.name);
+        if (!el || !el.name) continue;
+        let nv = el.value.trim() === '' ? null : el.value.trim();
+        if (nv != null && c.type === 'number') {
+          if (isNaN(Number(nv))) { $err.textContent = `${c.alias || prettyKey(c.name)} must be a number`; $err.hidden = false; el.focus(); return; }
+          nv = Number(nv);
+        }
+        if (nv != null && c.type === 'boolean') nv = nv === 'true';
+        const ov = p[c.name] ?? null;
+        const same = c.type === 'datetime' ? String(ov ?? '').slice(0, 16) === String(nv ?? '')
+          : c.type === 'date' ? String(ov ?? '').slice(0, 10) === String(nv ?? '')
+          : String(ov ?? '') === String(nv ?? '');
+        if (!same) changes[c.name] = nv;
+      }
+      if (!Object.keys(changes).length) { state.editing = false; showInfo(); return; }
+      const btn = $form.querySelector('button[type=submit]');
+      btn.disabled = true; btn.textContent = 'Saving…'; $err.hidden = true;
+      try {
+        const saved = await sync.updateGisFeature(project, layer.name, p[form.key], changes);
+        f.props = saved;
+        f.sym = symbolFor(layer.style, saved); // a changed category may change its look
+        state.editing = false;
+        draw(); showInfo();
+        ctx.toast?.(`Saved to GIS · ${Object.keys(changes).length} change${Object.keys(changes).length === 1 ? '' : 's'}`);
+      } catch (err) {
+        $err.textContent = err.message; $err.hidden = false;
+        btn.disabled = false; btn.textContent = 'Save to GIS';
+      }
+    };
+    $info.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  // Links from the Site plan to app records come back here afterwards
+  $info.addEventListener('click', (e) => {
+    if (e.target.closest('a[href^="#/p/"]')) try { sessionStorage.setItem('fw:back', `#/p/${project.id}/plan`); } catch {}
+  });
 
   // ---------- pan and zoom (mouse, touch, pinch, buttons) ----------
   let frame = 0;
@@ -608,7 +706,7 @@ export async function renderPlan($el, ctx) {
 
   drawLayerChips();
   drawStatus();
-  fit();
+  if (saved?.view) { state.view = saved.view; state.selected = saved.selected; draw(); showInfo(); } else fit();
 
   // Fetch the latest layers in the background (if online and due)
   if (ctx.cloud && navigator.onLine) {
