@@ -1,6 +1,6 @@
-// Site plan: excavated slots from QGIS (gis.excavated_slots) plus the app's own
-// GPS-tagged records, drawn in British National Grid on a plain background.
-// Works offline from the copy saved on the phone at the last sync.
+// Site plan: every QGIS layer in the gis schema (slots, levels, trenches, section
+// lines…) plus the app's own GPS-tagged records, drawn in British National Grid
+// on a plain background. Works offline from the copy saved at the last sync.
 import { db } from './db.js';
 import { TYPES } from './schema.js';
 import { wgs84ToBNG } from './osgb.js';
@@ -8,27 +8,70 @@ import * as sync from './sync.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-// Point layers from the app's registers, and their colours.
+// How each QGIS layer looks. Layers not listed get a colour from PALETTE.
+// label: the chip name; tag: the column shown next to each feature when zoomed in.
+const LOOK = {
+  excavated_slots:               { label: 'Slots', colour: '#e4002b', tag: 'intervention_no' },
+  limit_of_excavation:           { label: 'Limit of excavation', colour: '#111827', outline: true },
+  trench_location:               { label: 'Trenches', colour: '#2563eb', tag: 'trench_no' },
+  watching_brief_area_monitored: { label: 'Watching brief area', colour: '#0891b2' },
+  site_plan:                     { label: 'Site plan', colour: '#7a4b9c', tag: 'feature_no' },
+  plan_digitisation_template:    { label: 'Plan lines', colour: '#374151' },
+  section_drawing_template:      { label: 'Section lines', colour: '#9a3412' },
+  break_of_slope:                { label: 'Break of slope', colour: '#65a30d' },
+  levels:                        { label: 'Levels', colour: '#0f766e', tag: 'height', small: true },
+  drawing_points:                { label: 'Drawing points', colour: '#9333ea', tag: 'drawing_no' },
+  small_finds:                   { label: 'Small finds (survey)', colour: '#0e7490', tag: 'find_no' },
+  bulk_finds:                    { label: 'Bulk finds (survey)', colour: '#b45309', tag: 'context_no' },
+  enviro_samples:                { label: 'Samples (survey)', colour: '#a16207', tag: 'sample_no' },
+  ground_control_points:         { label: 'Control points', colour: '#dc2626', tag: 'point_no' },
+};
+const PALETTE = ['#4f46e5', '#db2777', '#059669', '#d97706', '#0284c7', '#7c3aed'];
+const ORDER = Object.keys(LOOK);
+
+// The app's own records with a GPS point.
 const POINT_LAYERS = [
   ['context', '#2f4f3a'], ['feature', '#7a4b9c'], ['intervention', '#c2410c'],
   ['find', '#0e7490'], ['sample', '#a16207'], ['photo', '#57534e'],
 ];
-const SLOT_COLOUR = '#e4002b';
 
-// Columns QGIS layers might use for the intervention / context numbers.
-const pick = (props, ...keys) => {
-  for (const k of keys) if (props[k] != null && props[k] !== '') return String(props[k]).trim();
-  return '';
-};
-const slotIntervention = (p) => pick(p, 'intervention_no', 'Intervention Number', 'intervention');
-const slotContext = (p) => pick(p, 'context_no', 'Context Number', 'context');
+// Columns in QGIS layers that hold app register numbers.
+const LINKS = [
+  ['intervention_no', 'intervention'], ['context_no', 'context'], ['feature_no', 'feature'],
+  ['find_no', 'find'], ['sample_no', 'sample'], ['drawing_no', 'drawing'],
+];
+const HIDDEN_PROPS = ['fid', 'id', 'site_code'];
 
-function rings(geom) {
-  if (!geom) return [];
-  if (geom.type === 'Polygon') return [geom.coordinates];
-  if (geom.type === 'MultiPolygon') return geom.coordinates;
-  return [];
+const K_MIN = 0.0002; // pixels per metre: about the whole of Britain on a phone
+const K_MAX = 400;
+
+const val = (p, k) => (p[k] == null || p[k] === '' ? '' : String(p[k]).trim());
+const prettyKey = (k) => { const s = k.replace(/_/g, ' '); return s[0].toUpperCase() + s.slice(1); };
+const prettyVal = (v) => (typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(v) ? v.slice(0, 16).replace('T', ' ') : v);
+// "SF12" / "12" both match register number 12
+const bare = (v) => String(v).trim().replace(/^[A-Za-z]+\s*/, '');
+
+function parts(geom, out = { pts: [], lines: [], polys: [] }) {
+  if (!geom) return out;
+  const c = geom.coordinates;
+  switch (geom.type) {
+    case 'Point': out.pts.push(c); break;
+    case 'MultiPoint': out.pts.push(...c); break;
+    case 'LineString': out.lines.push(c); break;
+    case 'MultiLineString': out.lines.push(...c); break;
+    case 'Polygon': out.polys.push(c); break;
+    case 'MultiPolygon': out.polys.push(...c); break;
+    case 'GeometryCollection': for (const g of geom.geometries || []) parts(g, out); break;
+  }
+  return out;
 }
+
+function ringArea(r) {
+  let a = 0;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1];
+  return a / 2;
+}
+const polyArea = (poly) => Math.abs(ringArea(poly[0])) - poly.slice(1).reduce((h, r) => h + Math.abs(ringArea(r)), 0);
 
 function insideRing([x, y], ring) {
   let inside = false;
@@ -40,16 +83,20 @@ function insideRing([x, y], ring) {
 }
 const insidePolygon = (pt, poly) => insideRing(pt, poly[0]) && !poly.slice(1).some((hole) => insideRing(pt, hole));
 
+function segDist(px, py, [ax, ay], [bx, by]) {
+  const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
+  const t = l ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l)) : 0;
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}
+
 function centroid(poly) {
-  // Area-weighted centroid of the outer ring (good enough for labels).
   const r = poly[0];
   let a = 0, cx = 0, cy = 0;
   for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
     const f = r[j][0] * r[i][1] - r[i][0] * r[j][1];
     a += f; cx += (r[j][0] + r[i][0]) * f; cy += (r[j][1] + r[i][1]) * f;
   }
-  if (!a) return r[0];
-  return [cx / (3 * a), cy / (3 * a)];
+  return a ? [cx / (3 * a), cy / (3 * a)] : r[0];
 }
 
 function niceLength(m) {
@@ -57,33 +104,55 @@ function niceLength(m) {
   for (const n of [5, 2, 1]) if (n * p <= m) return n * p;
   return p;
 }
+const fmtLen = (m) => (m >= 1000 ? `${m / 1000} km` : m >= 1 ? `${m} m` : `${m.toFixed(1)} m`);
+
+/** Turn the downloaded layers into drawable features with bounding boxes. */
+function buildLayers(rec) {
+  const raw = rec?.layers || {};
+  const names = Object.keys(raw).sort((a, b) => {
+    const ia = ORDER.indexOf(a), ib = ORDER.indexOf(b);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
+  });
+  let extra = 0;
+  return names.map((name) => {
+    const look = LOOK[name] || { label: prettyKey(name), colour: PALETTE[extra++ % PALETTE.length] };
+    const feats = (raw[name] || []).map((f, i) => {
+      const g = parts(f.geom);
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      const add = ([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+      g.pts.forEach(add); g.lines.forEach((l) => l.forEach(add)); g.polys.forEach((p) => p[0].forEach(add));
+      return { layer: name, i, props: f.props || {}, ...g, bbox: [x0, y0, x1, y1], area: g.polys.reduce((a, p) => a + polyArea(p), 0) };
+    }).filter((f) => isFinite(f.bbox[0]));
+    return { name, ...look, feats };
+  }).filter((l) => l.feats.length);
+}
 
 /**
  * Render the Site plan into $el.
- * ctx = { project, records, onCheckOut(interventionNo) → Promise<record>, href(type, id) }
+ * ctx = { project, records, cloud, onCheckOut(interventionNo) → Promise<record>, href(type, id) }
  */
 export async function renderPlan($el, ctx) {
   const { project, records } = ctx;
   const stored = await db.get('layers', project.siteCode);
 
   const state = {
-    slots: [],
+    layers: [],
     points: records.filter((r) => r.location?.easting != null),
-    show: Object.fromEntries([['slots', true], ...POINT_LAYERS.map(([t]) => [t, t !== 'photo'])]),
+    show: Object.fromEntries(POINT_LAYERS.map(([t]) => ['rec:' + t, t !== 'photo'])),
     view: null, // { cx, cy, k } centre in BNG metres, k = pixels per metre
     me: null,
     selected: null,
     layerInfo: stored,
   };
-  const setSlots = (rec) => {
+  const setLayers = (rec) => {
     state.layerInfo = rec;
-    state.slots = (rec?.layers?.excavated_slots || [])
-      .map((s) => ({ props: s.props || {}, polys: rings(s.geom) }))
-      .filter((s) => s.polys.length);
+    state.layers = buildLayers(rec);
+    for (const l of state.layers) if (!(('gis:' + l.name) in state.show)) state.show['gis:' + l.name] = true;
+    state.selected = null;
   };
-  setSlots(stored);
+  setLayers(stored);
 
-  const counts = { slots: state.slots.length };
+  const counts = {};
   for (const [t] of POINT_LAYERS) counts[t] = state.points.filter((r) => r.type === t).length;
 
   $el.innerHTML = `
@@ -91,58 +160,78 @@ export async function renderPlan($el, ctx) {
       <div class="chips" id="plan-layers"></div>
       <div class="row wrap plan-buttons">
         <button type="button" class="btn small" id="plan-fit">Fit all</button>
+        <select id="plan-goto" class="small" aria-label="Zoom to a layer"></select>
         <button type="button" class="btn small" id="plan-me">📍 Where am I?</button>
-        <button type="button" class="btn small" id="plan-refresh" ${ctx.cloud ? '' : 'hidden'}>↻ Update slots</button>
+        <button type="button" class="btn small" id="plan-refresh" ${ctx.cloud ? '' : 'hidden'}>↻ Update layers</button>
       </div>
     </div>
-    <div class="plan" id="plan" tabindex="0" aria-label="Site plan. Drag to pan, pinch or scroll to zoom, tap a slot for details."></div>
-    <p class="muted plan-status" id="plan-status"></p>
+    <div class="plan" id="plan" tabindex="0" aria-label="Site plan. Drag to pan, pinch or scroll to zoom, tap a feature for details."></div>
+    <div class="row wrap plan-zoom">
+      <button type="button" class="btn small" id="plan-in" aria-label="Zoom in">＋</button>
+      <button type="button" class="btn small" id="plan-out" aria-label="Zoom out">－</button>
+      <p class="muted plan-status" id="plan-status"></p>
+    </div>
     <div id="plan-info"></div>`;
 
   const $plan = document.getElementById('plan');
   const $info = document.getElementById('plan-info');
   const $status = document.getElementById('plan-status');
+  const $goto = document.getElementById('plan-goto');
+
+  const nFeats = () => state.layers.reduce((a, l) => a + l.feats.length, 0);
 
   function drawStatus() {
     const li = state.layerInfo;
-    const bits = [];
-    if (!ctx.cloud) bits.push('Slots appear here when team sharing is switched on.');
-    else if (li?.error && /fw_site_layers|function|does not exist|schema cache/i.test(li.error)) bits.push('Slots not set up yet: run supabase/site-plan.sql in Supabase (see the README).');
-    else if (li?.error && /site_code|intervention_no|relation/i.test(li.error)) bits.push(`The slots layer needs fixing in Supabase: ${li.error}`);
-    else if (li?.error) bits.push(`Couldn’t update slots: ${li.error}`);
-    else if (li?.fetched) bits.push(`${state.slots.length} slot${state.slots.length === 1 ? '' : 's'} · updated ${new Date(li.fetched).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`);
-    else if (ctx.cloud) bits.push('Slots download at the next sync.');
-    $status.textContent = bits.join(' ');
+    let msg = '';
+    if (!ctx.cloud) msg = 'QGIS layers appear here when team sharing is switched on.';
+    else if (li?.error && /fw_site_layers|function|does not exist|schema cache/i.test(li.error)) msg = 'Layers not set up yet: run supabase/site-plan.sql in Supabase (see the README).';
+    else if (li?.error) msg = `Couldn’t update layers: ${li.error}`;
+    else if (li?.fetched) {
+      const n = nFeats();
+      msg = `${n} feature${n === 1 ? '' : 's'} in ${state.layers.length} layer${state.layers.length === 1 ? '' : 's'} · updated ${new Date(li.fetched).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
+    } else msg = 'Layers download at the next sync.';
+    $status.textContent = msg;
   }
 
   function drawLayerChips() {
     const chip = (key, label, colour, n) =>
-      `<label class="chip${state.show[key] ? ' on' : ''}"><input type="checkbox" data-layer="${key}" ${state.show[key] ? 'checked' : ''}>
+      `<label class="chip${state.show[key] ? ' on' : ''}"><input type="checkbox" data-layer="${esc(key)}" ${state.show[key] ? 'checked' : ''}>
         <span class="sw" style="--c:${colour}"></span>${esc(label)} <small>${n}</small></label>`;
     document.getElementById('plan-layers').innerHTML =
-      chip('slots', 'Slots', SLOT_COLOUR, state.slots.length) +
-      POINT_LAYERS.filter(([t]) => counts[t]).map(([t, c]) => chip(t, TYPES[t].plural, c, counts[t])).join('');
+      state.layers.map((l) => chip('gis:' + l.name, l.label, l.colour, l.feats.length)).join('') +
+      POINT_LAYERS.filter(([t]) => counts[t]).map(([t, c]) => chip('rec:' + t, TYPES[t].plural, c, counts[t])).join('');
     document.querySelectorAll('[data-layer]').forEach((cb) => (cb.onchange = () => {
       state.show[cb.dataset.layer] = cb.checked;
       cb.closest('.chip').classList.toggle('on', cb.checked);
       draw();
     }));
+    $goto.innerHTML = '<option value="">Zoom to…</option>' +
+      state.layers.map((l) => `<option value="gis:${esc(l.name)}">${esc(l.label)} (${l.feats.length})</option>`).join('') +
+      POINT_LAYERS.filter(([t]) => counts[t]).map(([t]) => `<option value="rec:${t}">${esc(TYPES[t].plural)} (${counts[t]})</option>`).join('');
+    $goto.hidden = $goto.options.length < 2;
   }
 
-  function bounds() {
+  // Bounding box of the given layer keys (default: every layer switched on)
+  function bounds(keys) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    const add = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
-    if (state.show.slots) for (const s of state.slots) for (const p of s.polys) for (const [x, y] of p[0]) add(x, y);
-    for (const r of state.points) if (state.show[r.type]) add(r.location.easting, r.location.northing);
+    const want = (key) => (keys ? keys.includes(key) : state.show[key]);
+    for (const l of state.layers) if (want('gis:' + l.name)) for (const f of l.feats) {
+      x0 = Math.min(x0, f.bbox[0]); y0 = Math.min(y0, f.bbox[1]); x1 = Math.max(x1, f.bbox[2]); y1 = Math.max(y1, f.bbox[3]);
+    }
+    for (const r of state.points) if (want('rec:' + r.type)) {
+      const { easting: x, northing: y } = r.location;
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    }
     return isFinite(x0) ? [x0, y0, x1, y1] : null;
   }
 
-  function fit() {
-    const b = bounds();
+  const clampK = (k) => Math.min(Math.max(k, K_MIN), K_MAX);
+  function fit(keys) {
+    const b = bounds(keys);
     const W = $plan.clientWidth, H = $plan.clientHeight;
     if (!b) { state.view = state.me ? { cx: state.me.e, cy: state.me.n, k: 8 } : null; return draw(); }
     const w = Math.max(b[2] - b[0], 10), h = Math.max(b[3] - b[1], 10);
-    state.view = { cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, k: Math.min((W - 48) / w, (H - 48) / h, 60) };
+    state.view = { cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, k: clampK(Math.min((W - 48) / w, (H - 48) / h, 60)) };
     draw();
   }
 
@@ -154,140 +243,214 @@ export async function renderPlan($el, ctx) {
     const { cx, cy, k } = state.view, W = $plan.clientWidth, H = $plan.clientHeight;
     return [cx + (sx - W / 2) / k, cy - (sy - H / 2) / k];
   };
+  const path = (ring) => 'M' + ring.map(([x, y]) => toScreen(x, y).map((v) => v.toFixed(1)).join(',')).join('L');
+  const pxSize = (f) => Math.max(f.bbox[2] - f.bbox[0], f.bbox[3] - f.bbox[1]) * state.view.k;
+  const bboxMid = (f) => [(f.bbox[0] + f.bbox[2]) / 2, (f.bbox[1] + f.bbox[3]) / 2];
 
   function draw() {
     const W = $plan.clientWidth, H = $plan.clientHeight;
     if (!state.view) {
       $plan.innerHTML = `<div class="plan-empty"><p><strong>Nothing to show yet.</strong></p>
-        <p>Slots drawn in QGIS appear here after a sync, and so does any record with a GPS point.</p></div>`;
+        <p>Layers from QGIS appear here after a sync, and so does any record with a GPS point.</p></div>`;
       return;
     }
     const { k } = state.view;
-    let svg = '';
-
-    // Grid every 5/10/50 m depending on zoom, labelled in BNG
-    const step = niceLength(90 / k) >= 1 ? niceLength(90 / k) : 1;
     const [mx0, my1] = toMap(0, 0), [mx1, my0] = toMap(W, H);
-    for (let x = Math.ceil(mx0 / step) * step; x <= mx1; x += step) {
-      const [sx] = toScreen(x, 0);
-      svg += `<line class="grid" x1="${sx}" y1="0" x2="${sx}" y2="${H}"/>`;
-    }
-    for (let y = Math.ceil(my0 / step) * step; y <= my1; y += step) {
-      const [, sy] = toScreen(0, y);
-      svg += `<line class="grid" x1="0" y1="${sy}" x2="${W}" y2="${sy}"/>`;
+    const onScreen = (b, pad = 0) => b[2] >= mx0 - pad && b[0] <= mx1 + pad && b[3] >= my0 - pad && b[1] <= my1 + pad;
+    let grid = '', shapes = '', lines = '', dots = '', far = '', labels = '';
+
+    // Grid, roughly every 90 px, in round BNG metres
+    const step = Math.max(niceLength(90 / k), 1);
+    for (let x = Math.ceil(mx0 / step) * step; x <= mx1; x += step) { const [sx] = toScreen(x, 0); grid += `<line class="grid" x1="${sx}" y1="0" x2="${sx}" y2="${H}"/>`; }
+    for (let y = Math.ceil(my0 / step) * step; y <= my1; y += step) { const [, sy] = toScreen(0, y); grid += `<line class="grid" x1="0" y1="${sy}" x2="${W}" y2="${sy}"/>`; }
+
+    const sel = state.selected;
+    for (const l of state.layers) {
+      if (!state.show['gis:' + l.name]) continue;
+      const showTag = l.tag && (l.small ? k > 25 : k > 6);
+      for (const f of l.feats) {
+        if (!onScreen(f.bbox, 30 / k)) continue;
+        const isSel = sel?.kind === 'gis' && sel.layer === l.name && sel.i === f.i;
+        const st = `style="--c:${l.colour}"`;
+        // Too small to see at this zoom: draw a marker so far-away layers are easy to find
+        if (!f.pts.length && pxSize(f) < 5) {
+          const [sx, sy] = toScreen(...bboxMid(f));
+          far += `<circle class="far${isSel ? ' sel' : ''}" ${st} cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${isSel ? 7 : 5}"/>`;
+          continue;
+        }
+        if (f.polys.length) {
+          const d = f.polys.map((p) => p.map((r) => path(r) + 'Z').join('')).join('');
+          shapes += `<path class="poly${l.outline ? ' outline' : ''}${l.name === 'excavated_slots' ? ' slot' : ''}${isSel ? ' sel' : ''}" ${st} d="${d}" fill-rule="evenodd"/>`;
+        }
+        if (f.lines.length) lines += `<path class="line${isSel ? ' sel' : ''}" ${st} d="${f.lines.map(path).join('')}"/>`;
+        for (const [x, y] of f.pts) {
+          const [sx, sy] = toScreen(x, y);
+          dots += `<circle class="pt${isSel ? ' sel' : ''}" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${isSel ? 8 : l.small ? 3.5 : 5.5}" fill="${l.colour}"/>`;
+        }
+        if (showTag && val(f.props, l.tag)) {
+          let t = val(f.props, l.tag);
+          if (l.tag === 'height' && !isNaN(t)) t = Number(t).toFixed(2);
+          if (f.polys.length) {
+            const big = f.polys.reduce((a, p) => (polyArea(p) > polyArea(a) ? p : a));
+            const [lx, ly] = toScreen(...centroid(big));
+            labels += `<text class="slot-label" x="${lx.toFixed(1)}" y="${(ly + 5).toFixed(1)}" text-anchor="middle">${esc(t)}</text>`;
+          } else {
+            const [sx, sy] = toScreen(...(f.pts[0] || f.lines[0][0]));
+            labels += `<text class="pt-label" x="${(sx + 8).toFixed(1)}" y="${(sy + 4).toFixed(1)}">${esc(t)}</text>`;
+          }
+        }
+      }
     }
 
-    // Slots
-    if (state.show.slots) {
-      for (const [i, s] of state.slots.entries()) {
-        const d = s.polys.map((poly) => poly.map((ring) => 'M' + ring.map(([x, y]) => toScreen(x, y).map((v) => v.toFixed(1)).join(',')).join('L') + 'Z').join('')).join('');
-        const sel = state.selected?.kind === 'slot' && state.selected.i === i;
-        svg += `<path class="slot${sel ? ' sel' : ''}" d="${d}" fill-rule="evenodd"/>`;
-      }
-      for (const s of state.slots) {
-        const n = slotIntervention(s.props);
-        if (!n) continue;
-        const big = s.polys.reduce((a, p) => (Math.abs(area(p[0])) > Math.abs(area(a[0])) ? p : a));
-        const [lx, ly] = toScreen(...centroid(big));
-        svg += `<text class="slot-label" x="${lx}" y="${ly + 5}" text-anchor="middle">${esc(n)}</text>`;
-      }
-    }
-
-    // Record points
+    // The app's own records
     for (const [t, colour] of POINT_LAYERS) {
-      if (!state.show[t]) continue;
-      for (const r of state.points.filter((p) => p.type === t)) {
+      if (!state.show['rec:' + t]) continue;
+      for (const r of state.points) {
+        if (r.type !== t) continue;
         const [sx, sy] = toScreen(r.location.easting, r.location.northing);
         if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue;
-        const sel = state.selected?.kind === 'point' && state.selected.id === r.id;
-        svg += `<circle class="pt${sel ? ' sel' : ''}" cx="${sx}" cy="${sy}" r="${sel ? 8 : 6}" fill="${colour}"/>`;
-        if (k > 6) svg += `<text class="pt-label" x="${sx + 9}" y="${sy + 4}">${esc(TYPES[t].prefix + r.number)}</text>`;
+        const isSel = sel?.kind === 'rec' && sel.id === r.id;
+        dots += `<circle class="pt rec${isSel ? ' sel' : ''}" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${isSel ? 8 : 6}" fill="${colour}"/>`;
+        if (k > 6) labels += `<text class="pt-label" x="${(sx + 9).toFixed(1)}" y="${(sy + 4).toFixed(1)}">${esc(TYPES[t].prefix + r.number)}</text>`;
       }
     }
 
     // You are here
+    let me = '';
     if (state.me) {
       const [sx, sy] = toScreen(state.me.e, state.me.n);
-      svg += `<circle class="me-acc" cx="${sx}" cy="${sy}" r="${Math.max(state.me.acc * k, 8)}"/><circle class="me" cx="${sx}" cy="${sy}" r="7"/>`;
+      me = `<circle class="me-acc" cx="${sx}" cy="${sy}" r="${Math.max(state.me.acc * k, 8)}"/><circle class="me" cx="${sx}" cy="${sy}" r="7"/>`;
     }
 
     // Scale bar and north arrow
     const len = niceLength(120 / k);
     const px = len * k;
-    svg += `<g class="scale" transform="translate(14 ${H - 18})"><rect x="0" y="-6" width="${px}" height="6"/><text x="${px + 8}" y="0">${len >= 1 ? len : len.toFixed(1)} m</text></g>
+    const furniture = `<g class="scale" transform="translate(14 ${H - 18})"><rect x="0" y="-6" width="${px}" height="6"/><text x="${px + 8}" y="0">${fmtLen(len)}</text></g>
       <g class="north" transform="translate(${W - 26} 30)"><path d="M0,-16 L8,8 L0,3 L-8,8Z"/><text x="0" y="24" text-anchor="middle">N</text></g>`;
 
-    $plan.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">${svg}</svg>`;
-  }
-
-  function area(r) {
-    let a = 0;
-    for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1];
-    return a / 2;
+    $plan.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">${grid}${shapes}${lines}${far}${dots}${labels}${me}${furniture}</svg>`;
   }
 
   // ---------- tap for details ----------
   function select(sx, sy) {
     if (!state.view) return;
-    let best = null, bestD = 18;
+    const [mx, my] = toMap(sx, sy);
+    let best = null, bestD = 16;
+    const near = (d, cand) => { if (d < bestD) { bestD = d; best = cand; } };
+    // points and far-away markers first, then lines, then the smallest polygon underneath
     for (const r of state.points) {
-      if (!state.show[r.type]) continue;
+      if (!state.show['rec:' + r.type]) continue;
       const [px, py] = toScreen(r.location.easting, r.location.northing);
-      const d = Math.hypot(px - sx, py - sy);
-      if (d < bestD) { bestD = d; best = { kind: 'point', id: r.id }; }
+      near(Math.hypot(px - sx, py - sy), { kind: 'rec', id: r.id });
     }
-    if (!best && state.show.slots) {
-      const pt = toMap(sx, sy);
-      const i = state.slots.findIndex((s) => s.polys.some((p) => insidePolygon(pt, p)));
-      if (i >= 0) best = { kind: 'slot', i };
+    for (const l of state.layers) {
+      if (!state.show['gis:' + l.name]) continue;
+      for (const f of l.feats) {
+        const cand = { kind: 'gis', layer: l.name, i: f.i };
+        if (!f.pts.length && pxSize(f) < 5) { const [px, py] = toScreen(...bboxMid(f)); near(Math.hypot(px - sx, py - sy), cand); }
+        for (const pt of f.pts) { const [px, py] = toScreen(...pt); near(Math.hypot(px - sx, py - sy), cand); }
+      }
+    }
+    if (!best) {
+      bestD = 10;
+      for (const l of state.layers) {
+        if (!state.show['gis:' + l.name]) continue;
+        for (const f of l.feats) for (const line of f.lines) for (let i = 1; i < line.length; i++) {
+          near(segDist(sx, sy, toScreen(...line[i - 1]), toScreen(...line[i])), { kind: 'gis', layer: l.name, i: f.i });
+        }
+      }
+    }
+    if (!best) {
+      let smallest = Infinity;
+      for (const l of state.layers) {
+        if (!state.show['gis:' + l.name]) continue;
+        for (const f of l.feats) {
+          if (f.area < smallest && f.polys.some((p) => insidePolygon([mx, my], p))) { smallest = f.area; best = { kind: 'gis', layer: l.name, i: f.i }; }
+        }
+      }
     }
     state.selected = best;
     draw();
     showInfo();
   }
 
+  const findRecord = (type, v) => v && records.find((r) => r.type === type && String(r.number) === bare(v));
+
   function showInfo() {
     const s = state.selected;
     if (!s) { $info.innerHTML = ''; return; }
-    if (s.kind === 'point') {
+    if (s.kind === 'rec') {
       const r = records.find((x) => x.id === s.id);
       const d = TYPES[r.type];
       $info.innerHTML = `<div class="panel plan-card"><h3>${esc(d.label)} ${esc(d.prefix + r.number)}</h3>
         <p>${esc(d.summary(r) || '—')}</p><a class="btn small" href="${ctx.href(r.type, r.id)}">Open ${esc(d.label.toLowerCase())}</a></div>`;
       return;
     }
-    const slot = state.slots[s.i];
-    const n = slotIntervention(slot.props);
-    const c = slotContext(slot.props);
-    const intv = n && records.find((r) => r.type === 'intervention' && String(r.number) === n);
-    const ctxRec = c && records.find((r) => r.type === 'context' && String(r.number) === c);
+    const layer = state.layers.find((l) => l.name === s.layer);
+    const f = layer?.feats.find((x) => x.i === s.i);
+    if (!f) { $info.innerHTML = ''; return; }
+    const p = f.props;
+    const isSlot = layer.name === 'excavated_slots';
+    const n = val(p, 'intervention_no');
+    const intv = findRecord('intervention', n);
     const inSlot = n ? records.filter((r) => r.type === 'context' && String(r.intervention ?? '') === n) : [];
-    const sqm = slot.polys.reduce((a, p) => a + Math.abs(area(p[0])) - p.slice(1).reduce((h, r) => h + Math.abs(area(r)), 0), 0);
-    const extra = Object.entries(slot.props)
-      .filter(([key, v]) => v != null && v !== '' && !['fid', 'id', 'site_code', 'intervention_no', 'Intervention Number', 'context_no', 'Context Number'].includes(key))
-      .map(([key, v]) => { const label = key.replace(/_/g, ' '); return `<dt>${esc(label[0].toUpperCase() + label.slice(1))}</dt><dd>${esc(v)}</dd>`; }).join('');
+
+    const rows = [];
+    if (f.area) rows.push(['Area', `${f.area.toFixed(2)} m²`]);
+    if (f.lines.length) {
+      const len = f.lines.reduce((a, l) => a + l.slice(1).reduce((b, pt, i) => b + Math.hypot(pt[0] - l[i][0], pt[1] - l[i][1]), 0), 0);
+      rows.push(['Length', `${len.toFixed(2)} m`]);
+    }
+    for (const [key, v] of Object.entries(p)) if (!HIDDEN_PROPS.includes(key) && v !== '' && v != null) rows.push([prettyKey(key), prettyVal(v)]);
+
+    const links = [];
+    for (const [key, type] of LINKS) {
+      const rec = findRecord(type, val(p, key));
+      if (rec && !(isSlot && type === 'intervention')) links.push(`<a class="btn small" href="${ctx.href(type, rec.id)}">Open ${esc(TYPES[type].label.toLowerCase())} ${esc(TYPES[type].prefix + rec.number)}</a>`);
+    }
+    const title = isSlot ? (n ? `Slot · intervention ${esc(n)}` : 'Slot (no intervention number)')
+      : `${esc(layer.label)}${layer.tag && val(p, layer.tag) ? ' · ' + esc(val(p, layer.tag)) : ''}`;
 
     $info.innerHTML = `<div class="panel plan-card">
-      <h3>${n ? `Slot · intervention ${esc(n)}` : 'Slot (no intervention number)'}</h3>
-      <dl class="loc"><dt>Area</dt><dd>${sqm.toFixed(2)} m²</dd>${c ? `<dt>Context</dt><dd>${esc(c)}</dd>` : ''}${extra}</dl>
-      ${intv ? `<p><strong>${esc(TYPES.intervention.summary(intv) || 'Intervention ' + n)}</strong></p>` : ''}
-      ${inSlot.length ? `<p class="muted">Contexts in this intervention: ${inSlot.map((r) => `<a class="ctx" href="${ctx.href('context', r.id)}">${esc(r.number)}</a>`).join('')}</p>` : ''}
+      <h3><span class="sw" style="--c:${layer.colour}"></span>${title}</h3>
+      <dl class="loc">${rows.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>
+      ${isSlot && intv ? `<p><strong>${esc(TYPES.intervention.summary(intv) || 'Intervention ' + n)}</strong></p>` : ''}
+      ${isSlot && inSlot.length ? `<p class="muted">Contexts in this intervention: ${inSlot.map((r) => `<a class="ctx" href="${ctx.href('context', r.id)}">${esc(r.number)}</a>`).join('')}</p>` : ''}
       <div class="row wrap">
-        ${intv ? `<a class="btn small primary" href="${ctx.href('intervention', intv.id)}">Open intervention ${esc(n)}</a>`
-          : n ? `<button type="button" class="btn small primary" id="plan-checkout">Check out intervention ${esc(n)}</button>` : ''}
-        ${ctxRec ? `<a class="btn small" href="${ctx.href('context', ctxRec.id)}">Open context ${esc(c)}</a>` : ''}
+        ${isSlot && intv ? `<a class="btn small primary" href="${ctx.href('intervention', intv.id)}">Open intervention ${esc(n)}</a>`
+          : isSlot && n ? `<button type="button" class="btn small primary" id="plan-checkout">Check out intervention ${esc(n)}</button>` : ''}
+        ${links.join('')}
+        <button type="button" class="btn small" id="plan-zoomto">Zoom to this</button>
       </div>
-      ${!intv && n ? '<p class="muted">Intervention ' + esc(n) + ' isn’t in the register yet. Checking it out issues the number so you can record it.</p>' : ''}
+      ${isSlot && !intv && n ? '<p class="muted">Intervention ' + esc(n) + ' isn’t in the register yet. Checking it out issues the number so you can record it.</p>' : ''}
     </div>`;
     const btn = document.getElementById('plan-checkout');
     if (btn) btn.onclick = async () => {
       btn.disabled = true;
-      const rec = await ctx.onCheckOut(n, slot.props);
+      const rec = await ctx.onCheckOut(n, p);
       location.hash = ctx.href('intervention', rec.id);
+    };
+    document.getElementById('plan-zoomto').onclick = () => {
+      const W = $plan.clientWidth, H = $plan.clientHeight, b = f.bbox;
+      const w = Math.max(b[2] - b[0], 4), h = Math.max(b[3] - b[1], 4);
+      state.view = { cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, k: clampK(Math.min((W - 80) / w, (H - 80) / h, 80)) };
+      draw();
+      $plan.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     };
   }
 
-  // ---------- pan and zoom (mouse, touch, pinch) ----------
+  // ---------- pan and zoom (mouse, touch, pinch, buttons) ----------
+  let frame = 0;
+  const requestDraw = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw(); }); };
+  const zoomAt = (sx, sy, factor) => {
+    if (!state.view) return;
+    const before = toMap(sx, sy);
+    state.view.k = clampK(state.view.k * factor);
+    const after = toMap(sx, sy);
+    state.view.cx += before[0] - after[0];
+    state.view.cy += before[1] - after[1];
+    requestDraw();
+  };
   const pos = (e) => { const b = $plan.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
   const pointers = new Map();
   let moved = false, last = null, pinch = null;
@@ -308,7 +471,7 @@ export async function renderPlan($el, ctx) {
     if (pointers.size === 2 && pinch) {
       const [a, b] = [...pointers.values()];
       const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      state.view.k = Math.min(Math.max(pinch.k * (d / pinch.d), 0.05), 400);
+      state.view.k = clampK(pinch.k * (d / pinch.d));
       const [mx, my] = toMap((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
       state.view.cx += pinch.mid[0] - mx;
       state.view.cy += pinch.mid[1] - my;
@@ -332,19 +495,24 @@ export async function renderPlan($el, ctx) {
   $plan.addEventListener('wheel', (e) => {
     if (!state.view) return;
     e.preventDefault();
-    const [wx, wy] = pos(e);
-    const before = toMap(wx, wy);
-    state.view.k = Math.min(Math.max(state.view.k * Math.pow(1.0015, -e.deltaY), 0.05), 400);
-    const after = toMap(wx, wy);
-    state.view.cx += before[0] - after[0];
-    state.view.cy += before[1] - after[1];
-    requestDraw();
+    zoomAt(...pos(e), Math.pow(1.0015, -e.deltaY));
   }, { passive: false });
-  let frame = 0;
-  const requestDraw = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw(); }); };
+  $plan.addEventListener('keydown', (e) => {
+    if (e.key === '+' || e.key === '=') zoomAt($plan.clientWidth / 2, $plan.clientHeight / 2, 2);
+    else if (e.key === '-') zoomAt($plan.clientWidth / 2, $plan.clientHeight / 2, 0.5);
+  });
 
   // ---------- buttons ----------
-  document.getElementById('plan-fit').onclick = fit;
+  document.getElementById('plan-in').onclick = () => zoomAt($plan.clientWidth / 2, $plan.clientHeight / 2, 2);
+  document.getElementById('plan-out').onclick = () => zoomAt($plan.clientWidth / 2, $plan.clientHeight / 2, 0.5);
+  document.getElementById('plan-fit').onclick = () => fit();
+  $goto.onchange = () => {
+    const key = $goto.value;
+    $goto.value = '';
+    if (!key) return;
+    if (!state.show[key]) { state.show[key] = true; drawLayerChips(); }
+    fit([key]);
+  };
   let watch = null;
   document.getElementById('plan-me').onclick = (e) => {
     if (!navigator.geolocation) return;
@@ -352,10 +520,10 @@ export async function renderPlan($el, ctx) {
     btn.textContent = '📍 Finding you…';
     if (watch != null) navigator.geolocation.clearWatch(watch);
     let first = true;
-    watch = navigator.geolocation.watchPosition((pos) => {
-      const { easting, northing } = wgs84ToBNG(pos.coords.latitude, pos.coords.longitude);
-      state.me = { e: easting, n: northing, acc: pos.coords.accuracy };
-      btn.textContent = `📍 ± ${Math.round(pos.coords.accuracy)} m`;
+    watch = navigator.geolocation.watchPosition((p) => {
+      const { easting, northing } = wgs84ToBNG(p.coords.latitude, p.coords.longitude);
+      state.me = { e: easting, n: northing, acc: p.coords.accuracy };
+      btn.textContent = `📍 ± ${Math.round(p.coords.accuracy)} m`;
       if (first) {
         first = false;
         if (!state.view) state.view = { cx: easting, cy: northing, k: 8 };
@@ -369,10 +537,10 @@ export async function renderPlan($el, ctx) {
     refreshBtn.disabled = true;
     refreshBtn.textContent = 'Updating…';
     const rec = await sync.refreshSiteLayers(project, true);
-    setSlots(rec);
+    setLayers(rec);
     refreshBtn.disabled = false;
-    refreshBtn.textContent = '↻ Update slots';
-    drawLayerChips(); drawStatus(); fit();
+    refreshBtn.textContent = '↻ Update layers';
+    drawLayerChips(); drawStatus(); showInfo(); fit();
   };
 
   // Stop GPS when leaving the tab
@@ -386,13 +554,13 @@ export async function renderPlan($el, ctx) {
   drawStatus();
   fit();
 
-  // Fetch the latest slots in the background (if online and due)
+  // Fetch the latest layers in the background (if online and due)
   if (ctx.cloud && navigator.onLine) {
     sync.refreshSiteLayers(project).then((rec) => {
       if (rec && rec.fetched !== state.layerInfo?.fetched) {
-        const hadView = !!state.view && state.slots.length;
-        setSlots(rec);
-        drawLayerChips(); drawStatus();
+        const hadView = !!state.view && nFeats();
+        setLayers(rec);
+        drawLayerChips(); drawStatus(); showInfo();
         hadView ? draw() : fit();
       }
     }).catch(() => {});
