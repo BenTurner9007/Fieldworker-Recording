@@ -1,7 +1,7 @@
 import { db, uid } from './db.js';
 import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL } from './schema.js';
 import { wgs84ToBNG, toGridRef } from './osgb.js';
-import { shapeFields } from './shape-fields.js';
+import { shapeFields, recordToShapes } from './shape-fields.js';
 import { registerCSV, projectGeoJSON, projectBackup, importBackup, download, photosZip } from './export.js';
 import { checkMatrix } from './matrix.js';
 import { renderPlan } from './plan.js';
@@ -415,7 +415,7 @@ async function viewRecord(pid, type, rid) {
   let shapeLink = null;
   try { shapeLink = JSON.parse(sessionStorage.getItem('fw:link') || 'null'); } catch {}
   if (shapeLink?.recordId !== record.id) shapeLink = null;
-  if (shapeLink) form.insertAdjacentHTML('beforebegin', `<p class="link-note">🔗 Linked to <strong>${esc(shapeLink.label)}</strong> on the site plan. Changes here update this record, and if you change its number the shape is updated to match.</p>`);
+  if (shapeLink) form.insertAdjacentHTML('beforebegin', `<p class="link-note">🔗 Linked to <strong>${esc(shapeLink.label)}</strong> on the site plan. Changes here update this record and that shape (number, context, trench, type…).</p>`);
 
   // Show/hide fields depending on other values (e.g. context type)
   const applyShowIf = () => {
@@ -585,14 +585,16 @@ async function viewRecord(pid, type, rid) {
     for (const id of removedImages) await db.removeFile(id);
     if (type === 'context') await syncReciprocals(pid, original, record, siblings);
 
-    // Keep the linked shape pointing at this record if its number changed
+    // Shapes on the site plan that are this record follow the edit (number, context, trench…)
     let shapeMsg = '';
-    if (shapeLink && original && String(original.number) !== String(record.number)) {
-      const value = shapeLink.prefixed ? def.prefix + record.number : String(record.number);
-      const ok = await sync.setGisValue(project.siteCode, shapeLink.layer, shapeLink.key, shapeLink.column, value);
-      shapeMsg = ok ? ` · shape updated to ${value}` : ` · shape updates to ${value} at the next sync`;
-      shapeLink.number = record.number;
-      try { sessionStorage.setItem('fw:link', JSON.stringify(shapeLink)); } catch {}
+    if (original && project.siteCode) {
+      const cache = await db.get('layers', project.siteCode);
+      const edits = recordToShapes(type, original, record, cache);
+      if (edits.length) {
+        const ok = await sync.setGisValues(project.siteCode, edits);
+        const n = edits.length === 1 ? 'shape' : `${edits.length} shapes`;
+        shapeMsg = ok ? ` · ${n} updated` : ` · ${n} update at the next sync`;
+      }
     }
 
     project.updated = record.updated; // local only: sorts recently-used projects to the top

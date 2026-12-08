@@ -340,34 +340,45 @@ export async function updateGisFeature(project, layer, key, changes) {
 }
 
 /**
- * Set one attribute of a QGIS feature, e.g. a slot's intervention_no after the
- * intervention was renumbered in the app. The phone's copy changes straight away;
- * the database now if there's signal, otherwise at the next sync.
- * Returns true if the database was updated now.
+ * Change attributes of QGIS features after an app record was edited, e.g. a
+ * slot's intervention_no after the intervention was renumbered, or a find's
+ * context. edits = [{ layer, key, changes: { column: value } }].
+ * The phone's copy changes straight away; the database now if there's signal,
+ * otherwise at the next sync. Returns true if the database was updated now.
  */
-export async function setGisValue(siteCode, layer, key, column, value) {
+export async function setGisValues(siteCode, edits) {
+  if (!edits.length) return true;
   const rec = await db.get('layers', siteCode);
-  const keyCol = rec?.forms?.[layer]?.key || 'fid';
-  const feat = rec?.layers?.[layer]?.find((f) => String(f.props?.[keyCol]) === String(key));
-  if (feat) { feat.props[column] = value; await db.put('layers', rec); }
-  const pending = gisPending().filter((p) => !(p.siteCode === siteCode && p.layer === layer && p.key === String(key) && p.column === column));
-  pending.push({ siteCode, layer, key: String(key), column, value });
+  let pending = gisPending();
+  for (const { layer, key, changes } of edits) {
+    const keyCol = rec?.forms?.[layer]?.key || 'fid';
+    const feat = rec?.layers?.[layer]?.find((f) => String(f.props?.[keyCol]) === String(key));
+    if (feat) Object.assign(feat.props, changes);
+    const same = (p) => p.siteCode === siteCode && p.layer === layer && p.key === String(key);
+    const old = pending.find(same);
+    pending = pending.filter((p) => !same(p));
+    pending.push({ siteCode, layer, key: String(key), changes: { ...old?.changes, ...changes } });
+  }
+  if (rec) await db.put('layers', rec);
   saveGisPending(pending);
   await flushGisPending();
-  return !gisPending().some((p) => p.siteCode === siteCode && p.layer === layer && p.key === String(key) && p.column === column);
+  return !gisPending().some((p) => p.siteCode === siteCode && edits.some((e) => e.layer === p.layer && String(e.key) === p.key));
 }
-const gisPending = () => { try { return JSON.parse(localStorage.getItem('fw:gisPending') || '[]'); } catch { return []; } };
+// Queued as one entry per feature (older app versions queued one per column)
+const gisPending = () => {
+  try { return JSON.parse(localStorage.getItem('fw:gisPending') || '[]').map((p) => (p.changes ? p : { ...p, changes: { [p.column]: p.value } })); } catch { return []; }
+};
 const saveGisPending = (list) => { try { localStorage.setItem('fw:gisPending', JSON.stringify(list)); } catch {} };
 async function flushGisPending() {
   if (!cloud.enabled || !cloud.user || !navigator.onLine) return;
   for (const p of gisPending()) {
     const { error } = await cloud.client.rpc('fw_update_gis_feature', {
-      p_site_code: p.siteCode, p_layer: p.layer, p_key: p.key, p_changes: { [p.column]: p.value },
+      p_site_code: p.siteCode, p_layer: p.layer, p_key: p.key, p_changes: p.changes,
     });
     // network trouble: keep it for next time; anything else (feature deleted, no permission): give up
     if (error && /fetch|network|timeout/i.test(error.message)) return;
-    if (error) console.warn('GIS link update dropped:', error.message);
-    saveGisPending(gisPending().filter((x) => !(x.siteCode === p.siteCode && x.layer === p.layer && x.key === p.key && x.column === p.column)));
+    if (error) console.warn('GIS update dropped:', error.message);
+    saveGisPending(gisPending().filter((x) => !(x.siteCode === p.siteCode && x.layer === p.layer && x.key === p.key)));
   }
 }
 

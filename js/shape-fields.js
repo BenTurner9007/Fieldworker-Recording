@@ -61,3 +61,77 @@ export function shapeFields(type, props, cols = null) {
   }
   return out;
 }
+
+// ---------- the other way: an app record was edited → update its shapes ----------
+
+// The column on a shape that holds each record type's number
+export const OWN_COLUMN = { context: 'context_no', feature: 'feature_no', intervention: 'intervention_no', find: 'find_no', sample: 'sample_no', drawing: 'drawing_no' };
+// A shape's "identity": e.g. a slot IS intervention 1, a small find IS SF7. A
+// context record that merely touches that shape must never renumber it.
+const IDENTITY = ['find_no', 'sample_no', 'drawing_no', 'intervention_no', 'feature_no'];
+// Survey-derived or bookkeeping columns the app never writes
+const NEVER = ['fid', 'id', 'site_code', 'edited_by', 'edited_at', 'easting', 'northing', 'source_layer', 'import_note', 'last_user', 'area_m2', 'survey_date'];
+
+const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
+const prefixOf = (v) => (String(v ?? '').trim().match(/^[A-Za-z]+\s*/) || [''])[0];
+
+// An app value as the shape column expects it; undefined = can't be expressed
+function toColumn(col, value, old, kind) {
+  if (value == null || value === '') return null;
+  if (kind === 'ref') return prefixOf(old) + bare(value);
+  if (col.options?.length) {
+    const v = String(value).toLowerCase();
+    const words = v.split(/[^a-z0-9]+/);
+    const hit = col.options.find((o) => o.value.toLowerCase() === v || (o.label || '').toLowerCase() === v)
+      || col.options.find((o) => words.includes(o.value.toLowerCase()) || o.value.toLowerCase().split(/[^a-z0-9]+/).includes(v));
+    return hit ? hit.value : undefined; // don't write a value the QGIS dropdown doesn't know
+  }
+  if (col.type === 'number') return isNaN(Number(value)) ? undefined : Number(value);
+  return String(value);
+}
+
+/**
+ * Shape edits for an app record that changed from `before` to `after`.
+ * cache = the phone's copy of the site's layers ({ layers, forms }).
+ * Returns [{ layer, key, changes, label }].
+ */
+export function recordToShapes(type, before, after, cache) {
+  const own = OWN_COLUMN[type];
+  if (!own || !before || !cache?.layers || !cache?.forms) return [];
+  const def = TYPES[type];
+  const renumbered = !same(before.number, after.number);
+  const changedFields = def.fields.map((f) => f.key).filter((k) => !same(before[k], after[k]));
+  if (!renumbered && !changedFields.length) return [];
+  const edits = [];
+  for (const [layer, feats] of Object.entries(cache.layers)) {
+    const form = cache.forms[layer];
+    if (!form?.key || !Array.isArray(feats)) continue;
+    const cols = Object.fromEntries(form.columns.filter((c) => c.edit && !NEVER.includes(c.name)).map((c) => [c.name, c]));
+    const identity = IDENTITY.find((c) => form.columns.some((x) => x.name === c));
+    for (const f of feats) {
+      const p = f.props || {};
+      if (p[form.key] == null || !bare(p[own]) || bare(p[own]) !== bare(before.number)) continue;
+      const changes = {};
+      if (renumbered && cols[own]) changes[own] = prefixOf(p[own]) + bare(after.number);
+      // Columns fed by the fields that changed (finds type ← material, else object)
+      const byCol = {};
+      for (const m of MAP) {
+        if (m.types && !m.types.includes(type)) continue;
+        if (!cols[m.col] || m.col === own || m.col === identity) continue;
+        const fields = [m.field, m.else].filter((k) => k && def.fields.some((x) => x.key === k));
+        if (!fields.some((k) => changedFields.includes(k))) continue;
+        (byCol[m.col] ||= { m, fields: [] }).fields.push(...fields);
+      }
+      for (const [col, { m, fields }] of Object.entries(byCol)) {
+        // First edited field that gives a usable value; all of them empty → clear the column;
+        // otherwise (e.g. a material QGIS's dropdown doesn't list) leave QGIS alone
+        const vals = fields.filter((k) => changedFields.includes(k)).map((k) => toColumn(cols[col], after[k], p[col], m.kind));
+        let v = vals.find((x) => x != null);
+        if (v === undefined && vals.every((x) => x === null)) v = null;
+        if (v !== undefined && !same(v, p[col])) changes[col] = v;
+      }
+      if (Object.keys(changes).length) edits.push({ layer, key: String(p[form.key]), changes });
+    }
+  }
+  return edits;
+}
