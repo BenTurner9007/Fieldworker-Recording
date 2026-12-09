@@ -607,8 +607,8 @@ async function viewRecord(pid, type, rid) {
       const own = v('number') ? def.prefix + v('number') : '';
       const n = Number(v('containers'));
       const rows = [[[project.siteCode, 'site code'], [where, 'trench / area']]];
-      // Fragment count and the date it was recorded (as written on site: 09/12/2026)
-      const frags = v('count') ? `${v('count')} frag${v('count') === '1' ? '' : 's'}` : '';
+      // Fragment count and the date it was recorded, as written on site: x14 · 09/12/2026
+      const frags = v('count') ? `x${v('count')}` : '';
       const day = /^\d{4}-\d{2}-\d{2}$/.test(v('date')) ? v('date').split('-').reverse().join('/') : v('date');
       if (type === 'bulk') rows.push([[c, 'context'], [v('material'), 'finds type']], [[frags, 'count'], [day, 'date']]);
       if (type === 'find') rows.push([[c, 'context'], [own, 'find no.']], [[frags, 'count'], [day, 'date']]);
