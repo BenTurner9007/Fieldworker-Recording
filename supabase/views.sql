@@ -200,7 +200,7 @@ create view public.fw_bulk_finds with (security_invoker = true) as
 select
   r.id,
   p.site_code,
-  'BF' || r.number as number,
+  -- no BF number: a bulk find is known by its context and finds type
   nullif(r.data ->> 'context', '') as context,
   nullif(r.data ->> 'intervention', '') as intervention,
   nullif(r.data ->> 'material', '') as material,

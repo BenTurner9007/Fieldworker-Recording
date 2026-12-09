@@ -1,5 +1,5 @@
 import { db, uid, numericSort } from './db.js';
-import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL } from './schema.js';
+import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL, recName } from './schema.js';
 import { wgs84ToBNG, toGridRef } from './osgb.js';
 import { shapeFields, recordToShapes, measure } from './shape-fields.js';
 import { registerCSV, projectGeoJSON, projectBackup, importBackup, download, photosZip } from './export.js';
@@ -305,13 +305,19 @@ function planCtx(project, all, extra = {}) {
 function renderList($el, project, type, records) {
   const def = TYPES[type];
   // Two people on different phones can give out the same number while offline.
+  // (Bulk finds have no number: a repeat is the same context and finds type twice.)
+  const key = (r) => (def.noNumber ? recName(type, r) : r.number);
+  if (def.noNumber) records = [...records].sort((a, b) => numericSort(bareNo(a.context), bareNo(b.context)) || String(a.material).localeCompare(String(b.material)));
   const seen = {};
-  for (const r of records) seen[r.number] = (seen[r.number] || 0) + 1;
+  for (const r of records) seen[key(r)] = (seen[key(r)] || 0) + 1;
   const dupes = Object.keys(seen).filter((n) => seen[n] > 1);
   $el.innerHTML = `
-    ${dupes.length ? `<div class="panel warn"><h3>Duplicate numbers</h3>
+    ${dupes.length ? (def.noNumber ? `<div class="panel warn"><h3>Recorded twice</h3>
+      <p>${dupes.map((n) => `<strong>${esc(n)}</strong>`).join(', ')} ${dupes.length === 1 ? 'has' : 'have'} more than one entry
+      (probably from two phones while offline). Combine the counts and weights into one and delete the other.</p></div>`
+      : `<div class="panel warn"><h3>Duplicate numbers</h3>
       <p>${dupes.map((n) => `<strong>${esc(def.prefix + n)}</strong>`).join(', ')} ${dupes.length === 1 ? 'has' : 'have'} been used more than once
-      (probably on two phones while offline). Open each one and renumber one of them.</p></div>` : ''}
+      (probably on two phones while offline). Open each one and renumber one of them.</p></div>`) : ''}
     <div class="row">
       <a class="btn primary" href="#/p/${project.id}/${type}/new">+ New ${def.label.toLowerCase()}</a>
       <input type="search" id="q" placeholder="Search ${def.plural.toLowerCase()}…" aria-label="Search">
@@ -320,8 +326,8 @@ function renderList($el, project, type, records) {
     <ul class="list" id="list">
       ${records.map((r) => `
         <li data-search="${esc(JSON.stringify(r).toLowerCase())}">
-          <a href="#/p/${project.id}/${type}/${r.id}"${seen[r.number] > 1 ? ' class="dupe"' : ''}>
-            <span class="num">${esc(def.prefix + r.number)}</span>
+          <a href="#/p/${project.id}/${type}/${r.id}"${seen[key(r)] > 1 ? ' class="dupe"' : ''}>
+            <span class="num">${esc(recName(type, r))}</span>
             <span class="sum">${esc(def.summary(r) || '—')}${cloud.enabled && r.recorder ? ` <small>· ${esc(r.recorder)}</small>` : ''}</span>
             ${cloud.enabled && r.dirty ? '<span class="pending" title="Not uploaded yet">↑</span>' : ''}
             ${r.location ? '<span class="pin" title="Has location">●</span>' : ''}
@@ -438,7 +444,8 @@ async function viewRecord(pid, type, rid) {
   // Opened from the Site plan? Back and Save return there.
   let backTo = `#/p/${pid}/${type}`;
   try { const b = sessionStorage.getItem('fw:back'); if (b && b.startsWith(`#/p/${pid}/`) && b !== location.hash) backTo = b; } catch {}
-  setHeader(`${isNew ? 'New ' : ''}${def.label} ${def.prefix}${record.number}`, backTo);
+  setHeader(def.noNumber ? (isNew ? `New ${def.label.toLowerCase()}` : recName(type, record))
+    : `${isNew ? 'New ' : ''}${def.label} ${def.prefix}${record.number}`, backTo);
 
   // Registers this form can pick numbers from (always contexts, for relationships).
   const refTypes = [...new Set(['context', ...def.fields.filter((f) => f.type === 'ref').map((f) => f.refType)])];
@@ -458,20 +465,22 @@ async function viewRecord(pid, type, rid) {
       .filter((t) => /open area|strip|watching/i.test(t.trenchType || '')).map((t) =>
       `<option value="${esc(t.number)}">${esc(TYPES.trench.summary(t))}</option>`).join('')}</datalist>` : ''}
     <form class="form" id="form" novalidate>
-      ${fieldsHTML(def.fields, record, `<div class="field"><label for="f-number">${def.label} number *</label>
+      ${fieldsHTML(def.fields, record, def.noNumber
+        ? `<input id="f-number" name="number" type="hidden" value="${esc(record.number)}">`
+        : `<div class="field"><label for="f-number">${def.label} number *</label>
           <input id="f-number" name="number" type="text" inputmode="numeric" value="${esc(record.number)}" required></div>`)}
 
       ${linked.length ? `
         <fieldset class="panel"><legend>Linked records</legend>
           ${linked.map(([t, list]) => `<p><span class="muted">${esc(TYPES[t].plural)}:</span> ${list.map((r) =>
-            `<a class="ctx" href="#/p/${pid}/${t}/${r.id}">${esc(TYPES[t].prefix + r.number)}</a>`).join('')}</p>`).join('')}
+            `<a class="ctx" href="#/p/${pid}/${t}/${r.id}">${esc(recName(t, r))}</a>`).join('')}</p>`).join('')}
         </fieldset>` : ''}
 
       ${type === 'context' ? `
         <fieldset class="panel"><legend>Finds &amp; samples</legend>
           ${fromContext ? `
             ${[['find', 'Small finds'], ['bulk', 'Bulk finds'], ['sample', 'Samples']].map(([t, l]) => `<p><span class="muted">${l}:</span> ${
-              fromContext[t].length ? fromContext[t].map((r) => `<a class="ctx" href="#/p/${pid}/${t}/${r.id}" title="${esc(TYPES[t].summary(r))}">${esc(TYPES[t].prefix + r.number)}${t === 'bulk' && r.material ? ' ' + esc(r.material) : ''}</a>`).join('') : '<span class="muted">none</span>'}</p>`).join('')}
+              fromContext[t].length ? fromContext[t].map((r) => `<a class="ctx" href="#/p/${pid}/${t}/${r.id}" title="${esc(TYPES[t].summary(r))}">${esc(t === 'bulk' ? r.material || '?' : TYPES[t].prefix + r.number)}</a>`).join('') : '<span class="muted">none</span>'}</p>`).join('')}
             <div class="row wrap">
               <button type="button" class="btn small" data-add="find">+ Small find</button>
               <button type="button" class="btn small" data-add="bulk">+ Bulk find</button>
@@ -671,7 +680,15 @@ async function viewRecord(pid, type, rid) {
       }
     }
     const siblings = await db.records(pid, type);
-    if (siblings.some((r) => r.id !== record.id && String(r.number) === number)) {
+    if (def.noNumber) {
+      // One entry per context and finds type: add to the existing bag instead
+      const ctxNo = bareNo(field(form, 'context')?.value), mat = field(form, 'material')?.value;
+      const same = siblings.find((r) => r.id !== record.id && bareNo(r.context) === ctxNo && r.material === mat);
+      if (same) {
+        if (confirm(`${recName(type, same)} is already recorded.\n\nOpen it to add to its count and weight?`)) location.hash = `#/p/${pid}/${type}/${same.id}`;
+        return false;
+      }
+    } else if (siblings.some((r) => r.id !== record.id && String(r.number) === number)) {
       toast(`${def.label} ${def.prefix}${number} already exists`, 'err');
       return false;
     }
@@ -708,7 +725,7 @@ async function viewRecord(pid, type, rid) {
       await db.save('records', {
         id: uid(), projectId: pid, type: t, number: /^\d+$/.test(n) ? Number(n) : n,
         recorder: record.recorder || '', date: today(), relationships: [],
-        notes: `Number issued from ${def.label.toLowerCase()} ${def.prefix}${number}`,
+        notes: `Number issued from ${def.label.toLowerCase()} ${def.noNumber ? recName(type, record) : def.prefix + number}`,
         ...(t === 'intervention' && record.feature ? { feature: record.feature } : {}),
       });
     }
@@ -734,7 +751,7 @@ async function viewRecord(pid, type, rid) {
     await db.put('projects', project);
     sync.syncSoon();
     const issued = checkOut.map(([t, n]) => `${TYPES[t].label.toLowerCase()} ${n}`).join(', ');
-    toast(`${def.label} ${def.prefix}${record.number} saved${issued ? ` · issued ${issued}` : ''}${shapeMsg}`);
+    toast(`${def.noNumber ? def.label + ' ' + recName(type, record) : `${def.label} ${def.prefix}${record.number}`} saved${issued ? ` · issued ${issued}` : ''}${shapeMsg}`);
     return true;
   };
 
@@ -743,11 +760,14 @@ async function viewRecord(pid, type, rid) {
     if (await save()) location.hash = backTo;
   };
   document.getElementById('save-new').onclick = async () => {
-    if (await save()) { location.hash = `#/p/${pid}/${type}/new`; if (isNew) route(); }
+    if (!(await save())) return;
+    // Next bulk find from the same context: keep the context filled in
+    if (type === 'bulk') try { sessionStorage.setItem('fw:prefill', JSON.stringify({ type, fields: { context: record.context, intervention: record.intervention } })); } catch {}
+    location.hash = `#/p/${pid}/${type}/new`; if (isNew) route();
   };
   const del = document.getElementById('del');
   if (del) del.onclick = async () => {
-    if (!confirm(`Delete ${def.label.toLowerCase()} ${def.prefix}${record.number}${cloud.enabled ? ' for the whole team' : ''}?`)) return;
+    if (!confirm(`Delete ${def.label.toLowerCase()} ${def.noNumber ? recName(type, record) : def.prefix + record.number}${cloud.enabled ? ' for the whole team' : ''}?`)) return;
     await db.deleteRecord(record.id);
     sync.syncSoon();
     toast('Deleted');

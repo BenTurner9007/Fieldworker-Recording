@@ -29,7 +29,7 @@ An offline-first app for recording archaeological fieldwork on a phone or tablet
 - **No location:** contexts and small finds are located by the surveyor.
 - **Finds & samples** come from their own forms, not tick boxes. The context sheet lists its small finds, bulk finds and samples, with **+ Small find / + Bulk find / + Sample** buttons that open a new form already filled in with the context (and intervention), and come back to the context when saved.
   - **Small finds** take the next SF number from the register and are surveyed in (`gis.small_finds`).
-  - **Bulk finds** (BF numbers) are bagged by context and material, with count and weight; the intervention is filled in from the context.
+  - **Bulk finds** have no number of their own: each is recorded against its context number, one entry per finds type (e.g. "Context 1001 · Pottery"), with count and weight. The intervention is filled in from the context, and **Save & new** keeps the context for the next finds type.
 - **Stratigraphy** reads as a sentence: *Context 1001* **is ABOVE** *context 1000*, **is BELOW** *context 1002* (also CUTS, FILLS, ABUTS…). The other context gets the matching entry on save.
 - In the database/QGIS the context also carries `small_finds`, `bulk_finds` and `samples` lists, built from those forms.
 

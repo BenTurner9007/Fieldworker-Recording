@@ -9,7 +9,8 @@
 //   list (text: suggestions from a datalist the form builds, e.g. 'area-list')
 //
 // Type options: view (database view name, default fw_<plural>), location (GPS
-// capture on the form), hasImages.
+// capture on the form), hasImages, noNumber (no register number of its own: the
+// record is known by name(r) instead, and keeps a hidden internal number).
 
 export const CONTEXT_TYPES = ['Cut', 'Fill', 'Layer', 'Deposit', 'Masonry', 'Timber', 'Skeleton', 'Other'];
 
@@ -192,15 +193,17 @@ export const TYPES = {
     ],
   },
 
-  // Bulk finds: collected by context (one bag per material), not surveyed individually
+  // Bulk finds: recorded by context number, one entry per finds type — no BF number
   bulk: {
     label: 'Bulk find',
     plural: 'Bulk finds',
     view: 'fw_bulk_finds',
-    prefix: 'BF',
+    prefix: '',
     startNumber: 1,
+    noNumber: true,
+    name: (r) => `Context ${r.context || '?'} · ${r.material || '?'}`,
     location: false,
-    summary: (r) => [r.material, r.count && `× ${r.count}`, r.weight && `${r.weight} g`, r.context && `context ${r.context}`].filter(Boolean).join(' — '),
+    summary: (r) => [r.count && `× ${r.count}`, r.weight && `${r.weight} g`, r.period, r.bagged && 'bagged'].filter(Boolean).join(' — '),
     fields: [
       { key: 'context', label: 'Context', type: 'ref', refType: 'context', required: true },
       { key: 'intervention', label: 'Intervention no.', type: 'ref', refType: 'intervention', hint: 'Filled in from the context' },
@@ -283,3 +286,6 @@ export const PROJECT_FIELDS = [
   { key: 'supervisor', label: 'Site supervisor', type: 'text' },
   { key: 'startDate', label: 'Start date', type: 'date' },
 ];
+
+/** How a record is named on screen: "SF12", "Context 1001 · Pottery"… */
+export const recName = (type, r) => (TYPES[type].name ? TYPES[type].name(r) : TYPES[type].prefix + r.number);

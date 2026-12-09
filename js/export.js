@@ -20,7 +20,7 @@ export function relationshipText(r) {
 
 function flatten(record, type) {
   const def = TYPES[type];
-  const row = { number: def.prefix + record.number };
+  const row = def.noNumber ? {} : { number: def.prefix + record.number };
   for (const f of def.fields) row[f.key] = record[f.key];
   if (type === 'context') row.relationships = relationshipText(record);
   if (def.location) {
@@ -38,7 +38,7 @@ function flatten(record, type) {
 
 function columns(type) {
   const def = TYPES[type];
-  const cols = ['number', ...def.fields.map((f) => f.key)];
+  const cols = [...(def.noNumber ? [] : ['number']), ...def.fields.map((f) => f.key)];
   if (type === 'context') cols.push('relationships');
   if (def.location) cols.push(...LOCATION_COLS);
   cols.push('updated');
