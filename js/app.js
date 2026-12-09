@@ -767,7 +767,7 @@ async function viewRecord(pid, type, rid) {
       const frags = v('count') ? `x${v('count')}` : '';
       const day = /^\d{4}-\d{2}-\d{2}$/.test(v('date')) ? v('date').split('-').reverse().join('/') : v('date');
       if (type === 'bulk') rows.push([[cno, 'context'], [v('material'), 'finds type']], [[frags, 'count'], [day, 'date']]);
-      if (type === 'find') rows.push([[cno, 'context'], [v('number') ? tri(v('number')) : '', 'find no.']], [[frags, 'count'], [day, 'date']]);
+      if (type === 'find') rows.push([[cno, 'context'], [v('number') ? tri(v('number')) : '', 'find no.']], [[v('material'), 'find type'], [frags, 'count']]);
       if (type === 'sample') {
         // Tyvek labels, one per bucket: site code; (context) and the sample number in a diamond; 1/4, 2/4…
         const total = n >= 1 ? Math.floor(n) : 0;
