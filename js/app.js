@@ -1208,6 +1208,20 @@ window.addEventListener('hashchange', () => route());
 sync.initCloud().finally(() => route());
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+  const hadWorker = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+    // An app left open on a phone: look for a new version whenever it comes back to the front
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+  }).catch(() => {});
+  // A new version has taken over: offer a reload (not automatic, so a half-filled form isn't lost)
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadWorker || document.getElementById('update-ready')) return;
+    const b = document.createElement('button');
+    b.id = 'update-ready';
+    b.className = 'update-ready';
+    b.textContent = '↻ App updated: tap to reload';
+    b.onclick = () => location.reload();
+    document.body.appendChild(b);
+  });
 }
 if (navigator.storage?.persist) navigator.storage.persist();

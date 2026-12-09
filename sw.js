@@ -1,6 +1,6 @@
 // Service worker: caches the app so it opens with no signal.
 // Bump VERSION whenever app files change so devices pick up the update.
-const VERSION = 'v25';
+const VERSION = 'v26';
 const CACHE = `fieldworker-${VERSION}`;
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/styles.css', './config.js', './js/vendor/supabase.js', './js/sync.js', './js/plan.js', './js/qgis-style.js', './js/shape-fields.js',
@@ -21,10 +21,12 @@ self.addEventListener('activate', (e) => {
 });
 
 // Network first (so updates arrive when online), cache as fallback offline.
+// no-cache: always check with the server (GitHub Pages otherwise lets the
+// browser reuse files for 10 minutes, so a fix wouldn't show straight away).
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' })
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));
