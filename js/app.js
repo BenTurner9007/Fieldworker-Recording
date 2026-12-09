@@ -487,10 +487,10 @@ async function viewRecord(pid, type, rid) {
             `<a class="ctx" href="#/p/${pid}/${t}/${r.id}">${esc(recName(t, r))}</a>`).join('')}</p>`).join('')}
         </fieldset>` : ''}
 
-      ${type === 'bulk' ? `
-        <fieldset class="panel"><legend>Label the bag</legend>
+      ${BAG_TYPES.includes(type) ? `
+        <fieldset class="panel"><legend>${type === 'sample' ? 'Label the tubs / bags' : 'Label the bag'}</legend>
           <div class="bag" id="bag" aria-live="polite"></div>
-          <p class="muted">Write on the white strips in permanent marker, exactly as shown. Fill the bag label before the finds go in.</p>
+          <p class="muted">Write on the white strips in permanent marker, exactly as shown, before anything goes in.${type === 'sample' ? ' Label every tub or bag: 1 of 3, 2 of 3…' : ''}</p>
         </fieldset>` : ''}
 
       ${type === 'context' ? `
@@ -594,19 +594,23 @@ async function viewRecord(pid, type, rid) {
   const $int = field(form, 'intervention'), $feat = field(form, 'feature');
   const featureHidden = def.fields.some((f) => f.key === 'feature' && f.hidden);
 
-  // Bulk finds: how to write the bag (site code | trench or area / context | finds type)
-  if (type === 'bulk') {
+  // Finds bags and sample tubs: what to write on each white strip, filled in live
+  if (BAG_TYPES.includes(type)) {
     const $bag = document.getElementById('bag');
-    const strip = (l, r) => `<div class="bag-strip">${[l, r].map(([v, what]) => v
-      ? `<span class="bag-v">${esc(v)}</span>` : `<span class="bag-v missing">${esc(what)}?</span>`).join('')}</div>`;
+    // [value, what it is]; a required value that's missing shows in red ("context?")
+    const cell = ([v, what]) => v ? `<span class="bag-v">${esc(v)}</span>` : what ? `<span class="bag-v missing">${esc(what)}?</span>` : '<span></span>';
     const drawBag = () => {
-      const c = bareNo(field(form, 'context')?.value);
+      const v = (k) => String(field(form, k)?.value ?? '').trim();
+      const c = bareNo(v('context'));
       const ctx = c ? contexts.find((x) => bareNo(x.number) === c) : null;
       const where = ctx?.trench ? `Tr ${ctx.trench}` : ctx?.area || '';
-      $bag.innerHTML = `<div class="bag-seal"></div>
-        ${strip([project.siteCode || '', 'site code'], [where, 'trench / area'])}
-        ${strip([c, 'context'], [field(form, 'material')?.value || '', 'finds type'])}
-        <div class="bag-strip"></div>`;
+      const own = v('number') ? def.prefix + v('number') : '';
+      const n = Number(v('containers'));
+      const rows = [[[project.siteCode, 'site code'], [where, 'trench / area']]];
+      if (type === 'bulk') rows.push([[c, 'context'], [v('material'), 'finds type']], []);
+      if (type === 'find') rows.push([[c, 'context'], [own, 'find no.']], [[v('material')], [v('objectType')]]);
+      if (type === 'sample') rows.push([[c, 'context'], [own, 'sample no.']], [[v('sampleType')], [n > 1 ? `1 of ${n}` : '']]);
+      $bag.innerHTML = '<div class="bag-seal"></div>' + rows.map((r) => `<div class="bag-strip">${r.map(cell).join('')}</div>`).join('');
     };
     form.addEventListener('input', drawBag);
     form.addEventListener('change', drawBag);
@@ -866,6 +870,8 @@ async function viewRecord(pid, type, rid) {
   };
 }
 
+// Record types that go in a labelled finds bag or sample tub
+const BAG_TYPES = ['bulk', 'find', 'sample'];
 const bareNo = (v) => String(v ?? '').trim().replace(/^[A-Za-z]+\s*/, '').toLowerCase();
 
 /** Records in other registers that point at this one (e.g. contexts in a feature). */
