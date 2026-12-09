@@ -606,13 +606,14 @@ async function viewRecord(pid, type, rid) {
       const where = ctx?.trench ? `Tr ${ctx.trench}` : ctx?.area || '';
       const own = v('number') ? def.prefix + v('number') : '';
       const n = Number(v('containers'));
+      const cno = c ? `(${v('context').replace(/^[A-Za-z]+\s*/, '')})` : ''; // contexts go in round brackets: (1000)
       const rows = [[[project.siteCode, 'site code'], [where, 'trench / area']]];
       // Fragment count and the date it was recorded, as written on site: x14 · 09/12/2026
       const frags = v('count') ? `x${v('count')}` : '';
       const day = /^\d{4}-\d{2}-\d{2}$/.test(v('date')) ? v('date').split('-').reverse().join('/') : v('date');
-      if (type === 'bulk') rows.push([[c, 'context'], [v('material'), 'finds type']], [[frags, 'count'], [day, 'date']]);
-      if (type === 'find') rows.push([[c, 'context'], [own, 'find no.']], [[frags, 'count'], [day, 'date']]);
-      if (type === 'sample') rows.push([[c, 'context'], [own, 'sample no.']], [[v('sampleType')], [n > 1 ? `1 of ${n}` : '']]);
+      if (type === 'bulk') rows.push([[cno, 'context'], [v('material'), 'finds type']], [[frags, 'count'], [day, 'date']]);
+      if (type === 'find') rows.push([[cno, 'context'], [own, 'find no.']], [[frags, 'count'], [day, 'date']]);
+      if (type === 'sample') rows.push([[cno, 'context'], [own, 'sample no.']], [[v('sampleType')], [n > 1 ? `1 of ${n}` : '']]);
       $bag.innerHTML = '<div class="bag-seal"></div>' + rows.map((r) => `<div class="bag-strip">${r.map(cell).join('')}</div>`).join('');
     };
     form.addEventListener('input', drawBag);
