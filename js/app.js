@@ -772,13 +772,14 @@ async function viewRecord(pid, type, rid) {
         // Tyvek labels, one per bucket: site code; (context) and the sample number in a diamond; 1/4, 2/4…
         const total = n >= 1 ? Math.floor(n) : 0;
         const shown = Math.min(Math.max(total, 1), 12);
+        const kind = v('sampleType').replace(/\s*\(.*\)\s*$/, ''); // "Bulk (environmental)" is written just "Bulk"
         const miss = (what) => `<span class="missing">${esc(what)}?</span>`;
         const label = (i) => `<div class="tyvek" role="img" aria-label="Label ${total ? `${i} of ${total}` : ''}">
           <span class="tyvek-hole"></span>
           <div class="tyvek-site">${project.siteCode ? esc(project.siteCode) : miss('site code')}</div>
           <div class="tyvek-row">${cno ? `<span class="tyvek-ctx">${esc(cno)}</span>` : miss('context')}
             ${v('number') ? `<span class="tyvek-diamond"><span>${esc(v('number'))}</span></span>` : miss('sample no.')}</div>
-          <div class="tyvek-count">${total ? `${i}/${total}` : miss('buckets')}</div></div>`;
+          <div class="tyvek-foot"><span>${esc(kind)}</span><span class="tyvek-count">${total ? `${i}/${total}` : miss('buckets')}</span></div></div>`;
         $bag.innerHTML = Array.from({ length: shown }, (_, k) => label(k + 1)).join('')
           + (total > shown ? `<p class="muted">…and ${total - shown} more, up to ${total}/${total}</p>` : '');
         return;
