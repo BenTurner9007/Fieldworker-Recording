@@ -1,5 +1,5 @@
 import { db, uid, numericSort } from './db.js';
-import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL, recName } from './schema.js';
+import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName } from './schema.js';
 import { wgs84ToBNG, toGridRef } from './osgb.js';
 import { shapeFields, recordToShapes, measure } from './shape-fields.js';
 import { registerCSV, projectGeoJSON, projectBackup, importBackup, download, photosZip } from './export.js';
@@ -403,7 +403,7 @@ function renderExport($el, project, counts) {
 }
 
 function renderMatrix($el, project, contexts) {
-  const { missing, cycles, levels, isolated } = checkMatrix(contexts);
+  const { missing, cycles, levels, isolated, uncertain } = checkMatrix(contexts);
   const link = (n) => {
     const c = contexts.find((x) => String(x.number) === n);
     return c ? `<a class="ctx" href="#/p/${project.id}/context/${c.id}">${esc(n)}</a>` : `<span class="ctx missing">${esc(n)}</span>`;
@@ -415,6 +415,9 @@ function renderMatrix($el, project, contexts) {
         <ul>${cycles.map((c) => `<li>${c.map(link).join(' → ')}</li>`).join('')}</ul></div>` : ''}
       ${missing.length ? `<div class="panel warn"><h3>Referenced but not recorded (${missing.length})</h3>
         <p>${missing.map(link).join(' ')}</p></div>` : ''}
+      ${uncertain.length ? `<div class="panel warn"><h3>Relationships to check (${uncertain.length})</h3>
+        <p>Marked probable or possible. Confirm them as excavation goes on.</p>
+        <ul>${uncertain.map((u) => `<li>${link(u.from)} ${esc(RELATIONSHIPS[u.rel] || u.rel)} ${link(u.to)} <span class="tag">${esc(u.certainty)}</span></li>`).join('')}</ul></div>` : ''}
       ${isolated.length ? `<div class="panel"><h3>No relationships yet (${isolated.length})</h3>
         <p>${isolated.map(link).join(' ')}</p></div>` : ''}
       ${!cycles.length && !missing.length && contexts.length ? '<div class="panel good"><h3>No problems found</h3></div>' : ''}
@@ -467,6 +470,8 @@ async function viewRecord(pid, type, rid) {
   $app.innerHTML = `
     ${refTypes.map((t) => `<datalist id="${t}-list">${registers[t].map((c) =>
       `<option value="${esc(c.number)}">${esc(TYPES[t].summary(c))}</option>`).join('')}</datalist>`).join('')}
+    ${[...new Set(def.fields.map((f) => f.list).filter((l) => VOCAB[l]))].map((l) => `<datalist id="${l}">${VOCAB[l].map(([v, d]) =>
+      `<option value="${esc(v)}">${d ? esc(d) : ''}</option>`).join('')}</datalist>`).join('')}
     ${def.fields.some((f) => f.list === 'area-list') ? `<datalist id="area-list">${(await db.records(pid, 'trench'))
       .filter((t) => /open area|strip|watching/i.test(t.trenchType || '')).map((t) =>
       `<option value="${esc(t.number)}">${esc(TYPES.trench.summary(t))}</option>`).join('')}</datalist>` : ''}
@@ -502,9 +507,11 @@ async function viewRecord(pid, type, rid) {
             <select id="rel-type" aria-label="Relationship">${Object.entries(RELATIONSHIPS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
             <span>context</span>
             <input id="rel-target" type="text" inputmode="numeric" list="context-list" placeholder="no." aria-label="Other context number">
+            <select id="rel-cert" aria-label="How sure">${CONFIDENCE.map((c) => `<option>${c}</option>`).join('')}</select>
             <button type="button" class="btn" id="rel-add">Add</button>
           </div>
-          <p class="muted">e.g. <em>Context 1001 is ABOVE context 1000</em> and <em>is BELOW context 1002</em>. The other context gets the matching entry when you save.</p>
+          <p class="muted">e.g. <em>Context 1001 is ABOVE context 1000</em> and <em>is BELOW context 1002</em>. The other context gets the matching entry when you save.
+            Not sure? Mark it <em>probable</em> or <em>possible</em> (tap it in the list to change), so the matrix shows which links need checking.</p>
         </fieldset>` : ''}
 
       ${def.hasImages ? `
@@ -536,6 +543,34 @@ async function viewRecord(pid, type, rid) {
   try { shapeLink = JSON.parse(sessionStorage.getItem('fw:link') || 'null'); } catch {}
   if (shapeLink?.recordId !== record.id) shapeLink = null;
   if (shapeLink) form.insertAdjacentHTML('beforebegin', `<p class="link-note">🔗 Linked to <strong>${esc(shapeLink.label)}</strong> on the site plan. Changes here update this record and that shape (number, context, trench, type…).</p>`);
+
+  // Earlier interpretations, newest first, under the current one
+  const hist = record.interpretationHistory || [];
+  if (def.history && hist.length) {
+    const when = (t) => { const d = new Date(t); return isNaN(d) ? String(t || '') : d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }); };
+    form.querySelector('[data-key="reflection"]')?.insertAdjacentHTML('afterend', `<details class="field wide history">
+      <summary>Earlier interpretations (${hist.length})</summary>
+      <ol>${[...hist].reverse().map((h) => `<li><span class="muted">${esc(when(h.at))}${h.by ? ' · ' + esc(String(h.by).split('@')[0]) : ''}</span>
+        <strong>${esc(h.interpretation || '—')}</strong>${h.confidence ? ` <span class="tag">${esc(h.confidence)}</span>` : ''}
+        ${h.confidenceBasis ? `<br><span class="muted">${esc(h.confidenceBasis)}</span>` : ''}</li>`).join('')}</ol></details>`);
+  }
+
+  // Word lists (periods, objects): say whether the value is a listed term
+  for (const f of def.fields.filter((x) => VOCAB[x.list])) {
+    const el = field(form, f.key);
+    if (!el) continue;
+    const terms = new Set(VOCAB[f.list].map(([v]) => v.toLowerCase()));
+    const note = document.createElement('small');
+    note.className = 'vocab-note';
+    el.after(note);
+    const show = () => {
+      const v = el.value.trim();
+      note.textContent = !v ? '' : terms.has(v.toLowerCase()) ? '✓ Listed term' : 'Not on the list: fine, but a listed term is easier to search and archive';
+      note.classList.toggle('off', !!v && !terms.has(v.toLowerCase()));
+    };
+    el.addEventListener('input', show);
+    show();
+  }
 
   // Show/hide fields depending on other values (e.g. context type)
   const applyShowIf = () => {
@@ -584,9 +619,16 @@ async function viewRecord(pid, type, rid) {
     const draw = () => {
       $rels.innerHTML = record.relationships.length
         ? record.relationships.map((r, i) => `<li>${esc(field(form, 'number').value.trim() || record.number)} ${esc(RELATIONSHIPS[r.rel] || r.rel)} <strong>${esc(r.target)}</strong>
+            <button type="button" class="cert${r.certainty ? ' unsure' : ''}" data-i="${i}" title="How sure — tap to change">${esc(r.certainty || 'Certain')}</button>
             <button type="button" class="x" data-i="${i}" aria-label="Remove">✕</button></li>`).join('')
         : '<li class="muted">None yet</li>';
       $rels.querySelectorAll('.x').forEach((b) => (b.onclick = () => { record.relationships.splice(+b.dataset.i, 1); draw(); }));
+      $rels.querySelectorAll('.cert').forEach((b) => (b.onclick = () => {
+        const r = record.relationships[+b.dataset.i];
+        const next = CONFIDENCE[(CONFIDENCE.indexOf(r.certainty || 'Certain') + 1) % CONFIDENCE.length];
+        if (next === 'Certain') delete r.certainty; else r.certainty = next;
+        draw();
+      }));
     };
     draw();
     const add = () => {
@@ -595,7 +637,8 @@ async function viewRecord(pid, type, rid) {
       const target = $t.value.trim();
       if (!target) return;
       if (target === String(field(form, "number").value).trim()) return toast('A context can’t relate to itself', 'err');
-      if (!record.relationships.some((r) => r.rel === rel && r.target === target)) record.relationships.push({ rel, target });
+      const cert = document.getElementById('rel-cert').value;
+      if (!record.relationships.some((r) => r.rel === rel && r.target === target)) record.relationships.push({ rel, target, ...(cert !== 'Certain' ? { certainty: cert } : {}) });
       $t.value = '';
       $t.focus();
       draw();
@@ -685,6 +728,15 @@ async function viewRecord(pid, type, rid) {
         return false;
       }
     }
+    // Quality prompts: things worth a second look. Asked once per set of issues
+    // (not a gate: the recorder knows the deposit, the app doesn't).
+    if (def.check) {
+      const issues = def.check(readForm(form, def.fields, { ...record, relationships: record.relationships }));
+      const ack = issues.join('|');
+      if (issues.length && ack !== record.qualityAck
+        && !confirm(`Worth a second look before saving:\n\n• ${issues.join('\n• ')}\n\nOK saves anyway (you won’t be asked about these again). Cancel goes back to the form.`)) return false;
+      if (issues.length) record.qualityAck = ack; else delete record.qualityAck;
+    }
     const siblings = await db.records(pid, type);
     if (def.noNumber) {
       // One entry per context and finds type: add to the existing bag instead
@@ -716,6 +768,14 @@ async function viewRecord(pid, type, rid) {
     }
 
     readForm(form, def.fields, record);
+    // A changed interpretation keeps the earlier one, so the record shows how thinking developed
+    if (def.history && original && def.history.some((k) => original[k])
+      && def.history.some((k) => String(original[k] ?? '') !== String(record[k] ?? ''))) {
+      record.interpretationHistory = [...(original.interpretationHistory || []), {
+        ...Object.fromEntries(def.history.map((k) => [k, original[k] ?? ''])),
+        by: original.recorder || original.updatedBy || '', at: original.updated || original.date || '',
+      }];
+    }
     if (featureHidden && record.intervention) {
       const i = (await db.records(pid, 'intervention')).find((r) => String(r.number) === String(record.intervention));
       if (i?.feature) record.feature = i.feature;
@@ -876,8 +936,13 @@ async function syncReciprocals(pid, before, after, contexts) {
   for (const r of newSet.values()) {
     const other = byNumber(r.target);
     if (!other) continue;
-    const inv = { rel: RECIPROCAL[r.rel], target: me };
-    if (!other.relationships?.some((x) => x.rel === inv.rel && x.target === inv.target)) touch(other).relationships.push(inv);
+    const inv = { rel: RECIPROCAL[r.rel], target: me, ...(r.certainty ? { certainty: r.certainty } : {}) };
+    const have = other.relationships?.find((x) => x.rel === inv.rel && x.target === inv.target);
+    if (!have) touch(other).relationships.push(inv);
+    else if ((have.certainty || '') !== (inv.certainty || '')) { // how sure is the same from both sides
+      touch(other);
+      if (inv.certainty) have.certainty = inv.certainty; else delete have.certainty;
+    }
   }
   for (const c of changed.values()) await db.save('records', c);
 }

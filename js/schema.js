@@ -6,10 +6,13 @@
 //   refType (for ref: which register the number must come from, e.g. 'feature')
 //   options (for select), hint, required, wide (span full width), showIf(record)
 //   hidden (kept on the record and in the database/QGIS, but not shown on the form)
-//   list (text: suggestions from a datalist the form builds, e.g. 'area-list')
+//   list (text: suggestions from a datalist the form builds, e.g. 'area-list';
+//         a VOCAB list also shows whether the value is a listed term)
 //
 // Type options: view (database view name, default fw_<plural>), location (GPS
-// capture on the form), hasImages, noNumber (no register number of its own: the
+// capture on the form), hasImages, check(r) (quality prompts at save: a list
+// of things worth a second look), history (fields whose earlier values are
+// kept in interpretationHistory when they change), noNumber (no register number of its own: the
 // record is known by name(r) instead, and keeps a hidden internal number).
 
 export const CONTEXT_TYPES = ['Cut', 'Fill', 'Layer', 'Deposit', 'Masonry', 'Timber', 'Skeleton', 'Other'];
@@ -42,6 +45,18 @@ export const RECIPROCAL = {
 
 // Which relationships imply "this context is later than the other" (for the matrix check).
 export const LATER_THAN = ['above', 'cuts', 'fills'];
+
+// How sure the recorder is: on interpretations and on stratigraphic relationships.
+export const CONFIDENCE = ['Certain', 'Probable', 'Possible'];
+
+// Interpretation, how sure, why, and what would change it (contexts and features)
+const interpretive = [
+  { key: 'confidence', label: 'Confidence', type: 'select', options: CONFIDENCE },
+  { key: 'confidenceBasis', label: 'Why? (the evidence)', type: 'text', wide: true, hint: 'e.g. clear edge in section; sealed by 1003' },
+  { key: 'reflection', label: 'What would change this interpretation?', type: 'textarea', wide: true,
+    hint: 'e.g. finds from the lower fill; seeing the base in the next slot' },
+];
+const HISTORY = ['interpretation', 'confidence', 'confidenceBasis'];
 
 const common = {
   recorder: { key: 'recorder', label: 'Recorded by', type: 'text', hint: 'Initials' },
@@ -89,7 +104,18 @@ export const TYPES = {
     prefix: '',
     startNumber: 1000,
     location: false, // located by the surveyor
-    summary: (r) => [r.contextType, r.interpretation].filter(Boolean).join(' — '),
+    summary: (r) => [r.contextType, r.interpretation && r.interpretation + (r.confidence && r.confidence !== 'Certain' ? ` (${r.confidence.toLowerCase()})` : '')].filter(Boolean).join(' — '),
+    history: HISTORY,
+    // Prompts, not rules: asked once per set of issues, then the recorder decides
+    check: (r) => [
+      isDeposit(r) && !r.colour && 'No colour recorded',
+      isDeposit(r) && !r.inclusions && 'No inclusions recorded (write “none” if there are none)',
+      isCut(r) && !(r.shapePlan && r.sides && r.base) && 'Cut not fully described (shape in plan, sides, base)',
+      String(r.description || '').trim().length < 25 && 'Description is very short',
+      !r.interpretation && 'No interpretation yet (even a provisional one helps)',
+      r.interpretation && !r.confidence && 'How sure are you of the interpretation? (confidence)',
+      !(r.relationships || []).length && 'No stratigraphic relationships yet',
+    ].filter(Boolean),
     fields: [
       { key: 'contextType', label: 'Type', type: 'select', options: CONTEXT_TYPES, required: true, section: 'Context' },
       { key: 'trench', label: 'Trench no.', type: 'ref', refType: 'trench', hint: 'Evaluations: the trench it lies in' },
@@ -127,6 +153,7 @@ export const TYPES = {
 
       { key: 'description', label: 'Description', type: 'textarea', wide: true, section: 'Interpretation' },
       { key: 'interpretation', label: 'Interpretation', type: 'text', wide: true },
+      ...interpretive,
       { key: 'excavationMethod', label: 'Method', type: 'select',
         options: ['Hand — 50%', 'Hand — 100%', 'Hand — slot', 'Machine', 'Unexcavated'] },
       { key: 'datingEvidence', label: 'Dating evidence', type: 'text', wide: true },
@@ -141,12 +168,15 @@ export const TYPES = {
     startNumber: 1,
     location: true,
     summary: (r) => [r.featureType, r.interpretation].filter(Boolean).join(' — '),
+    history: HISTORY,
+    check: (r) => [r.interpretation && !r.confidence && 'How sure are you of the interpretation? (confidence)'].filter(Boolean),
     fields: [
       { key: 'featureType', label: 'Type', type: 'select',
         options: ['Pit', 'Posthole', 'Stakehole', 'Ditch', 'Gully', 'Linear', 'Ring ditch', 'Enclosure ditch', 'Hearth', 'Oven / Kiln', 'Grave', 'Cremation', 'Wall', 'Structure', 'Surface', 'Natural feature', 'Other'] },
       { key: 'trench', label: 'Trench / Area', type: 'text' },
-      { key: 'period', label: 'Period (provisional)', type: 'text' },
+      { key: 'period', label: 'Period (provisional)', type: 'text', list: 'period-list' },
       { key: 'interpretation', label: 'Interpretation', type: 'text', wide: true },
+      ...interpretive,
       { key: 'description', label: 'Description', type: 'textarea', wide: true },
       common.recorder, common.date, common.notes,
     ],
@@ -184,9 +214,9 @@ export const TYPES = {
       { key: 'context', label: 'Context', type: 'ref', refType: 'context', required: true },
       { key: 'material', label: 'Material', type: 'select',
         options: ['Pottery', 'CBM', 'Animal bone', 'Human bone', 'Flint / Lithic', 'Glass', 'Copper alloy', 'Iron', 'Lead', 'Silver', 'Gold', 'Worked stone', 'Wood', 'Leather', 'Shell', 'Other'] },
-      { key: 'objectType', label: 'Object', type: 'text', hint: 'e.g. brooch, coin, sherd' },
+      { key: 'objectType', label: 'Object', type: 'text', hint: 'e.g. brooch, coin, sherd', list: 'object-list' },
       { key: 'count', label: 'Count', type: 'number' },
-      { key: 'period', label: 'Period (field ID)', type: 'text' },
+      { key: 'period', label: 'Period (field ID)', type: 'text', list: 'period-list' },
       { key: 'bagged', label: 'Bagged & labelled', type: 'checkbox' },
       { key: 'description', label: 'Description', type: 'textarea', wide: true },
       common.recorder, common.date,
@@ -211,7 +241,7 @@ export const TYPES = {
         options: ['Pottery', 'CBM', 'Animal bone', 'Human bone', 'Burnt bone', 'Flint / Lithic', 'Burnt flint', 'Glass', 'Clay pipe', 'Iron', 'Slag', 'Fired clay', 'Stone', 'Shell', 'Other'] },
       { key: 'count', label: 'Count', type: 'number' },
       { key: 'weight', label: 'Weight (g)', type: 'number' },
-      { key: 'period', label: 'Period (field ID)', type: 'text' },
+      { key: 'period', label: 'Period (field ID)', type: 'text', list: 'period-list' },
       { key: 'bagged', label: 'Bagged & labelled', type: 'checkbox' },
       { key: 'description', label: 'Description', type: 'textarea', wide: true },
       common.recorder, common.date,
@@ -306,4 +336,25 @@ export const bulkMaterialFor = (findsType) => {
   if (!t) return '';
   return TYPES.bulk.fields.find((f) => f.key === 'material').options.find((o) => o.toLowerCase() === t)
     || Object.keys(SURVEY_TYPE).find((m) => SURVEY_TYPE[m].toLowerCase() === t) || 'Other';
+};
+
+// Controlled vocabularies: suggestions on the form (any value is still allowed).
+// Periods follow the Historic England FISH Periods List; objects are a starter
+// set of FISH Archaeological Objects Thesaurus terms. Check and extend against
+// https://www.heritage-data.org.uk before relying on them for archive deposition.
+export const VOCAB = {
+  'period-list': [
+    ['Prehistoric', '500000 BC – AD 42'], ['Palaeolithic', '500000 – 10001 BC'], ['Mesolithic', '10000 – 4001 BC'],
+    ['Neolithic', '4000 – 2201 BC'], ['Early Neolithic'], ['Middle Neolithic'], ['Late Neolithic'],
+    ['Bronze Age', '2600 – 701 BC'], ['Early Bronze Age'], ['Middle Bronze Age'], ['Late Bronze Age'],
+    ['Iron Age', '800 BC – AD 42'], ['Early Iron Age'], ['Middle Iron Age'], ['Late Iron Age'],
+    ['Roman', 'AD 43 – 409'], ['Early Medieval', 'AD 410 – 1065'], ['Medieval', 'AD 1066 – 1539'],
+    ['Post Medieval', 'AD 1540 – 1900'], ['Modern', 'AD 1901 – present'], ['Unknown'],
+  ],
+  'object-list': [
+    'Arrowhead', 'Awl', 'Bead', 'Blade', 'Bracelet', 'Brooch', 'Buckle', 'Button', 'Coin', 'Comb', 'Core',
+    'Crucible', 'Finger ring', 'Flake', 'Hairpin', 'Hone', 'Horseshoe', 'Jetton', 'Key', 'Knife', 'Loomweight',
+    'Mount', 'Nail', 'Needle', 'Pin', 'Quern', 'Scraper', 'Sherd', 'Spindle whorl', 'Spur', 'Strap end', 'Stud',
+    'Token', 'Vessel', 'Weight', 'Whetstone',
+  ].map((t) => [t]),
 };

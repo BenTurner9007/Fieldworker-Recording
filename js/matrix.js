@@ -68,5 +68,15 @@ export function checkMatrix(contexts) {
     .map((c) => String(c.number))
     .filter((n) => ![...graph.values()].some((s) => s.has(n)));
 
-  return { missing, cycles, levels, isolated };
+  // Relationships marked probable / possible (each pair once)
+  // (written from the later context's side where there is one: "1001 is ABOVE 1000")
+  const pairs = new Map();
+  for (const c of contexts) for (const r of c.relationships || []) {
+    if (!r.certainty) continue;
+    const pair = [String(c.number), String(r.target)].sort().join('|');
+    if (!pairs.has(pair) || LATER_THAN.includes(r.rel)) pairs.set(pair, { from: String(c.number), rel: r.rel, to: String(r.target), certainty: r.certainty });
+  }
+  const uncertain = [...pairs.values()];
+
+  return { missing, cycles, levels, isolated, uncertain };
 }

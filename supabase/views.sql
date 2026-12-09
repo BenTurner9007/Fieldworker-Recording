@@ -80,7 +80,7 @@ select
   nullif(r.data ->> 'recorder', '') as recorder,
   nullif(r.data ->> 'date', '')::date as record_date,
   nullif(r.data ->> 'notes', '') as notes,
-  (select string_agg((case x ->> 'rel' when 'above' then 'is ABOVE' when 'below' then 'is BELOW' when 'cuts' then 'CUTS' when 'cutBy' then 'is CUT BY' when 'fills' then 'FILLS' when 'filledBy' then 'is FILLED BY' when 'abuts' then 'ABUTS' when 'abuttedBy' then 'is ABUTTED BY' when 'sameAs' then 'is the SAME AS' else x ->> 'rel' end) || ' ' || (x ->> 'target'), '; ')
+  (select string_agg((case x ->> 'rel' when 'above' then 'is ABOVE' when 'below' then 'is BELOW' when 'cuts' then 'CUTS' when 'cutBy' then 'is CUT BY' when 'fills' then 'FILLS' when 'filledBy' then 'is FILLED BY' when 'abuts' then 'ABUTS' when 'abuttedBy' then 'is ABUTTED BY' when 'sameAs' then 'is the SAME AS' else x ->> 'rel' end) || ' ' || (x ->> 'target') || coalesce(' (' || lower(nullif(x ->> 'certainty', '')) || ')', ''), '; ')
      from jsonb_array_elements(coalesce(r.data -> 'relationships', '[]'::jsonb)) x) as relationships,
   (select string_agg('SF' || f.number || coalesce(' ' || nullif(f.data ->> 'material', ''), ''), '; ' order by f.number) from public.fw_records f
      where f.project_id = r.project_id and f.type = 'find' and not f.deleted
@@ -100,7 +100,14 @@ select
   r.geom,
   r.updated_by,
   r.updated_at,
-  r.synced_at
+  r.synced_at,
+  -- how sure, why, what would change it, and earlier interpretations (newest last)
+  nullif(r.data ->> 'confidence', '') as confidence,
+  nullif(r.data ->> 'confidenceBasis', '') as confidence_basis,
+  nullif(r.data ->> 'reflection', '') as reflection,
+  (select string_agg(left(h ->> 'at', 10) || ': ' || coalesce(nullif(h ->> 'interpretation', ''), '—')
+       || coalesce(' (' || lower(nullif(h ->> 'confidence', '')) || ')', ''), '; ')
+     from jsonb_array_elements(coalesce(r.data -> 'interpretationHistory', '[]'::jsonb)) h) as interpretation_history
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
 where r.type = 'context' and not r.deleted and not p.deleted;
@@ -129,7 +136,14 @@ select
   r.geom,
   r.updated_by,
   r.updated_at,
-  r.synced_at
+  r.synced_at,
+  -- how sure, why, what would change it, and earlier interpretations (newest last)
+  nullif(r.data ->> 'confidence', '') as confidence,
+  nullif(r.data ->> 'confidenceBasis', '') as confidence_basis,
+  nullif(r.data ->> 'reflection', '') as reflection,
+  (select string_agg(left(h ->> 'at', 10) || ': ' || coalesce(nullif(h ->> 'interpretation', ''), '—')
+       || coalesce(' (' || lower(nullif(h ->> 'confidence', '')) || ')', ''), '; ')
+     from jsonb_array_elements(coalesce(r.data -> 'interpretationHistory', '[]'::jsonb)) h) as interpretation_history
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
 where r.type = 'feature' and not r.deleted and not p.deleted;

@@ -14,7 +14,7 @@ function csvCell(v) {
 
 export function relationshipText(r) {
   return (r.relationships || [])
-    .map((x) => `${RELATIONSHIPS[x.rel] || x.rel} ${x.target}`)
+    .map((x) => `${RELATIONSHIPS[x.rel] || x.rel} ${x.target}${x.certainty ? ` (${x.certainty.toLowerCase()})` : ''}`)
     .join('; ');
 }
 
@@ -23,6 +23,8 @@ function flatten(record, type) {
   const row = def.noNumber ? {} : { number: def.prefix + record.number };
   for (const f of def.fields) row[f.key] = record[f.key];
   if (type === 'context') row.relationships = relationshipText(record);
+  if (def.history) row.interpretation_history = (record.interpretationHistory || [])
+    .map((h) => `${String(h.at || '').slice(0, 10)}: ${h.interpretation || '—'}${h.confidence ? ` (${h.confidence.toLowerCase()})` : ''}`).join('; ');
   if (def.location) {
     const loc = record.location || {};
     row.latitude = loc.lat;
@@ -40,6 +42,7 @@ function columns(type) {
   const def = TYPES[type];
   const cols = [...(def.noNumber ? [] : ['number']), ...def.fields.map((f) => f.key)];
   if (type === 'context') cols.push('relationships');
+  if (def.history) cols.push('interpretation_history');
   if (def.location) cols.push(...LOCATION_COLS);
   cols.push('updated');
   return cols;
