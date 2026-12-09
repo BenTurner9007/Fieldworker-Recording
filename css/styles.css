@@ -407,3 +407,18 @@ details.history li { margin: 6px 0; }
 .update-ready { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 60;
   min-height: 48px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--brand); color: #fff; font: 600 1rem system-ui, sans-serif;
   box-shadow: 0 4px 14px rgba(0,0,0,.25); cursor: pointer; }
+
+/* Number blocks and the renumber dialog */
+.num-note { display: block; margin-top: 4px; font-size: .82rem; color: var(--muted); }
+.num-note.warn { color: #b45309; font-weight: 600; }
+.blocks-h { margin: 12px 0 4px; font-size: 1rem; }
+.blocks { list-style: none; margin: 0 0 8px; padding: 0; }
+.blocks li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 4px 0; border-bottom: 1px dashed var(--line); }
+.blocks li .x { margin-left: auto; }
+.block-form { margin: 12px 0; }
+dialog.pick { width: min(560px, calc(100vw - 32px)); max-height: 85dvh; border: 0; border-radius: 14px; padding: 18px; background: var(--surface, #fff); color: var(--text); }
+dialog.pick::backdrop { background: rgba(0,0,0,.45); }
+dialog.pick ul { list-style: none; margin: 10px 0; padding: 0; max-height: 45dvh; overflow: auto; }
+dialog.pick li label { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid var(--line); }
+dialog.pick input[type=checkbox] { width: 22px; height: 22px; }
+.row.end { justify-content: flex-end; }

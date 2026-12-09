@@ -4,6 +4,7 @@ import { wgs84ToBNG, toGridRef } from './osgb.js';
 import { shapeFields, recordToShapes, measure } from './shape-fields.js';
 import { registerCSV, projectGeoJSON, projectBackup, importBackup, download, photosZip } from './export.js';
 import { checkMatrix } from './matrix.js';
+import * as blocks from './numbers.js';
 import { renderPlan, layerLabel } from './plan.js';
 import * as sync from './sync.js';
 
@@ -116,10 +117,46 @@ function readForm(form, fields, target) {
   return target;
 }
 
-async function nextNumber(projectId, type) {
-  const list = await db.records(projectId, type);
-  const nums = list.map((r) => parseInt(r.number, 10)).filter((n) => !isNaN(n));
-  return nums.length ? Math.max(...nums) + 1 : TYPES[type].startNumber;
+// Who is using this phone (initials): number blocks are issued to initials
+const me = () => cloud.member?.initials || pref.get('recorder') || '';
+
+/** The next number for a new record: from this person's block if they have one. */
+async function nextNumber(project, type) {
+  return blocks.nextNumber(project, type, await db.records(project.id, type), me(), TYPES[type].startNumber);
+}
+
+// A reference to a number inside a field: "1050", "C1050" or a list "1049, 1050"
+const prefixOf = (v) => (String(v ?? '').trim().match(/^[A-Za-z]+\s*/) || [''])[0];
+const hasRef = (value, n) => String(value ?? '').split(/[,;]/).some((t) => t.trim() && bareNo(t) === bareNo(n));
+const swapRef = (value, from, to) => String(value).split(/([,;]\s*)/).map((t) => (t.trim() && !/^[,;]/.test(t) && bareNo(t) === bareNo(from) ? prefixOf(t.trim()) + to : t)).join('');
+
+/** Fields in other records that hold a number of this type. */
+function refKeys(t, type) {
+  return TYPES[t].fields.filter((f) => (f.type === 'ref' && f.refType === type)
+    || (type === 'trench' && f.key === 'area' && f.list === 'area-list')
+    || (type === 'context' && f.key === 'contexts')).map((f) => f);
+}
+
+/** Tick-list dialog; resolves to the set of ticked indexes, or null if cancelled. */
+function pickDialog({ title, intro, items, checked, ok }) {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog');
+    d.className = 'pick';
+    d.innerHTML = `<form method="dialog">
+      <h3>${esc(title)}</h3><p>${intro}</p>
+      <div class="row wrap"><button type="button" class="btn small" data-all="1">Tick all</button><button type="button" class="btn small" data-all="0">Untick all</button></div>
+      <ul>${items.map((it, i) => `<li><label class="check"><input type="checkbox" value="${i}"${checked ? ' checked' : ''}> ${esc(it.label)}</label></li>`).join('')}</ul>
+      <div class="row wrap end"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="ok">${esc(ok)}</button></div></form>`;
+    document.body.append(d);
+    d.querySelectorAll('[data-all]').forEach((b) => (b.onclick = () => d.querySelectorAll('input[type=checkbox]').forEach((c) => (c.checked = b.dataset.all === '1'))));
+    d.addEventListener('close', () => {
+      const set = new Set([...d.querySelectorAll('input:checked')].map((c) => +c.value));
+      const yes = d.returnValue === 'ok';
+      d.remove();
+      resolve(yes ? set : null);
+    });
+    d.showModal();
+  });
 }
 
 // ---------- views ----------
@@ -251,10 +288,81 @@ function renderMore($el, project, counts) {
       ${cloud.enabled ? '<a class="btn" href="#/team">👥 Team &amp; account</a>' : ''}
       <a class="btn" href="#/">⌂ All projects</a>
     </div>
+    <h2 class="sect-title">Number blocks</h2>
+    <div class="panel" id="blocks"></div>
     <h2 class="sect-title">Export</h2>
     <div id="export"></div>`;
   document.getElementById('sun-mode').onchange = (e) => setSunMode(e.target.checked);
+  renderBlocks(document.getElementById('blocks'), project);
   renderExport(document.getElementById('export'), project, counts);
+}
+
+// Number blocks: issue each person a range of register numbers (like handing a
+// supervisor a block of the paper register), so phones offline never clash.
+async function renderBlocks($el, project) {
+  const numbered = Object.entries(TYPES).filter(([, d]) => !d.noNumber);
+  const records = Object.fromEntries(await Promise.all(numbered.map(async ([t]) => [t, await db.records(project.id, t)])));
+  const team = cloud.enabled ? await sync.listTeam().catch(() => []) : [];
+  const people = [...new Set([...team.map((m) => m.initials), me(), ...Object.values(records).flat().map((r) => r.recorder)]
+    .map((x) => String(x || '').trim().toUpperCase()).filter(Boolean))].sort();
+  const all = project.blocks || [];
+  const typeSel = pref.get('block-type') || 'context';
+  $el.innerHTML = `
+    <p class="muted">Give each person a block of numbers before they go out. Their phone then numbers new records from their own block,
+      so two people working offline can’t use the same number. Everyone gets the blocks when they next sync.</p>
+    ${numbered.filter(([t]) => blocks.blocksFor(project, t).length).map(([t, d]) => `
+      <h3 class="blocks-h">${esc(d.plural)}</h3>
+      <ul class="blocks">${blocks.blocksFor(project, t).map((b) => {
+        const used = blocks.usedIn(b, records[t]);
+        return `<li><strong>${esc(b.who)}</strong> <span>${esc(d.prefix + b.from)}–${esc(d.prefix + b.to)}</span>
+          <span class="muted">${used} of ${b.to - b.from + 1} used</span>${blocks.sameWho(b.who, me()) ? ' <span class="tag">you</span>' : ''}
+          <button type="button" class="x" data-del="${esc(b.id)}" aria-label="Remove block">✕</button></li>`;
+      }).join('')}</ul>`).join('') || '<p class="muted"><em>No blocks issued yet: numbers just follow on from the highest used.</em></p>'}
+    <div class="grid block-form">
+      <div class="field"><label for="blk-type">Register</label><select id="blk-type">${numbered.map(([t, d]) => `<option value="${t}"${t === typeSel ? ' selected' : ''}>${esc(d.plural)}</option>`).join('')}</select></div>
+      <div class="field"><label for="blk-who">Issued to (initials)</label><input id="blk-who" list="blk-people" autocomplete="off" autocapitalize="characters">
+        <datalist id="blk-people">${people.map((x) => `<option value="${esc(x)}">`).join('')}</datalist></div>
+      <div class="field"><label for="blk-size">Block size</label><select id="blk-size">${[10, 25, 50, 100, 200].map((n) => `<option${n === 100 ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div class="field num"><label for="blk-from">From</label><input id="blk-from" type="number" inputmode="numeric"></div>
+      <div class="field num"><label for="blk-to">To</label><input id="blk-to" type="number" inputmode="numeric"></div>
+    </div>
+    <button type="button" class="btn primary" id="blk-add">Issue block</button>`;
+
+  const $ = (id) => document.getElementById(id);
+  const suggest = () => {
+    const t = $('blk-type').value;
+    const r = blocks.suggestRange(project, t, records[t], Number($('blk-size').value), TYPES[t].startNumber);
+    $('blk-from').value = r.from; $('blk-to').value = r.to;
+  };
+  $('blk-type').onchange = () => { pref.set('block-type', $('blk-type').value); suggest(); };
+  $('blk-size').onchange = suggest;
+  $('blk-from').oninput = () => { const f = Number($('blk-from').value); if (f) $('blk-to').value = f + Number($('blk-size').value) - 1; };
+  suggest();
+
+  const saveBlocks = async (list, msg) => {
+    project.blocks = list;
+    await db.save('projects', project);
+    sync.syncSoon();
+    toast(msg);
+    renderBlocks($el, project);
+  };
+  $('blk-add').onclick = async () => {
+    const t = $('blk-type').value, d = TYPES[t];
+    const who = $('blk-who').value.trim().toUpperCase();
+    const from = parseInt($('blk-from').value, 10), to = parseInt($('blk-to').value, 10);
+    if (!who) { toast('Who is the block for? (initials)', 'err'); return $('blk-who').focus(); }
+    if (!(from > 0) || !(to >= from)) { toast('Check the From and To numbers', 'err'); return $('blk-from').focus(); }
+    const clash = blocks.overlaps(project, t, from, to);
+    if (clash.length) return toast(`Overlaps ${clash.map((b) => `${b.who} ${b.from}–${b.to}`).join(', ')}`, 'err');
+    const taken = records[t].filter((r) => { const n = parseInt(bareNo(r.number), 10); return n >= from && n <= to; }).length;
+    if (taken && !confirm(`${taken} ${d.plural.toLowerCase()} in ${from}–${to} already exist. ${who}’s phone will skip those numbers.\n\nIssue the block anyway?`)) return;
+    await saveBlocks([...all, { id: uid(), type: t, from, to, who, issued: today() }], `${d.plural} ${d.prefix}${from}–${d.prefix}${to} issued to ${who}`);
+  };
+  $el.querySelectorAll('[data-del]').forEach((btn) => (btn.onclick = async () => {
+    const b = all.find((x) => x.id === btn.dataset.del);
+    if (!b || !confirm(`Remove ${b.who}’s ${TYPES[b.type].label.toLowerCase()} block ${b.from}–${b.to}?\n\nRecords already numbered keep their numbers.`)) return;
+    await saveBlocks(all.filter((x) => x.id !== b.id), 'Block removed');
+  }));
 }
 
 // Sun mode: high contrast for bright daylight, remembered on this phone
@@ -434,8 +542,9 @@ async function viewRecord(pid, type, rid) {
   if (!project || project.deleted || !def) return notFound();
   const isNew = rid === 'new';
   const recorder = pref.get('recorder') || cloud.member?.initials || '';
+  const issue = isNew ? await nextNumber(project, type) : null;
   const record = isNew
-    ? { id: uid(), projectId: pid, type, number: await nextNumber(pid, type), recorder, date: today(), relationships: [] }
+    ? { id: uid(), projectId: pid, type, number: issue.n, recorder, date: today(), relationships: [] }
     : await db.get('records', rid);
   if (!record || record.deleted) return notFound();
   record.relationships ||= [];
@@ -479,7 +588,8 @@ async function viewRecord(pid, type, rid) {
       ${fieldsHTML(def.fields, record, def.noNumber
         ? `<input id="f-number" name="number" type="hidden" value="${esc(record.number)}">`
         : `<div class="field"><label for="f-number">${def.label} number *</label>
-          <input id="f-number" name="number" type="text" inputmode="numeric" value="${esc(record.number)}" required></div>`)}
+          <input id="f-number" name="number" type="text" inputmode="numeric" value="${esc(record.number)}" required>
+          <small class="num-note" id="num-note"></small></div>`)}
 
       ${linked.length ? `
         <fieldset class="panel"><legend>Linked records</legend>
@@ -549,6 +659,28 @@ async function viewRecord(pid, type, rid) {
   try { shapeLink = JSON.parse(sessionStorage.getItem('fw:link') || 'null'); } catch {}
   if (shapeLink?.recordId !== record.id) shapeLink = null;
   if (shapeLink) form.insertAdjacentHTML('beforebegin', `<p class="link-note">🔗 Linked to <strong>${esc(shapeLink.label)}</strong> on the site plan. Changes here update this record and that shape (number, context, trench, type…).</p>`);
+
+  // Under the number: which block it comes from, or a warning
+  const $numNote = document.getElementById('num-note');
+  if ($numNote) {
+    const own = await db.records(pid, type);
+    const showNum = () => {
+      const v = field(form, 'number').value.trim();
+      const b = blocks.blockOf(project, type, v);
+      const changed = isNew || String(original?.number) !== v;
+      let msg = '', warn = false;
+      if (b && changed && !blocks.sameWho(b.who, me())) { msg = `⚠ ${v} is in ${b.who}’s block (${b.from}–${b.to})`; warn = true; }
+      else if (isNew && issue?.full && !b) { msg = `⚠ Your ${def.label.toLowerCase()} block is used up: ask for a new one (More → Number blocks)`; warn = true; }
+      else if (b && changed) {
+        const left = b.to - b.from + 1 - blocks.usedIn(b, own) - (own.some((r) => String(r.number) === v) ? 0 : 1);
+        msg = `From your block ${b.from}–${b.to} · ${left} left after this`;
+      } else if (b) msg = `${b.who}’s block ${b.from}–${b.to}`;
+      $numNote.textContent = msg;
+      $numNote.classList.toggle('warn', warn);
+    };
+    field(form, 'number').addEventListener('input', showNum);
+    showNum();
+  }
 
   // Earlier interpretations, newest first, under the current one
   const hist = record.interpretationHistory || [];
@@ -783,6 +915,57 @@ async function viewRecord(pid, type, rid) {
       toast(`${def.label} ${def.prefix}${number} already exists`, 'err');
       return false;
     }
+    const renumbered = !!original && !def.noNumber && String(original.number) !== number;
+    // A number from someone else's block: only if they've agreed
+    if (!def.noNumber && (isNew || renumbered)) {
+      const b = blocks.blockOf(project, type, number);
+      if (b && !blocks.sameWho(b.who, me()) && !confirm(`${def.label} ${def.prefix}${number} is in ${b.who}’s block (${b.from}–${b.to}).\n\nUse it anyway? Only if ${b.who} has agreed, or two people could record the same number.`)) return false;
+    }
+
+    // Renumbering: carry the records and shapes that point at the old number across.
+    // If the old number is a duplicate (two phones offline), the recorder picks which are this one's.
+    const carry = [];
+    let skipShapes = new Set();
+    if (renumbered) {
+      const old = String(original.number);
+      for (const t of Object.keys(TYPES)) {
+        const keys = refKeys(t, type);
+        if (!keys.length) continue;
+        const list = t === type ? siblings : await db.records(pid, t);
+        for (const r of list) if (r.id !== record.id) for (const f of keys) {
+          if (hasRef(r[f.key], old)) {
+            const about = String(TYPES[t].summary(r) || '').replace(/\s*—?\s*context \S+/i, '').slice(0, 40);
+            carry.push({ kind: 'field', rec: r, key: f.key, label: `${TYPES[t].label} ${recName(t, r)}${about ? ' · ' + about : ''} (${f.label.toLowerCase()})` });
+          }
+        }
+      }
+      if (type === 'context') {
+        // Other contexts' relationships to it (the reciprocals of its own relationships always follow)
+        const own = new Set((original.relationships || []).map((x) => `${RECIPROCAL[x.rel]}|${bareNo(x.target)}`));
+        for (const c of siblings) if (c.id !== record.id) (c.relationships || []).forEach((x, i) => {
+          if (bareNo(x.target) === bareNo(old) && !own.has(`${x.rel}|${bareNo(c.number)}`)) {
+            carry.push({ kind: 'rel', rec: c, i, label: `Context ${c.number} ${RELATIONSHIPS[x.rel] || x.rel} ${old}` });
+          }
+        });
+      }
+      const cache = project.siteCode ? await db.get('layers', project.siteCode) : null;
+      for (const e of recordToShapes(type, original, { ...original, number }, cache)) {
+        carry.push({ kind: 'shape', id: `${e.layer}|${e.key}`, label: `Site plan: ${layerLabel(e.layer)} (feature ${e.key})` });
+      }
+      if (carry.length) {
+        const dupe = siblings.some((r) => r.id !== record.id && String(r.number) === old);
+        const ticked = await pickDialog({
+          title: `Renumber ${def.label.toLowerCase()} ${def.prefix}${old} → ${def.prefix}${number}`,
+          intro: dupe
+            ? `<strong>There are two ${esc(def.plural.toLowerCase())} numbered ${esc(old)}</strong> (probably from two phones offline). Tick only the records and shapes that belong to <em>this</em> one; the rest stay with the other ${esc(old)}.`
+            : `These point at ${esc(def.prefix + old)}. Ticked ones change to ${esc(def.prefix + number)}.`,
+          items: carry, checked: !dupe, ok: 'Renumber',
+        });
+        if (!ticked) return false;
+        carry.forEach((c, i) => { c.on = ticked.has(i); });
+        skipShapes = new Set(carry.filter((c) => c.kind === 'shape' && !c.on).map((c) => c.id));
+      }
+    }
 
     // Numbers from other registers must have been issued (checked out) first.
     const checkOut = [];
@@ -820,6 +1003,14 @@ async function viewRecord(pid, type, rid) {
     record.number = /^\d+$/.test(number) ? Number(number) : number;
     if (record.recorder) pref.set('recorder', record.recorder);
 
+    const moved = new Set();
+    for (const c of carry.filter((x) => x.on && x.kind !== 'shape')) {
+      if (c.kind === 'field') c.rec[c.key] = swapRef(c.rec[c.key], original.number, number);
+      else c.rec.relationships[c.i].target = number;
+      moved.add(c.rec);
+    }
+    for (const r of moved) await db.save('records', r);
+
     for (const [t, n] of checkOut) {
       await db.save('records', {
         id: uid(), projectId: pid, type: t, number: /^\d+$/.test(n) ? Number(n) : n,
@@ -838,7 +1029,7 @@ async function viewRecord(pid, type, rid) {
     let shapeMsg = '';
     if (original && project.siteCode) {
       const cache = await db.get('layers', project.siteCode);
-      const edits = recordToShapes(type, original, record, cache);
+      const edits = recordToShapes(type, original, record, cache).filter((e) => !skipShapes.has(`${e.layer}|${e.key}`));
       if (edits.length) {
         const ok = await sync.setGisValues(project.siteCode, edits);
         const n = edits.length === 1 ? 'shape' : `${edits.length} shapes`;
@@ -846,11 +1037,14 @@ async function viewRecord(pid, type, rid) {
       }
     }
 
-    project.updated = record.updated; // local only: sorts recently-used projects to the top
-    await db.put('projects', project);
+    // local only: sorts recently-used projects to the top (fresh copy, so blocks
+    // or details that arrived by sync while the form was open aren't overwritten)
+    const fresh = await db.get('projects', pid);
+    if (fresh) { fresh.updated = record.updated; await db.put('projects', fresh); }
     sync.syncSoon();
     const issued = checkOut.map(([t, n]) => `${TYPES[t].label.toLowerCase()} ${n}`).join(', ');
-    toast(`${def.noNumber ? def.label + ' ' + recName(type, record) : `${def.label} ${def.prefix}${record.number}`} saved${issued ? ` · issued ${issued}` : ''}${shapeMsg}`);
+    const carried = moved.size ? ` · ${moved.size} linked record${moved.size === 1 ? '' : 's'} renumbered` : '';
+    toast(`${def.noNumber ? def.label + ' ' + recName(type, record) : `${def.label} ${def.prefix}${record.number}`} saved${issued ? ` · issued ${issued}` : ''}${carried}${shapeMsg}`);
     return true;
   };
 
