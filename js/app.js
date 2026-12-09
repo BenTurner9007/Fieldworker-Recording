@@ -126,9 +126,17 @@ async function nextNumber(project, type, run) {
   if (def.runField) {
     // Each camera keeps its own run of JPEG numbers: the next shot follows that camera's last one
     const k = String(run ?? '').trim().toLowerCase();
-    const nums = (await db.records(project.id, type)).filter((r) => String(r[def.runField] ?? '').trim().toLowerCase() === k)
-      .map((r) => parseInt(bareNo(r.number), 10)).filter((n) => !Number.isNaN(n));
-    return nums.length ? { n: Math.max(...nums) + 1, last: Math.max(...nums) } : { n: '' };
+    const shots = (await db.records(project.id, type)).filter((r) => String(r[def.runField] ?? '').trim().toLowerCase() === k)
+      .map((r) => String(r.number ?? '').trim()).filter((v) => /^\d+$/.test(v));
+    if (!shots.length) return { n: '' };
+    // Counter rolled over (9999 → 0001)? Then carry on from the new low run
+    const wrapped = shots.some((v) => Number(v) >= 9000) && shots.some((v) => Number(v) < 1000);
+    const pool = wrapped ? shots.filter((v) => Number(v) < 5000) : shots;
+    const last = pool.reduce((a, b) => (Number(b) > Number(a) || (Number(b) === Number(a) && b.length > a.length) ? b : a));
+    // Keep the camera's zero padding (0101 → 0102); a 4-digit counter rolls 9999 → 0001
+    let next = String(Number(last) + 1).padStart(last.length, '0');
+    if (next.length > last.length && last.length === 4) next = '0001';
+    return { n: next, last };
   }
   return blocks.nextNumber(project, type, await db.records(project.id, type), me(), TYPES[type].startNumber);
 }
@@ -447,7 +455,7 @@ function renderList($el, project, type, records) {
   const def = TYPES[type];
   // Two people on different phones can give out the same number while offline.
   // (Bulk finds have no number: a repeat is the same context and finds type twice.)
-  const key = (r) => (def.uniqueKey ? recName(type, r) : def.noNumber ? recName(type, r) : r.number);
+  const key = (r) => (def.uniqueKey ? recName(type, { ...r, number: /^\d+$/.test(String(r.number).trim()) ? Number(r.number) : r.number }) : def.noNumber ? recName(type, r) : r.number);
   if (def.runField) records = [...records].sort((a, b) => String(a[def.runField] ?? '').localeCompare(String(b[def.runField] ?? ''), undefined, { numeric: true }) || numericSort(a.number, b.number));
   if (def.noNumber) records = [...records].sort((a, b) => numericSort(bareNo(a.context), bareNo(b.context)) || String(a.material).localeCompare(String(b.material)));
   const seen = {};
@@ -1076,7 +1084,8 @@ async function viewRecord(pid, type, rid) {
       const c = contexts.find((r) => String(r.number) === String(record.context));
       if (c?.intervention) record.intervention = c.intervention;
     }
-    record.number = /^\d+$/.test(number) ? Number(number) : number;
+    // JPEG numbers stay as typed, so 0101 keeps its leading zero
+    record.number = /^\d+$/.test(number) && !def.runField ? Number(number) : number;
     if (record.recorder) pref.set('recorder', record.recorder);
     if (def.runField && record[def.runField]) pref.set('run:' + type, String(record[def.runField]).trim());
 

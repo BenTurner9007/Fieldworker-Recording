@@ -291,7 +291,8 @@ export const TYPES = {
     numberLabel: 'JPEG no.',
     numberHint: 'from the camera screen',
     name: (r) => `${r.number}${r.camera ? ` · cam ${r.camera}` : ''}`,
-    uniqueKey: (r) => `${String(r.camera ?? '').trim().toLowerCase()}|${r.number}`,
+    // 0101 and 101 are the same shot
+    uniqueKey: (r) => `${String(r.camera ?? '').trim().toLowerCase()}|${/^\d+$/.test(String(r.number).trim()) ? Number(r.number) : String(r.number).trim()}`,
     summary: (r) => [r.subject, r.facing && `facing ${r.facing}`, r.contexts && `(${String(r.contexts).split(/[,;]\s*/).join(') (')})`].filter(Boolean).join(' — '),
     fields: [
       { key: 'camera', label: 'Camera', type: 'text', list: 'camera-list', hint: 'e.g. 1', required: true },
