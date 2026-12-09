@@ -267,7 +267,7 @@ export const TYPES = {
         options: ['Bulk (environmental)', 'Monolith', 'Kubiena', 'Spot', 'Radiocarbon', 'OSL', 'Archaeomagnetic', 'Other'] },
       { key: 'purpose', label: 'Purpose', type: 'text', hint: 'e.g. charred plant remains' },
       { key: 'volume', label: 'Volume (litres)', type: 'number' },
-      { key: 'containers', label: 'No. of tubs / bags', type: 'number' },
+      { key: 'containers', label: 'No. of buckets / tubs', type: 'number' },
       { key: 'percentOfDeposit', label: '% of deposit', type: 'number' },
       { key: 'levelZ', label: 'Level (m OD)', type: 'number' },
       { key: 'description', label: 'Description', type: 'textarea', wide: true },

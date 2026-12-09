@@ -617,9 +617,11 @@ async function viewRecord(pid, type, rid) {
         </fieldset>` : ''}
 
       ${BAG_TYPES.includes(type) ? `
-        <fieldset class="panel"><legend>${type === 'sample' ? 'Label the tubs / bags' : 'Label the bag'}</legend>
-          <div class="bag" id="bag" aria-live="polite"></div>
-          <p class="muted">Write on the white strips in permanent marker, exactly as shown, before anything goes in.${type === 'sample' ? ' Label every tub or bag: 1 of 3, 2 of 3…' : ''}</p>
+        <fieldset class="panel"><legend>${type === 'sample' ? 'Label the buckets' : 'Label the bag'}</legend>
+          <div class="${type === 'sample' ? 'tyveks' : 'bag'}" id="bag" aria-live="polite"></div>
+          <p class="muted">${type === 'sample'
+            ? 'One Tyvek label per bucket, written in permanent marker exactly as shown and tied on through the hole: 1/4, 2/4, 3/4, 4/4. Set the number of buckets above.'
+            : 'Write on the white strips in permanent marker, exactly as shown, before anything goes in.'}</p>
         </fieldset>` : ''}
 
       ${type === 'context' ? `
@@ -749,7 +751,9 @@ async function viewRecord(pid, type, rid) {
   if (BAG_TYPES.includes(type)) {
     const $bag = document.getElementById('bag');
     // [value, what it is]; a required value that's missing shows in red ("context?")
-    const cell = ([v, what]) => v ? `<span class="bag-v">${esc(v)}</span>` : what ? `<span class="bag-v missing">${esc(what)}?</span>` : '<span></span>';
+    // A small find number goes in a triangle: just the number, no "SF"
+    const tri = (n) => ({ html: `<span class="bag-v"><span class="tri"><svg viewBox="0 0 60 52" aria-hidden="true"><polygon points="30,3 57,49 3,49" /></svg><span>${esc(n)}</span></span></span>` });
+    const cell = ([v, what]) => v?.html ? v.html : v ? `<span class="bag-v">${esc(v)}</span>` : what ? `<span class="bag-v missing">${esc(what)}?</span>` : '<span></span>';
     const drawBag = () => {
       const v = (k) => String(field(form, k)?.value ?? '').trim();
       const c = bareNo(v('context'));
@@ -763,8 +767,22 @@ async function viewRecord(pid, type, rid) {
       const frags = v('count') ? `x${v('count')}` : '';
       const day = /^\d{4}-\d{2}-\d{2}$/.test(v('date')) ? v('date').split('-').reverse().join('/') : v('date');
       if (type === 'bulk') rows.push([[cno, 'context'], [v('material'), 'finds type']], [[frags, 'count'], [day, 'date']]);
-      if (type === 'find') rows.push([[cno, 'context'], [own, 'find no.']], [[frags, 'count'], [day, 'date']]);
-      if (type === 'sample') rows.push([[cno, 'context'], [own, 'sample no.']], [[v('sampleType')], [n > 1 ? `1 of ${n}` : '']]);
+      if (type === 'find') rows.push([[cno, 'context'], [v('number') ? tri(v('number')) : '', 'find no.']], [[frags, 'count'], [day, 'date']]);
+      if (type === 'sample') {
+        // Tyvek labels, one per bucket: site code; (context) and the sample number in a diamond; 1/4, 2/4…
+        const total = n >= 1 ? Math.floor(n) : 0;
+        const shown = Math.min(Math.max(total, 1), 12);
+        const miss = (what) => `<span class="missing">${esc(what)}?</span>`;
+        const label = (i) => `<div class="tyvek" role="img" aria-label="Label ${total ? `${i} of ${total}` : ''}">
+          <span class="tyvek-hole"></span>
+          <div class="tyvek-site">${project.siteCode ? esc(project.siteCode) : miss('site code')}</div>
+          <div class="tyvek-row">${cno ? `<span class="tyvek-ctx">${esc(cno)}</span>` : miss('context')}
+            ${v('number') ? `<span class="tyvek-diamond"><span>${esc(v('number'))}</span></span>` : miss('sample no.')}</div>
+          <div class="tyvek-count">${total ? `${i}/${total}` : miss('buckets')}</div></div>`;
+        $bag.innerHTML = Array.from({ length: shown }, (_, k) => label(k + 1)).join('')
+          + (total > shown ? `<p class="muted">…and ${total - shown} more, up to ${total}/${total}</p>` : '');
+        return;
+      }
       $bag.innerHTML = '<div class="bag-seal"></div>' + rows.map((r) => `<div class="bag-strip">${r.map(cell).join('')}</div>`).join('');
     };
     form.addEventListener('input', drawBag);
