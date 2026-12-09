@@ -12,7 +12,9 @@
 // Type options: view (database view name, default fw_<plural>), location (GPS
 // capture on the form), hasImages, check(r) (quality prompts at save: a list
 // of things worth a second look), history (fields whose earlier values are
-// kept in interpretationHistory when they change), blockSize (default size
+// kept in interpretationHistory when they change), runField (numbers run
+// separately per value of this field, e.g. per camera), uniqueKey(r) (what
+// must be unique, default the number), numberLabel / numberHint, blockSize (default size
 // of a number block for this register; 0 = no blocks), noNumber (no register number of its own: the
 // record is known by name(r) instead, and keeps a hidden internal number).
 
@@ -275,21 +277,28 @@ export const TYPES = {
     ],
   },
 
+  // Photo register: site photographs are taken on the site DSLR; this is the
+  // register of shots. The number is the camera's JPEG number, and each camera
+  // has its own run, so a shot is "4512 · cam 1".
   photo: {
     label: 'Photo',
     plural: 'Photos',
-    prefix: 'P',
+    prefix: '',
     startNumber: 1,
-    blockSize: 0, // no number blocks: the camera numbers photos
-    location: true,
-    hasImages: true,
-    summary: (r) => [r.subject, r.facing && `facing ${r.facing}`].filter(Boolean).join(' — '),
+    blockSize: 0, // no number blocks: the camera numbers its shots
+    location: false,
+    runField: 'camera', // numbers run per camera: the next shot follows that camera's last one
+    numberLabel: 'JPEG no.',
+    numberHint: 'from the camera screen',
+    name: (r) => `${r.number}${r.camera ? ` · cam ${r.camera}` : ''}`,
+    uniqueKey: (r) => `${String(r.camera ?? '').trim().toLowerCase()}|${r.number}`,
+    summary: (r) => [r.subject, r.facing && `facing ${r.facing}`, r.contexts && `(${String(r.contexts).split(/[,;]\s*/).join(') (')})`].filter(Boolean).join(' — '),
     fields: [
-      { key: 'subject', label: 'Subject', type: 'text', wide: true, required: true },
+      { key: 'camera', label: 'Camera', type: 'text', list: 'camera-list', hint: 'e.g. 1', required: true },
+      { key: 'subject', label: 'Subject', type: 'text', wide: true, required: true, hint: 'e.g. N-facing section of pit [1003]' },
       { key: 'contexts', label: 'Contexts shown', type: 'text', hint: 'e.g. 1001, 1002' },
       { key: 'facing', label: 'Facing', type: 'select', options: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW', 'Vertical'] },
       { key: 'scales', label: 'Scales', type: 'text', hint: 'e.g. 1 × 1 m, 1 × 0.5 m' },
-      { key: 'cameraRef', label: 'Camera file no.', type: 'text', hint: 'If taken on a separate camera' },
       common.recorder, common.date,
     ],
   },

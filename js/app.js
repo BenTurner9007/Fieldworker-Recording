@@ -121,7 +121,15 @@ function readForm(form, fields, target) {
 const me = () => cloud.member?.initials || pref.get('recorder') || '';
 
 /** The next number for a new record: from this person's block if they have one. */
-async function nextNumber(project, type) {
+async function nextNumber(project, type, run) {
+  const def = TYPES[type];
+  if (def.runField) {
+    // Each camera keeps its own run of JPEG numbers: the next shot follows that camera's last one
+    const k = String(run ?? '').trim().toLowerCase();
+    const nums = (await db.records(project.id, type)).filter((r) => String(r[def.runField] ?? '').trim().toLowerCase() === k)
+      .map((r) => parseInt(bareNo(r.number), 10)).filter((n) => !Number.isNaN(n));
+    return nums.length ? { n: Math.max(...nums) + 1, last: Math.max(...nums) } : { n: '' };
+  }
   return blocks.nextNumber(project, type, await db.records(project.id, type), me(), TYPES[type].startNumber);
 }
 
@@ -439,13 +447,14 @@ function renderList($el, project, type, records) {
   const def = TYPES[type];
   // Two people on different phones can give out the same number while offline.
   // (Bulk finds have no number: a repeat is the same context and finds type twice.)
-  const key = (r) => (def.noNumber ? recName(type, r) : r.number);
+  const key = (r) => (def.uniqueKey ? recName(type, r) : def.noNumber ? recName(type, r) : r.number);
+  if (def.runField) records = [...records].sort((a, b) => String(a[def.runField] ?? '').localeCompare(String(b[def.runField] ?? ''), undefined, { numeric: true }) || numericSort(a.number, b.number));
   if (def.noNumber) records = [...records].sort((a, b) => numericSort(bareNo(a.context), bareNo(b.context)) || String(a.material).localeCompare(String(b.material)));
   const seen = {};
   for (const r of records) seen[key(r)] = (seen[key(r)] || 0) + 1;
   const dupes = Object.keys(seen).filter((n) => seen[n] > 1);
   $el.innerHTML = `
-    ${dupes.length ? (def.noNumber ? `<div class="panel warn"><h3>Recorded twice</h3>
+    ${dupes.length ? (def.noNumber || def.uniqueKey ? `<div class="panel warn"><h3>Recorded twice</h3>
       <p>${dupes.map((n) => `<strong>${esc(n)}</strong>`).join(', ')} ${dupes.length === 1 ? 'has' : 'have'} more than one entry
       (probably from two phones while offline). Combine the counts and weights into one and delete the other.</p></div>`
       : `<div class="panel warn"><h3>Duplicate numbers</h3>
@@ -561,9 +570,10 @@ async function viewRecord(pid, type, rid) {
   if (!project || project.deleted || !def) return notFound();
   const isNew = rid === 'new';
   const recorder = pref.get('recorder') || cloud.member?.initials || '';
-  const issue = isNew ? await nextNumber(project, type) : null;
+  const run = def.runField ? (pref.get('run:' + type) || '1') : undefined;
+  const issue = isNew ? await nextNumber(project, type, run) : null;
   const record = isNew
-    ? { id: uid(), projectId: pid, type, number: issue.n, recorder, date: today(), relationships: [] }
+    ? { id: uid(), projectId: pid, type, number: issue.n, recorder, date: today(), relationships: [], ...(def.runField ? { [def.runField]: run } : {}) }
     : await db.get('records', rid);
   if (!record || record.deleted) return notFound();
   record.relationships ||= [];
@@ -581,7 +591,7 @@ async function viewRecord(pid, type, rid) {
   // Opened from the Site plan? Back and Save return there.
   let backTo = `#/p/${pid}/${type}`;
   try { const b = sessionStorage.getItem('fw:back'); if (b && b.startsWith(`#/p/${pid}/`) && b !== location.hash) backTo = b; } catch {}
-  setHeader(def.noNumber ? (isNew ? `New ${def.label.toLowerCase()}` : recName(type, record))
+  setHeader(def.noNumber || def.name ? (isNew ? `New ${def.label.toLowerCase()}` : `${def.label} ${recName(type, record)}`)
     : `${isNew ? 'New ' : ''}${def.label} ${def.prefix}${record.number}`, backTo);
 
   // Registers this form can pick numbers from (always contexts, for relationships).
@@ -603,11 +613,13 @@ async function viewRecord(pid, type, rid) {
     ${def.fields.some((f) => f.list === 'area-list') ? `<datalist id="area-list">${(await db.records(pid, 'trench'))
       .filter((t) => /open area|strip|watching/i.test(t.trenchType || '')).map((t) =>
       `<option value="${esc(t.number)}">${esc(TYPES.trench.summary(t))}</option>`).join('')}</datalist>` : ''}
+    ${def.fields.some((f) => f.list === 'camera-list') ? `<datalist id="camera-list">${[...new Set((await db.records(pid, type))
+      .map((r) => String(r.camera ?? '').trim()).filter(Boolean))].map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist>` : ''}
     <form class="form" id="form" novalidate>
       ${fieldsHTML(def.fields, record, def.noNumber
         ? `<input id="f-number" name="number" type="hidden" value="${esc(record.number)}">`
-        : `<div class="field"><label for="f-number">${def.label} number *</label>
-          <input id="f-number" name="number" type="text" inputmode="numeric" value="${esc(record.number)}" required>
+        : `<div class="field"><label for="f-number">${def.numberLabel || def.label + ' number'} *</label>
+          <input id="f-number" name="number" type="text" inputmode="numeric" value="${esc(record.number)}"${def.numberHint ? ` placeholder="${esc(def.numberHint)}"` : ''} required>
           <small class="num-note" id="num-note"></small></div>`)}
 
       ${linked.length ? `
@@ -635,6 +647,13 @@ async function viewRecord(pid, type, rid) {
               <button type="button" class="btn small" data-add="sample">+ Sample</button>
             </div>`
           : '<p class="muted">Save the context, then add its small finds, bulk finds and samples here.</p>'}
+        </fieldset>
+
+        <fieldset class="panel"><legend>Photos</legend>
+          ${fromContext ? `
+            <p>${fromContext.photo.length ? fromContext.photo.map((r) => `<a class="ctx" href="#/p/${pid}/photo/${r.id}" title="${esc(TYPES.photo.summary(r))}">${esc(recName('photo', r))}</a>`).join('') : '<span class="muted">No shots logged yet</span>'}</p>
+            <div class="row wrap"><button type="button" class="btn small" data-add="photo">+ Photo</button></div>`
+          : '<p class="muted">Save the context, then log its photos (JPEG numbers) here.</p>'}
         </fieldset>
 
         <fieldset class="panel"><legend>Stratigraphy</legend>
@@ -683,7 +702,22 @@ async function viewRecord(pid, type, rid) {
 
   // Under the number: which block it comes from, or a warning
   const $numNote = document.getElementById('num-note');
-  if ($numNote) {
+  if ($numNote && def.runField) {
+    // Photos: the next JPEG number on this camera, until the archaeologist types their own
+    const $run = field(form, def.runField);
+    let touched = !isNew;
+    const showRun = async (renumber) => {
+      const cam = $run.value.trim();
+      const next = await nextNumber(project, type, cam);
+      if (renumber && !touched) field(form, 'number').value = next.n;
+      $numNote.textContent = !isNew ? '' : !cam ? 'Pick the camera first'
+        : next.last === undefined ? `First shot on camera ${cam}: type the JPEG number from the camera screen`
+        : `Next after ${next.last} on camera ${cam}: check it matches the camera screen`;
+    };
+    field(form, 'number').addEventListener('input', () => { touched = true; });
+    $run.addEventListener('input', () => showRun(true));
+    showRun(false);
+  } else if ($numNote) {
     const own = await db.records(pid, type);
     const showNum = () => {
       const v = field(form, 'number').value.trim();
@@ -807,7 +841,7 @@ async function viewRecord(pid, type, rid) {
   document.getElementById('rel-me') && field(form, 'number').addEventListener('input', (e) => { document.getElementById('rel-me').textContent = e.target.value; });
   // + Small find / Bulk find / Sample from a context sheet: filled in, and back here after saving
   for (const b of document.querySelectorAll('[data-add]')) b.onclick = () => {
-    const fields = { context: String(record.number) };
+    const fields = b.dataset.add === 'photo' ? { contexts: String(record.number) } : { context: String(record.number) };
     if (b.dataset.add === 'bulk' && record.intervention) fields.intervention = record.intervention;
     try {
       sessionStorage.setItem('fw:prefill', JSON.stringify({ type: b.dataset.add, fields }));
@@ -949,6 +983,10 @@ async function viewRecord(pid, type, rid) {
         if (confirm(`${recName(type, same)} is already recorded.\n\nOpen it to add to its count and weight?`)) location.hash = `#/p/${pid}/${type}/${same.id}`;
         return false;
       }
+    } else if (def.uniqueKey) {
+      const draft = { ...readForm(form, def.fields, {}), number };
+      const same = siblings.find((r) => r.id !== record.id && def.uniqueKey(r) === def.uniqueKey(draft));
+      if (same) { toast(`${def.label} ${recName(type, same)} is already logged`, 'err'); return false; }
     } else if (siblings.some((r) => r.id !== record.id && String(r.number) === number)) {
       toast(`${def.label} ${def.prefix}${number} already exists`, 'err');
       return false;
@@ -1040,6 +1078,7 @@ async function viewRecord(pid, type, rid) {
     }
     record.number = /^\d+$/.test(number) ? Number(number) : number;
     if (record.recorder) pref.set('recorder', record.recorder);
+    if (def.runField && record[def.runField]) pref.set('run:' + type, String(record[def.runField]).trim());
 
     const moved = new Set();
     for (const c of carry.filter((x) => x.on && x.kind !== 'shape')) {
@@ -1082,7 +1121,7 @@ async function viewRecord(pid, type, rid) {
     sync.syncSoon();
     const issued = checkOut.map(([t, n]) => `${TYPES[t].label.toLowerCase()} ${n}`).join(', ');
     const carried = moved.size ? ` · ${moved.size} linked record${moved.size === 1 ? '' : 's'} renumbered` : '';
-    toast(`${def.noNumber ? def.label + ' ' + recName(type, record) : `${def.label} ${def.prefix}${record.number}`} saved${issued ? ` · issued ${issued}` : ''}${carried}${shapeMsg}`);
+    toast(`${def.noNumber || def.name ? def.label + ' ' + recName(type, record) : `${def.label} ${def.prefix}${record.number}`} saved${issued ? ` · issued ${issued}` : ''}${carried}${shapeMsg}`);
     return true;
   };
 
@@ -1094,11 +1133,13 @@ async function viewRecord(pid, type, rid) {
     if (!(await save())) return;
     // Next bulk find from the same context: keep the context filled in
     if (type === 'bulk') try { sessionStorage.setItem('fw:prefill', JSON.stringify({ type, fields: { context: record.context, intervention: record.intervention } })); } catch {}
+    // Next shot usually shows the same contexts with the same scales
+    if (type === 'photo') try { sessionStorage.setItem('fw:prefill', JSON.stringify({ type, fields: { contexts: record.contexts, scales: record.scales } })); } catch {}
     location.hash = `#/p/${pid}/${type}/new`; if (isNew) route();
   };
   const del = document.getElementById('del');
   if (del) del.onclick = async () => {
-    if (!confirm(`Delete ${def.label.toLowerCase()} ${def.noNumber ? recName(type, record) : def.prefix + record.number}${cloud.enabled ? ' for the whole team' : ''}?`)) return;
+    if (!confirm(`Delete ${def.label.toLowerCase()} ${def.noNumber || def.name ? recName(type, record) : def.prefix + record.number}${cloud.enabled ? ' for the whole team' : ''}?`)) return;
     await db.deleteRecord(record.id);
     sync.syncSoon();
     toast('Deleted');
@@ -1128,6 +1169,8 @@ async function contextFinds(pid, record) {
   const n = bareNo(record.number);
   const out = {};
   for (const t of ['find', 'bulk', 'sample']) out[t] = (await db.records(pid, t)).filter((r) => bareNo(r.context) === n).sort((a, b) => numericSort(a.number, b.number));
+  out.photo = (await db.records(pid, 'photo')).filter((r) => hasRef(r.contexts, n))
+    .sort((a, b) => String(a.camera ?? '').localeCompare(String(b.camera ?? ''), undefined, { numeric: true }) || numericSort(a.number, b.number));
   return out;
 }
 

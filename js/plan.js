@@ -34,7 +34,7 @@ const ORDER = Object.keys(LOOK);
 // The app's own records with a GPS point.
 const POINT_LAYERS = [
   ['context', '#2f4f3a'], ['feature', '#7a4b9c'], ['intervention', '#c2410c'],
-  ['find', '#0e7490'], ['sample', '#a16207'], ['photo', '#57534e'],
+  ['find', '#0e7490'], ['sample', '#a16207'],
 ];
 
 // Columns in QGIS layers that hold app register numbers.
