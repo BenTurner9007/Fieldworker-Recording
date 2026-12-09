@@ -1,7 +1,7 @@
 // Which QGIS shape attributes (gis schema columns) fill which app record fields.
 // Used when the Site plan creates a record from a shape, and when a shape's
 // attributes are edited so the linked app record stays the same.
-import { TYPES } from './schema.js';
+import { TYPES, bulkMaterialFor } from './schema.js';
 
 const bare = (v) => String(v ?? '').trim().replace(/^[A-Za-z]+\s*/, '');
 
@@ -14,6 +14,7 @@ const MAP = [
   { col: 'context_no', field: 'contexts', kind: 'ref', types: ['drawing'] },
   { col: 'height', field: 'levelZ', kind: 'number', types: ['sample'] },
   { col: 'finds_type', field: 'material', kind: 'pick', else: 'objectType', types: ['find'] },
+  { col: 'finds_type', field: 'material', kind: 'bulk', types: ['bulk'] },
   { col: 'sample_type', field: 'sampleType', kind: 'pick', else: 'purpose', types: ['sample'] },
   { col: 'bucket_count', field: 'containers', kind: 'number', types: ['sample'] },
   { col: 'sheet_no', field: 'sheet', types: ['drawing'] },
@@ -53,6 +54,7 @@ export function shapeFields(type, props, cols = null) {
     const raw = props[m.col] == null ? '' : String(props[m.col]).trim();
     if (!raw) { if (cols) out[m.field] = ''; continue; }
     if (m.kind === 'ref') out[m.field] = bare(raw);
+    else if (m.kind === 'bulk') out[m.field] = bulkMaterialFor(raw);
     else if (m.kind === 'number') { if (!isNaN(Number(raw))) out[m.field] = Number(raw); }
     else if (m.kind === 'pick') {
       const hit = pick(field.options || [], raw);

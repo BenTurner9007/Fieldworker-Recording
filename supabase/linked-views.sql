@@ -17,6 +17,21 @@
 --   select gis.fw_build_linked_views();
 -- ============================================================================
 
+-- Bulk finds have no number: a bulk_finds survey point (context_no + finds_type)
+-- links to the app's bulk finds for that context whose material falls under
+-- that survey finds type (e.g. Animal bone and Burnt bone are both "Bone").
+-- bulk_finds_linked carries their totals: bulk_recorded, bulk_materials,
+-- bulk_count, bulk_weight_g, bulk_bagged… Keep in step with SURVEY_TYPE in js/schema.js.
+create or replace function gis.fw_bulk_survey_type(material text) returns text
+language sql immutable as $$
+  select case lower(trim(material))
+    when 'pottery' then 'Pottery' when 'cbm' then 'CBM' when 'glass' then 'Glass'
+    when 'animal bone' then 'Bone' when 'human bone' then 'Bone' when 'burnt bone' then 'Bone'
+    when 'flint / lithic' then 'Lithic' when 'burnt flint' then 'Lithic'
+    when 'iron' then 'Metal' when 'slag' then 'Industrial Residue' when 'fired clay' then 'Fired Clay'
+    else 'Unsure' end
+$$;
+
 -- "SF12", "sf 12" and "12" are the same number
 create or replace function gis.fw_bare(v text) returns text
 language sql immutable as $$ select lower(regexp_replace(trim(v), '^[A-Za-z]+\s*', '')) $$;
@@ -50,6 +65,10 @@ begin
     execute format('drop view if exists fw_private.%I cascade', t[2]);
     execute format('create view fw_private.%I as %s', t[2], pg_get_viewdef(('public.' || t[2])::regclass));
   end loop;
+  if to_regclass('public.fw_bulk_finds') is not null then
+    drop view if exists fw_private.fw_bulk_finds cascade;
+    execute format('create view fw_private.fw_bulk_finds as %s', pg_get_viewdef('public.fw_bulk_finds'::regclass));
+  end if;
 
   for r in
     select g.f_table_name as tab, g.f_geometry_column as geomcol, g.type as gtype
@@ -110,6 +129,18 @@ begin
         used := used || outname;
       end loop;
     end loop;
+
+    -- Bulk finds: matched on context and finds type, totalled over the bags
+    if r.tab = 'bulk_finds' and layer_cols @> array['context_no', 'finds_type'] and to_regclass('fw_private.fw_bulk_finds') is not null then
+      joins := joins || $$left join lateral (select count(*) as n, string_agg(b.material, ', ' order by b.material) as materials,
+          sum(b.count) as cnt, sum(b.weight) as wt, bool_and(b.bagged) as bagged,
+          string_agg(distinct b.period, '; ') as period, string_agg(b.description, '; ') as descr
+        from fw_private.fw_bulk_finds b
+        where b.site_code = s.site_code and gis.fw_bare(b.context) = gis.fw_bare(s.context_no::text)
+          and lower(gis.fw_bulk_survey_type(b.material)) = lower(trim(s.finds_type::text))) a_bulk on true$$::text;
+      sel := sel || array['(a_bulk.n > 0) as bulk_recorded', 'a_bulk.materials as bulk_materials', 'a_bulk.cnt as bulk_count',
+        'a_bulk.wt as bulk_weight_g', 'a_bulk.bagged as bulk_bagged', 'a_bulk.period as bulk_period', 'a_bulk.descr as bulk_description'];
+    end if;
 
     -- Handy summaries
     if r.tab = 'excavated_slots' and 'intervention_no' = any(layer_cols) and to_regclass('public.fw_contexts') is not null then

@@ -277,6 +277,8 @@ function planCtx(project, all, extra = {}) {
     // Create a missing app record for a number typed or found on a QGIS shape,
     // filling in what the shape already knows (trench, intervention, feature, context…)
     createRecord: async (type, n, props = {}, from = '') => {
+      // Bulk finds have no number of their own: just the next internal one
+      if (TYPES[type].noNumber) n = Math.max(0, ...all.filter((r) => r.type === type).map((r) => parseInt(r.number, 10) || 0)) + 1;
       const num = String(n).trim().replace(/^[A-Za-z]+\s*/, '');
       const rec = {
         id: uid(), projectId: pid, type, number: /^\d+$/.test(num) ? Number(num) : num,
@@ -284,6 +286,10 @@ function planCtx(project, all, extra = {}) {
         notes: `Created from the site plan${from ? ` (${from})` : ''}`,
       };
       Object.assign(rec, shapeFields(type, props));
+      if (type === 'bulk' && rec.context && !rec.intervention) {
+        const c = all.find((r) => r.type === 'context' && String(r.number) === String(rec.context));
+        if (c?.intervention) rec.intervention = c.intervention;
+      }
       await db.save('records', rec);
       all.push(rec);
       sync.syncSoon();

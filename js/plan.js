@@ -2,7 +2,7 @@
 // lines…) plus the app's own GPS-tagged records, drawn in British National Grid
 // on a plain background. Works offline from the copy saved at the last sync.
 import { db } from './db.js';
-import { TYPES } from './schema.js';
+import { TYPES, recName, bulkSurveyType, bulkMaterialFor } from './schema.js';
 import { wgs84ToBNG } from './osgb.js';
 import * as sync from './sync.js';
 import { shapeFields } from './shape-fields.js';
@@ -512,6 +512,17 @@ export async function renderPlan($el, ctx) {
       if (rec) links.push(`<a class="btn small" href="${ctx.href(type, rec.id)}" data-link="${esc(linkData(layer, f, key, rec))}">✏️ ${esc(TYPES[type].label)} ${esc(TYPES[type].prefix + rec.number)}</a>`);
       else if (bare(val(p, key))) missing.push([key, type]);
     }
+    // A bulk_finds survey point: the app's bulk finds for its context under its finds type
+    let bulkMissing = '';
+    if (layer.name === 'bulk_finds' && bare(val(p, 'context_no')) && val(p, 'finds_type')) {
+      const c = bare(val(p, 'context_no')).toLowerCase(), ft = val(p, 'finds_type').toLowerCase();
+      const bags = records.filter((r) => r.type === 'bulk' && bare(r.context ?? '').toLowerCase() === c && bulkSurveyType(r.material).toLowerCase() === ft);
+      for (const r of bags) links.push(`<a class="btn small" href="${ctx.href('bulk', r.id)}">✏️ ${esc(recName('bulk', r))}</a>`);
+      if (!bags.length) {
+        bulkMissing = recName('bulk', { context: bare(val(p, 'context_no')), material: bulkMaterialFor(val(p, 'finds_type')) });
+        links.push(`<button type="button" class="btn small" id="plan-create-bulk">＋ Create bulk find</button>`);
+      }
+    }
     for (const [key, type] of missing) links.push(`<button type="button" class="btn small" data-create="${esc(key)}">＋ Create ${esc(TYPES[type].label.toLowerCase())} ${esc(TYPES[type].prefix + bare(val(p, key)))}</button>`);
     const title = isSlot ? (n ? `Slot · intervention ${esc(n)}` : 'Slot (no intervention number)')
       : `${esc(layer.label)}${layer.tag && val(p, layer.tag) ? ' · ' + esc(val(p, layer.tag)) : ''}`;
@@ -534,6 +545,7 @@ export async function renderPlan($el, ctx) {
         <button type="button" class="btn small" id="plan-zoomto">Zoom to this</button>
       </div>
       ${isSlot && !intv && n ? '<p class="muted">Intervention ' + esc(n) + ' isn’t in the register yet. Checking it out issues the number so you can record it.</p>' : ''}
+      ${bulkMissing ? `<p class="muted">Bulk find <strong>${esc(bulkMissing)}</strong> isn’t in the app yet. Tap <strong>＋ Create bulk find</strong> to add it (you can change the finds type).</p>` : ''}
       ${missing.length ? `<p class="muted">${missing.map(([k, t]) => esc(TYPES[t].label + ' ' + TYPES[t].prefix + bare(val(p, k)))).join(', ')} ${missing.length === 1 ? 'isn’t' : 'aren’t'} in the app yet. Tap <strong>＋ Create</strong> to add ${missing.length === 1 ? 'it' : 'them'}, filled in from this shape.</p>` : ''}
     </div>`;
     const editBtn = document.getElementById('plan-edit');
@@ -541,11 +553,13 @@ export async function renderPlan($el, ctx) {
     const open = async (btn, key, type) => {
       btn.disabled = true;
       const rec = await ctx.createRecord(type, val(p, key), p, `${layer.label} ${featureName(layer, f)}`);
-      rememberLink(linkData(layer, f, key, rec));
+      rememberLink(type === 'bulk' ? '' : linkData(layer, f, key, rec)); // a bulk find doesn't edit its survey point
       location.hash = ctx.href(type, rec.id);
     };
     const btn = document.getElementById('plan-checkout');
     if (btn) btn.onclick = () => open(btn, 'intervention_no', 'intervention');
+    const bulkBtn = document.getElementById('plan-create-bulk');
+    if (bulkBtn) bulkBtn.onclick = () => open(bulkBtn, 'context_no', 'bulk');
     for (const b of $info.querySelectorAll('[data-create]')) b.onclick = () => open(b, b.dataset.create, LINKS.find(([k]) => k === b.dataset.create)[1]);
     document.getElementById('plan-zoomto').onclick = () => {
       zoomToFeature(f);

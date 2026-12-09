@@ -289,3 +289,21 @@ export const PROJECT_FIELDS = [
 
 /** How a record is named on screen: "SF12", "Context 1001 · Pottery"… */
 export const recName = (type, r) => (TYPES[type].name ? TYPES[type].name(r) : TYPES[type].prefix + r.number);
+
+// Bulk finds on the QGIS bulk_finds survey layer: its finds_type list is broader
+// than the app's materials. Keep in step with gis.fw_bulk_survey_type (linked-views.sql).
+const SURVEY_TYPE = {
+  Pottery: 'Pottery', CBM: 'CBM', Glass: 'Glass',
+  'Animal bone': 'Bone', 'Human bone': 'Bone', 'Burnt bone': 'Bone',
+  'Flint / Lithic': 'Lithic', 'Burnt flint': 'Lithic',
+  Iron: 'Metal', Slag: 'Industrial Residue', 'Fired clay': 'Fired Clay',
+};
+/** The survey finds_type a bulk find's material falls under ("Animal bone" → "Bone"). */
+export const bulkSurveyType = (material) => SURVEY_TYPE[material] || 'Unsure';
+/** The app material to start with for a survey finds_type ("Bone" → "Animal bone"). */
+export const bulkMaterialFor = (findsType) => {
+  const t = String(findsType || '').trim().toLowerCase();
+  if (!t) return '';
+  return TYPES.bulk.fields.find((f) => f.key === 'material').options.find((o) => o.toLowerCase() === t)
+    || Object.keys(SURVEY_TYPE).find((m) => SURVEY_TYPE[m].toLowerCase() === t) || 'Other';
+};
