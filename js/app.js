@@ -300,13 +300,14 @@ function renderMore($el, project, counts) {
 // Number blocks: issue each person a range of register numbers (like handing a
 // supervisor a block of the paper register), so phones offline never clash.
 async function renderBlocks($el, project) {
-  const numbered = Object.entries(TYPES).filter(([, d]) => !d.noNumber);
+  // Every numbered register except photos (the camera numbers those)
+  const numbered = Object.entries(TYPES).filter(([, d]) => !d.noNumber && d.blockSize !== 0);
   const records = Object.fromEntries(await Promise.all(numbered.map(async ([t]) => [t, await db.records(project.id, t)])));
   const team = cloud.enabled ? await sync.listTeam().catch(() => []) : [];
   const people = [...new Set([...team.map((m) => m.initials), me(), ...Object.values(records).flat().map((r) => r.recorder)]
     .map((x) => String(x || '').trim().toUpperCase()).filter(Boolean))].sort();
   const all = project.blocks || [];
-  const typeSel = pref.get('block-type') || 'context';
+  const typeSel = pref.get('block-type') || '*';
   $el.innerHTML = `
     <p class="muted">Give each person a block of numbers before they go out. Their phone then numbers new records from their own block,
       so two people working offline can’t use the same number. Everyone gets the blocks when they next sync.</p>
@@ -319,25 +320,37 @@ async function renderBlocks($el, project) {
           <button type="button" class="x" data-del="${esc(b.id)}" aria-label="Remove block">✕</button></li>`;
       }).join('')}</ul>`).join('') || '<p class="muted"><em>No blocks issued yet: numbers just follow on from the highest used.</em></p>'}
     <div class="grid block-form">
-      <div class="field"><label for="blk-type">Register</label><select id="blk-type">${numbered.map(([t, d]) => `<option value="${t}"${t === typeSel ? ' selected' : ''}>${esc(d.plural)}</option>`).join('')}</select></div>
+      <div class="field"><label for="blk-type">Register</label><select id="blk-type">
+        <option value="*"${typeSel === '*' ? ' selected' : ''}>All registers (not photos)</option>
+        ${numbered.map(([t, d]) => `<option value="${t}"${t === typeSel ? ' selected' : ''}>${esc(d.plural)} only</option>`).join('')}</select></div>
       <div class="field"><label for="blk-who">Issued to (initials)</label><input id="blk-who" list="blk-people" autocomplete="off" autocapitalize="characters">
         <datalist id="blk-people">${people.map((x) => `<option value="${esc(x)}">`).join('')}</datalist></div>
-      <div class="field"><label for="blk-size">Block size</label><select id="blk-size">${[10, 25, 50, 100, 200].map((n) => `<option${n === 100 ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
-      <div class="field num"><label for="blk-from">From</label><input id="blk-from" type="number" inputmode="numeric"></div>
-      <div class="field num"><label for="blk-to">To</label><input id="blk-to" type="number" inputmode="numeric"></div>
+      <div class="field one"><label for="blk-size">Block size</label><select id="blk-size">${[10, 20, 25, 50, 100, 200].map((n) => `<option>${n}</option>`).join('')}</select></div>
+      <div class="field num one"><label for="blk-from">From</label><input id="blk-from" type="number" inputmode="numeric"></div>
+      <div class="field num one"><label for="blk-to">To</label><input id="blk-to" type="number" inputmode="numeric"></div>
+      <div class="field wide many"><span class="muted">Issues the next free block in each register:</span><ul class="blk-plan" id="blk-plan"></ul></div>
     </div>
     <button type="button" class="btn primary" id="blk-add">Issue block</button>`;
 
   const $ = (id) => document.getElementById(id);
-  const suggest = () => {
-    const t = $('blk-type').value;
+  // All registers: the next free block of each register's usual size
+  const plan = () => numbered.map(([t, d]) => ({ t, d, ...blocks.suggestRange(project, t, records[t], d.blockSize || 20, d.startNumber) }));
+  const suggest = (sizeToo) => {
+    const t = $('blk-type').value, many = t === '*';
+    $el.querySelectorAll('.block-form .one').forEach((x) => (x.hidden = many));
+    $el.querySelector('.block-form .many').hidden = !many;
+    if (many) {
+      $('blk-plan').innerHTML = plan().map(({ d, from, to }) => `<li><strong>${esc(d.plural)}</strong> ${esc(d.prefix + from)}–${esc(d.prefix + to)}</li>`).join('');
+      return;
+    }
+    if (sizeToo) $('blk-size').value = String(TYPES[t].blockSize || 20);
     const r = blocks.suggestRange(project, t, records[t], Number($('blk-size').value), TYPES[t].startNumber);
     $('blk-from').value = r.from; $('blk-to').value = r.to;
   };
-  $('blk-type').onchange = () => { pref.set('block-type', $('blk-type').value); suggest(); };
-  $('blk-size').onchange = suggest;
+  $('blk-type').onchange = () => { pref.set('block-type', $('blk-type').value); suggest(true); };
+  $('blk-size').onchange = () => suggest();
   $('blk-from').oninput = () => { const f = Number($('blk-from').value); if (f) $('blk-to').value = f + Number($('blk-size').value) - 1; };
-  suggest();
+  suggest(true);
 
   const saveBlocks = async (list, msg) => {
     project.blocks = list;
@@ -349,6 +362,12 @@ async function renderBlocks($el, project) {
   $('blk-add').onclick = async () => {
     const t = $('blk-type').value, d = TYPES[t];
     const who = $('blk-who').value.trim().toUpperCase();
+    if (t === '*') {
+      if (!who) { toast('Who are the blocks for? (initials)', 'err'); return $('blk-who').focus(); }
+      const p = plan();
+      if (!confirm(`Issue ${who} a block in every register?\n\n${p.map(({ d: x, from, to }) => `${x.plural}: ${x.prefix}${from}–${x.prefix}${to}`).join('\n')}`)) return;
+      return saveBlocks([...all, ...p.map(({ t: x, from, to }) => ({ id: uid(), type: x, from, to, who, issued: today() }))], `${p.length} blocks issued to ${who}`);
+    }
     const from = parseInt($('blk-from').value, 10), to = parseInt($('blk-to').value, 10);
     if (!who) { toast('Who is the block for? (initials)', 'err'); return $('blk-who').focus(); }
     if (!(from > 0) || !(to >= from)) { toast('Check the From and To numbers', 'err'); return $('blk-from').focus(); }

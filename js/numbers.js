@@ -49,10 +49,12 @@ export function nextNumber(project, type, records, me, start) {
   return { n: afterAll(project, type, records, start), ...(mine.length ? { full: true } : {}) };
 }
 
-/** A tidy range to suggest for a new block: starts on the next ten after everything used or issued. */
+/** A tidy range to suggest for a new block, after everything used or issued. */
 export function suggestRange(project, type, records, size, start) {
   const next = afterAll(project, type, records, start);
-  const from = next <= start ? start : Math.ceil(next / 10) * 10;
+  // Straight after the last block (or the very first): carry on; after loose numbers: the next ten
+  const followsBlock = blocksFor(project, type).some((b) => b.to === next - 1);
+  const from = next <= start || followsBlock ? next : Math.ceil(next / 10) * 10;
   return { from, to: from + size - 1 };
 }
 

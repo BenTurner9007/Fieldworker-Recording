@@ -422,3 +422,5 @@ dialog.pick ul { list-style: none; margin: 10px 0; padding: 0; max-height: 45dvh
 dialog.pick li label { display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid var(--line); }
 dialog.pick input[type=checkbox] { width: 22px; height: 22px; }
 .row.end { justify-content: flex-end; }
+.blk-plan { margin: 6px 0 0 1.1em; padding: 0; columns: 2; }
+.blk-plan li { margin: 2px 0; }

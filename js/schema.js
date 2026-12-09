@@ -12,7 +12,8 @@
 // Type options: view (database view name, default fw_<plural>), location (GPS
 // capture on the form), hasImages, check(r) (quality prompts at save: a list
 // of things worth a second look), history (fields whose earlier values are
-// kept in interpretationHistory when they change), noNumber (no register number of its own: the
+// kept in interpretationHistory when they change), blockSize (default size
+// of a number block for this register; 0 = no blocks), noNumber (no register number of its own: the
 // record is known by name(r) instead, and keeps a hidden internal number).
 
 export const CONTEXT_TYPES = ['Cut', 'Fill', 'Layer', 'Deposit', 'Masonry', 'Timber', 'Skeleton', 'Other'];
@@ -70,6 +71,7 @@ export const TYPES = {
     plural: 'Trenches',
     prefix: '',
     startNumber: 1,
+    blockSize: 10,
     location: false, // the trench outline is the trench_location shape in QGIS
     hasImages: true,
     summary: (r) => [r.trenchType, r.length && r.width ? `${r.length} × ${r.width} m` : '',
@@ -103,6 +105,7 @@ export const TYPES = {
     plural: 'Contexts',
     prefix: '',
     startNumber: 1000,
+    blockSize: 100,
     location: false, // located by the surveyor
     summary: (r) => [r.contextType, r.interpretation && r.interpretation + (r.confidence && r.confidence !== 'Certain' ? ` (${r.confidence.toLowerCase()})` : '')].filter(Boolean).join(' — '),
     history: HISTORY,
@@ -165,6 +168,7 @@ export const TYPES = {
     plural: 'Features',
     prefix: '',
     startNumber: 1,
+    blockSize: 20,
     location: true,
     summary: (r) => [r.featureType, r.interpretation].filter(Boolean).join(' — '),
     history: HISTORY,
@@ -186,6 +190,7 @@ export const TYPES = {
     plural: 'Interventions',
     prefix: '',
     startNumber: 1,
+    blockSize: 20,
     location: true,
     summary: (r) => [r.interventionType, r.feature && `feature ${r.feature}`].filter(Boolean).join(' — '),
     fields: [
@@ -207,6 +212,7 @@ export const TYPES = {
     view: 'fw_finds',
     prefix: 'SF',
     startNumber: 1,
+    blockSize: 50,
     location: false,
     summary: (r) => [r.material, r.objectType, r.context && `context ${r.context}`].filter(Boolean).join(' — '),
     fields: [
@@ -252,6 +258,7 @@ export const TYPES = {
     plural: 'Samples',
     prefix: 'S',
     startNumber: 1,
+    blockSize: 20,
     location: true,
     summary: (r) => [r.sampleType, r.context && `context ${r.context}`, r.volume && `${r.volume} L`].filter(Boolean).join(' — '),
     fields: [
@@ -273,6 +280,7 @@ export const TYPES = {
     plural: 'Photos',
     prefix: 'P',
     startNumber: 1,
+    blockSize: 0, // no number blocks: the camera numbers photos
     location: true,
     hasImages: true,
     summary: (r) => [r.subject, r.facing && `facing ${r.facing}`].filter(Boolean).join(' — '),
@@ -291,6 +299,7 @@ export const TYPES = {
     plural: 'Drawings',
     prefix: 'D',
     startNumber: 1,
+    blockSize: 20,
     location: false,
     summary: (r) => [r.drawingType, r.scale, r.contexts].filter(Boolean).join(' — '),
     fields: [
