@@ -146,10 +146,9 @@ export const TYPES = {
       { key: 'bond', label: 'Bond / Coursing', type: 'text', showIf: isMasonry },
       { key: 'bonding', label: 'Bonding material', type: 'text', showIf: isMasonry },
 
-      { key: 'length', label: 'Length (m)', type: 'number', section: 'Dimensions & levels' },
+      { key: 'length', label: 'Length (m)', type: 'number', section: 'Dimensions' },
       { key: 'width', label: 'Width / Diam. (m)', type: 'number' },
       { key: 'depth', label: 'Depth / Thick. (m)', type: 'number' },
-      { key: 'levelTop', label: 'Top level (m OD)', type: 'number' },
 
       { key: 'description', label: 'Description', type: 'textarea', wide: true, section: 'Interpretation' },
       { key: 'interpretation', label: 'Interpretation', type: 'text', wide: true },
