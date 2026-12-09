@@ -487,6 +487,12 @@ async function viewRecord(pid, type, rid) {
             `<a class="ctx" href="#/p/${pid}/${t}/${r.id}">${esc(recName(t, r))}</a>`).join('')}</p>`).join('')}
         </fieldset>` : ''}
 
+      ${type === 'bulk' ? `
+        <fieldset class="panel"><legend>Label the bag</legend>
+          <div class="bag" id="bag" aria-live="polite"></div>
+          <p class="muted">Write on the white strips in permanent marker, exactly as shown. Fill the bag label before the finds go in.</p>
+        </fieldset>` : ''}
+
       ${type === 'context' ? `
         <fieldset class="panel"><legend>Finds &amp; samples</legend>
           ${fromContext ? `
@@ -587,6 +593,25 @@ async function viewRecord(pid, type, rid) {
   // Picking an intervention fills in its feature (if the feature box is empty).
   const $int = field(form, 'intervention'), $feat = field(form, 'feature');
   const featureHidden = def.fields.some((f) => f.key === 'feature' && f.hidden);
+
+  // Bulk finds: how to write the bag (site code | trench or area / context | finds type)
+  if (type === 'bulk') {
+    const $bag = document.getElementById('bag');
+    const strip = (l, r) => `<div class="bag-strip">${[l, r].map(([v, what]) => v
+      ? `<span class="bag-v">${esc(v)}</span>` : `<span class="bag-v missing">${esc(what)}?</span>`).join('')}</div>`;
+    const drawBag = () => {
+      const c = bareNo(field(form, 'context')?.value);
+      const ctx = c ? contexts.find((x) => bareNo(x.number) === c) : null;
+      const where = ctx?.trench ? `Tr ${ctx.trench}` : ctx?.area || '';
+      $bag.innerHTML = `<div class="bag-seal"></div>
+        ${strip([project.siteCode || '', 'site code'], [where, 'trench / area'])}
+        ${strip([c, 'context'], [field(form, 'material')?.value || '', 'finds type'])}
+        <div class="bag-strip"></div>`;
+    };
+    form.addEventListener('input', drawBag);
+    form.addEventListener('change', drawBag);
+    drawBag();
+  }
   if ($int && $feat && registers.intervention) {
     $int.addEventListener('change', () => {
       const i = registers.intervention.find((r) => String(r.number) === $int.value.trim());

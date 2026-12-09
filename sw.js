@@ -1,6 +1,6 @@
 // Service worker: caches the app so it opens with no signal.
 // Bump VERSION whenever app files change so devices pick up the update.
-const VERSION = 'v20';
+const VERSION = 'v21';
 const CACHE = `fieldworker-${VERSION}`;
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/styles.css', './config.js', './js/vendor/supabase.js', './js/sync.js', './js/plan.js', './js/qgis-style.js', './js/shape-fields.js',
