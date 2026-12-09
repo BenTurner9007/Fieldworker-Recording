@@ -1,3 +1,4 @@
+// Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 // Tiny IndexedDB wrapper. The phone's own copy of the data — everything works
 // offline against this, and sync.js copies changes to and from the shared database.
 //

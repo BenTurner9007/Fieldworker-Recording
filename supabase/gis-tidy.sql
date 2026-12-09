@@ -1,3 +1,4 @@
+-- Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 -- ============================================================================
 -- gis-tidy.sql: tidy the QGIS survey layers in the gis schema and link them
 -- to the Fieldworker app records.

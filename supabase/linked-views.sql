@@ -1,3 +1,4 @@
+-- Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 -- ============================================================================
 -- linked-views.sql: join EVERY app form field onto the QGIS survey layers.
 --

@@ -1,3 +1,4 @@
+-- Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 -- gis-edit.sql: let team members correct QGIS feature attributes from the app's
 -- Site plan, and stamp every edit (app, QGIS or QField) with who and when.
 -- Paste into Supabase > SQL Editor and click Run. Safe to run again.

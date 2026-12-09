@@ -1,3 +1,4 @@
+// Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 // Record types and their fields. Edit this file to change what gets recorded —
 // the forms, lists and exports are all generated from it.
 //

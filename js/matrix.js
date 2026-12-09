@@ -1,3 +1,4 @@
+// Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 // Stratigraphic checks: missing contexts, loops (A above B above A), and a
 // simple phasing of contexts into levels from latest (top) to earliest (bottom).
 import { LATER_THAN, RECIPROCAL } from './schema.js';

@@ -1,3 +1,4 @@
+// Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 // Exports: CSV registers, GeoJSON for QGIS / ArcGIS Pro, and full JSON backups.
 import { db } from './db.js';
 import { TYPES, RELATIONSHIPS } from './schema.js';

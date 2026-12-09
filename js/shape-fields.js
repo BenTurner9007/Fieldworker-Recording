@@ -1,3 +1,4 @@
+// Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 // Which QGIS shape attributes (gis schema columns) fill which app record fields.
 // Used when the Site plan creates a record from a shape, and when a shape's
 // attributes are edited so the linked app record stays the same.

@@ -1,3 +1,4 @@
+/* Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE. */
 /* High-contrast, big-target styling for use outdoors with gloves on. */
 :root {
   --bg: #f6f4ef;
@@ -13,6 +14,11 @@
   --warn-bg: #fff4dc;
   --bad-bg: #fde8e6;
   --good-bg: #e6f3e8;
+  --good: #166534;
+  --unsure: #92400e;
+  --unsure-bg: #fef3c7;
+  --unsure-line: #b45309;
+  --hl: #ffd60a;
   --radius: 10px;
   --tap: 48px;
   color-scheme: light dark;
@@ -248,13 +254,13 @@ textarea { resize: vertical; }
 .plan-card h3 .sw, .chip .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: var(--c); margin-right: .4rem; }
 #plan-goto { width: auto; max-width: 14rem; }
 .plan-card h3 { margin-bottom: .4rem; }
-.plan .hl { fill: none; stroke: #ffd60a; stroke-width: 9; stroke-opacity: .75; stroke-linejoin: round; stroke-linecap: round; }
+.plan .hl { fill: none; stroke: var(--hl); stroke-width: 9; stroke-opacity: .75; stroke-linejoin: round; stroke-linecap: round; }
 .plan circle.hl { fill: rgb(255 214 10 / .45); stroke-width: 3; }
 .plan .ql { font-family: system-ui, sans-serif; font-weight: 500; pointer-events: none; }
 .plan-edit .field { margin-bottom: .7rem; }
 .plan-edit .ro { padding: .5rem 0; color: var(--muted); }
 .plan-card .small, .plan-edit .small { font-size: .85rem; }
-.err-msg { color: #b42318; font-weight: 600; margin: .4rem 0; }
+.err-msg { color: var(--danger); font-weight: 600; margin: .4rem 0; }
 .link-note { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 10px; padding: .6rem .8rem; margin: 0 0 .8rem; font-size: .92rem; }
 .plan-feature { display: flex; gap: .5rem; flex-wrap: wrap; }
 .plan-feature select { flex: 1 1 10rem; max-width: none; }
@@ -382,14 +388,14 @@ body.fullmap .plan-wrap.full .plan { border: 0; border-radius: 0; }
 
 /* Confidence, word lists, interpretation history */
 .rels .cert { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card, #fff); color: var(--muted); font: inherit; font-size: .85rem; cursor: pointer; }
-.rels .cert.unsure { border-color: #b45309; color: #92400e; background: #fef3c7; font-weight: 600; }
-.vocab-note { display: block; margin-top: 4px; font-size: .8rem; color: #166534; }
+.rels .cert.unsure { border-color: var(--unsure-line); color: var(--unsure); background: var(--unsure-bg); font-weight: 600; }
+.vocab-note { display: block; margin-top: 4px; font-size: .8rem; color: var(--good); }
 .vocab-note.off { color: var(--muted); }
 details.history { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
 details.history summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 details.history ol { margin: 4px 0 4px 1.2em; padding: 0; }
 details.history li { margin: 6px 0; }
-.tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: .8rem; font-weight: 600; }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--unsure-bg); color: var(--unsure); font-size: .8rem; font-weight: 600; }
 
 /* Bulk finds: picture of the finds bag and how to write it */
 .bag { position: relative; max-width: 340px; margin: 4px auto 8px; padding: 34px 16px 40px; aspect-ratio: 3 / 3.1;
@@ -410,7 +416,7 @@ details.history li { margin: 6px 0; }
 
 /* Number blocks and the renumber dialog */
 .num-note { display: block; margin-top: 4px; font-size: .82rem; color: var(--muted); }
-.num-note.warn { color: #b45309; font-weight: 600; }
+.num-note.warn { color: var(--warn); font-weight: 600; }
 .blocks-h { margin: 12px 0 4px; font-size: 1rem; }
 .blocks { list-style: none; margin: 0 0 8px; padding: 0; }
 .blocks li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 4px 0; border-bottom: 1px dashed var(--line); }
@@ -445,3 +451,25 @@ dialog.pick input[type=checkbox] { width: 22px; height: 22px; }
 .bag-v .tri svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .bag-v .tri polygon { fill: none; stroke: #111; stroke-width: 3.5; stroke-linejoin: round; }
 .bag-v .tri span { position: relative; margin-top: 16px; font-size: 1rem; }
+
+/* ---------- Colour vision modes (More → Colour vision) ----------
+   Okabe–Ito based. Red–green: good = blue, problems = vermilion/orange.
+   Blue–yellow: good = teal-green, problems = crimson, highlights magenta.
+   Status panels also get a left bar with a different pattern, so colour is never the only clue. */
+:root[data-cvd] .panel.good { border-left: 6px solid var(--good); }
+:root[data-cvd] .panel.warn { border-left: 6px dashed var(--warn); }
+:root[data-cvd] .panel.bad { border-left: 6px double var(--danger); }
+:root[data-cvd] .plan .sw-shape, .chip .sw-shape { width: 15px; height: 15px; margin-right: .35rem; vertical-align: -2px; flex: none; }
+:root[data-cvd="rg"] {
+  --danger: #b33f00; --warn: #7a5500; --warn-bg: #fff6d6; --bad-bg: #fde9dc; --good-bg: #e1eefa; --good: #005a8c;
+  --unsure: #6b4a00; --unsure-bg: #fff3c4; --unsure-line: #b38600; --hl: #ffd60a;
+}
+:root[data-cvd="by"] {
+  --danger: #b0003a; --warn: #8a2c00; --warn-bg: #fde7e7; --bad-bg: #fbe0ea; --good-bg: #dff3ee; --good: #00664f;
+  --unsure: #8a2c00; --unsure-bg: #fde4d8; --unsure-line: #c2410c; --hl: #e4007c;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --good: #7fd49a; --unsure: #ffd27a; --unsure-bg: #3a2f14; --unsure-line: #d99a2b; }
+  :root[data-cvd="rg"] { --danger: #ff9a5c; --warn: #ffd166; --warn-bg: #3a3112; --bad-bg: #3d2414; --good-bg: #12283d; --good: #79c1f0; --unsure: #ffd166; --unsure-bg: #3a3112; --unsure-line: #e0b000; }
+  :root[data-cvd="by"] { --danger: #ff7aa2; --warn: #ffab7a; --warn-bg: #3d2218; --bad-bg: #3d1826; --good-bg: #123a30; --good: #6fd9bd; --unsure: #ffab7a; --unsure-bg: #3d2218; --unsure-line: #ff8a4c; }
+}

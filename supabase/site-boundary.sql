@@ -1,3 +1,4 @@
+-- Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 -- ============================================================================
 -- site-boundary.sql: a red-line site boundary that sets the site code of
 -- everything drawn inside it.

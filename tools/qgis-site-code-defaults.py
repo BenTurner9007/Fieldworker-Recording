@@ -1,3 +1,4 @@
+# Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 # Paste into QGIS: Plugins > Python Console > Show Editor, then Run (or paste into the console).
 # Sets the site_code default on every layer in the open project, so QGIS and QField fill it
 # from the site boundary the shape is drawn in (else the project's @site_code variable).

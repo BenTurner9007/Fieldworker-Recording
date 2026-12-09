@@ -1,3 +1,4 @@
+// Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 import { db, uid, numericSort } from './db.js';
 import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName } from './schema.js';
 import { wgs84ToBNG, toGridRef } from './osgb.js';
@@ -301,14 +302,22 @@ function renderMore($el, project, counts) {
     <div class="panel more-list">
       <a class="btn" href="#/project/${project.id}">✎ Edit project details</a>
       <label class="field check sun-switch"><input type="checkbox" id="sun-mode" ${sunMode() ? 'checked' : ''}> ☀ Sun mode: extra contrast for bright light</label>
+      <div class="field"><label for="cvd-mode">👁 Colour vision</label>
+        <select id="cvd-mode">
+          ${[['', 'Standard colours'], ['rg', 'Red–green colour blind (deuteranopia / protanopia)'], ['by', 'Blue–yellow colour blind (tritanopia)']]
+            .map(([v, l]) => `<option value="${v}"${cvdMode() === v ? ' selected' : ''}>${l}</option>`).join('')}
+        </select>
+        <small class="muted">Safer colours for warnings and the Site plan, with shapes and line patterns so colour isn’t the only clue. This phone only.</small></div>
       ${cloud.enabled ? '<a class="btn" href="#/team">👥 Team &amp; account</a>' : ''}
       <a class="btn" href="#/">⌂ All projects</a>
     </div>
     <h2 class="sect-title">Number blocks</h2>
     <div class="panel" id="blocks"></div>
     <h2 class="sect-title">Export</h2>
-    <div id="export"></div>`;
+    <div id="export"></div>
+    <p class="muted copyright">Fieldworker Recording · © 2026 Ben Turner. All rights reserved.</p>`;
   document.getElementById('sun-mode').onchange = (e) => setSunMode(e.target.checked);
+  document.getElementById('cvd-mode').onchange = (e) => setCvdMode(e.target.value);
   renderBlocks(document.getElementById('blocks'), project);
   renderExport(document.getElementById('export'), project, counts);
 }
@@ -409,6 +418,15 @@ function setSunMode(on) {
   toast(on ? 'Sun mode on' : 'Sun mode off');
 }
 if (sunMode()) document.documentElement.setAttribute('data-sun', '');
+
+// Colour vision mode: '' (standard), 'rg' (red–green) or 'by' (blue–yellow), remembered on this phone
+const cvdMode = () => pref.get('cvd') || '';
+function setCvdMode(v) {
+  pref.set('cvd', v);
+  if (v) document.documentElement.dataset.cvd = v; else delete document.documentElement.dataset.cvd;
+  toast(v ? 'Colourblind colours on' : 'Standard colours');
+}
+if (cvdMode()) document.documentElement.dataset.cvd = cvdMode();
 
 // What the Site plan needs from the app (also used by the plan inside a trench form)
 function planCtx(project, all, extra = {}) {

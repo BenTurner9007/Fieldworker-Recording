@@ -1,3 +1,4 @@
+// Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 // Site plan: every QGIS layer in the gis schema (slots, levels, trenches, section
 // lines…) plus the app's own GPS-tagged records, drawn in British National Grid
 // on a plain background. Works offline from the copy saved at the last sync.
@@ -32,10 +33,47 @@ const PALETTE = ['#4f46e5', '#db2777', '#059669', '#d97706', '#0284c7', '#7c3aed
 const ORDER = Object.keys(LOOK);
 
 // The app's own records with a GPS point.
-const POINT_LAYERS = [
+const POINT_LAYERS_STD = [
   ['context', '#2f4f3a'], ['feature', '#7a4b9c'], ['intervention', '#c2410c'],
   ['find', '#0e7490'], ['sample', '#a16207'],
 ];
+
+// Colourblind mode (More → Colour vision): Okabe–Ito colours, which stay apart for
+// red–green and blue–yellow colour blindness, plus a marker shape per point layer
+// and dash patterns on lines, so colour is never the only clue.
+const OI = { black: '#000000', orange: '#E69F00', sky: '#56B4E9', green: '#009E73', yellow: '#F0E442', blue: '#0072B2', red: '#D55E00', pink: '#CC79A7', grey: '#6b6b6b' };
+const CVD_LOOK = {
+  excavated_slots: { colour: OI.red }, limit_of_excavation: { colour: OI.black }, trench_location: { colour: OI.blue },
+  watching_brief_area_monitored: { colour: OI.sky }, site_plan: { colour: OI.pink }, plan_digitisation_template: { colour: OI.grey },
+  section_drawing_template: { colour: OI.orange, dash: '8 4' }, break_of_slope: { colour: OI.green, dash: '2 4' },
+  levels: { colour: OI.black, shape: 'circle' }, drawing_points: { colour: OI.pink, shape: 'circle' },
+  small_finds: { colour: OI.blue, shape: 'triangle' }, bulk_finds: { colour: OI.orange, shape: 'square' },
+  enviro_samples: { colour: OI.green, shape: 'diamond' }, ground_control_points: { colour: OI.red, shape: 'plus' },
+};
+const CVD_PALETTE = [OI.sky, OI.pink, OI.green, OI.orange, OI.blue, OI.red];
+const POINT_LAYERS_CVD = [
+  ['context', OI.green, 'circle'], ['feature', OI.pink, 'square'], ['intervention', OI.red, 'triangle'],
+  ['find', OI.blue, 'diamond'], ['sample', OI.orange, 'plus'],
+];
+const cvd = () => !!document.documentElement.dataset.cvd;
+let POINT_LAYERS = POINT_LAYERS_STD;
+
+/** A point marker: circle, square, triangle, diamond or plus, centred on (x, y). */
+function marker(shape, x, y, r, attrs) {
+  const f = (n) => n.toFixed(1);
+  switch (shape) {
+    case 'square': return `<rect x="${f(x - r * .85)}" y="${f(y - r * .85)}" width="${f(r * 1.7)}" height="${f(r * 1.7)}" ${attrs}/>`;
+    case 'triangle': return `<path d="M${f(x)} ${f(y - r * 1.15)}L${f(x + r)} ${f(y + r * .75)}L${f(x - r)} ${f(y + r * .75)}Z" ${attrs}/>`;
+    case 'diamond': return `<path d="M${f(x)} ${f(y - r * 1.2)}L${f(x + r * 1.2)} ${f(y)}L${f(x)} ${f(y + r * 1.2)}L${f(x - r * 1.2)} ${f(y)}Z" ${attrs}/>`;
+    case 'plus': { const a = r * 1.15, b = r * .42;
+      return `<path d="M${f(x - b)} ${f(y - a)}H${f(x + b)}V${f(y - b)}H${f(x + a)}V${f(y + b)}H${f(x + b)}V${f(y + a)}H${f(x - b)}V${f(y + b)}H${f(x - a)}V${f(y - b)}H${f(x - b)}Z" ${attrs}/>`; }
+    default: return `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" ${attrs}/>`;
+  }
+}
+/** Legend swatch: the marker shape when there is one. */
+const swatch = (colour, shape) => (shape
+  ? `<svg class="sw-shape" viewBox="0 0 16 16" aria-hidden="true">${marker(shape, 8, 8.5, 5.5, `fill="${colour}"`)}</svg>`
+  : `<span class="sw" style="--c:${colour}"></span>`);
 
 // Columns in QGIS layers that hold app register numbers.
 const LINKS = [
@@ -121,8 +159,10 @@ function buildLayers(rec) {
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
   });
   let extra = 0;
+  const safe = cvd();
   return names.map((name) => {
-    const look = LOOK[name] || { label: prettyKey(name), colour: PALETTE[extra++ % PALETTE.length] };
+    let look = LOOK[name] || { label: prettyKey(name), colour: (safe ? CVD_PALETTE : PALETTE)[extra++ % PALETTE.length] };
+    if (safe) look = { ...look, ...(CVD_LOOK[name] || {}) };
     const style = rec?.styles?.[name] || null;
     const feats = (raw[name] || []).map((f, i) => {
       const g = parts(f.geom);
@@ -147,6 +187,7 @@ function buildLayers(rec) {
  */
 export async function renderPlan($el, ctx) {
   const { project, records } = ctx;
+  POINT_LAYERS = cvd() ? POINT_LAYERS_CVD : POINT_LAYERS_STD;
   const stored = await db.get('layers', project.siteCode);
 
   const state = {
@@ -157,7 +198,7 @@ export async function renderPlan($el, ctx) {
     me: null,
     selected: null,
     layerInfo: stored,
-    qgis: true, // draw with the QGIS styles saved in the database
+    qgis: !cvd(), // draw with the QGIS styles saved in the database (colourblind mode: the safe colours; QGIS styles can still be turned on)
     editing: false,
   };
   // Remember the view and selection while this tab is open, so coming back from
@@ -243,12 +284,12 @@ export async function renderPlan($el, ctx) {
   }
 
   function drawLayerChips() {
-    const chip = (key, label, colour, n) =>
+    const chip = (key, label, colour, n, shape) =>
       `<label class="chip${state.show[key] ? ' on' : ''}"><input type="checkbox" data-layer="${esc(key)}" ${state.show[key] ? 'checked' : ''}>
-        <span class="sw" style="--c:${colour}"></span>${esc(label)} <small>${n}</small></label>`;
+        ${swatch(colour, shape)}${esc(label)} <small>${n}</small></label>`;
     document.getElementById('plan-layers').innerHTML =
-      state.layers.map((l) => chip('gis:' + l.name, l.label, l.colour, l.feats.length)).join('') +
-      POINT_LAYERS.filter(([t]) => counts[t]).map(([t, c]) => chip('rec:' + t, TYPES[t].plural, c, counts[t])).join('');
+      state.layers.map((l) => chip('gis:' + l.name, l.label, l.colour, l.feats.length, l.shape)).join('') +
+      POINT_LAYERS.filter(([t]) => counts[t]).map(([t, c, sh]) => chip('rec:' + t, TYPES[t].plural, c, counts[t], sh)).join('');
     document.querySelectorAll('[data-layer]').forEach((cb) => (cb.onchange = () => {
       state.show[cb.dataset.layer] = cb.checked;
       cb.closest('.chip').classList.toggle('on', cb.checked);
@@ -369,10 +410,10 @@ export async function renderPlan($el, ctx) {
           const d = f.polys.map((p) => p.map((r) => path(r) + 'Z').join('')).join('');
           shapes += `<path class="poly${l.outline ? ' outline' : ''}${l.name === 'excavated_slots' ? ' slot' : ''}${isSel ? ' sel' : ''}" ${st} d="${d}" fill-rule="evenodd"/>`;
         }
-        if (f.lines.length) lines += `<path class="line${isSel ? ' sel' : ''}" ${st} d="${f.lines.map(path).join('')}"/>`;
+        if (f.lines.length) lines += `<path class="line${isSel ? ' sel' : ''}" ${st} d="${f.lines.map(path).join('')}"${l.dash ? ` stroke-dasharray="${l.dash}"` : ''}/>`;
         for (const [x, y] of f.pts) {
           const [sx, sy] = toScreen(x, y);
-          dots += `<circle class="pt${isSel ? ' sel' : ''}" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${isSel ? 8 : l.small ? 3.5 : 5.5}" fill="${l.colour}"/>`;
+          dots += marker(l.shape, sx, sy, isSel ? 8 : l.small ? 3.5 : 5.5, `class="pt${isSel ? ' sel' : ''}" fill="${l.colour}"`);
         }
         }
         if (showTag && val(f.props, l.tag)) {
@@ -391,14 +432,14 @@ export async function renderPlan($el, ctx) {
     }
 
     // The app's own records
-    for (const [t, colour] of POINT_LAYERS) {
+    for (const [t, colour, shape] of POINT_LAYERS) {
       if (!state.show['rec:' + t]) continue;
       for (const r of state.points) {
         if (r.type !== t) continue;
         const [sx, sy] = toScreen(r.location.easting, r.location.northing);
         if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue;
         const isSel = sel?.kind === 'rec' && sel.id === r.id;
-        dots += `<circle class="pt rec${isSel ? ' sel' : ''}" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${isSel ? 8 : 6}" fill="${colour}"/>`;
+        dots += marker(shape, sx, sy, isSel ? 8 : 6, `class="pt rec${isSel ? ' sel' : ''}" fill="${colour}"`);
         if (k > 6) labels += `<text class="pt-label" x="${(sx + 9).toFixed(1)}" y="${(sy + 4).toFixed(1)}">${esc(TYPES[t].prefix + r.number)}</text>`;
       }
     }

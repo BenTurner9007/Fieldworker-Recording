@@ -1,3 +1,4 @@
+-- Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 -- Site plan: lets the app show your QGIS layers (gis schema) on its Site plan tab.
 -- Paste into Supabase > SQL Editor and click Run. Safe to run again.
 --

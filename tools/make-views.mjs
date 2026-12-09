@@ -1,3 +1,4 @@
+// Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 // Builds supabase/views.sql from js/schema.js, so the database views always
 // match the app's fields. Run after changing js/schema.js:
 //

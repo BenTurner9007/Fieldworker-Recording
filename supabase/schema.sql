@@ -1,3 +1,4 @@
+-- Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 -- Fieldworker Recording: database setup
 -- ======================================
 -- Paste this whole file into Supabase > SQL Editor and click Run.
