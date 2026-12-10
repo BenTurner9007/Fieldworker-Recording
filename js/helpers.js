@@ -262,6 +262,7 @@ export function photoBoardHTML({ siteCode, where, contexts, date, scales }) {
       ${line('Date', day, 'date')}
     </div>
     <ul class="wb-check">
+      <li><strong>Two shots: the 1st with the board, the 2nd the same view without it.</strong> Save &amp; new keeps this entry’s details for the next one.</li>
       <li><strong>North arrow out, pointing north</strong></li>
       <li>Scale${scales ? `: <strong>${esc(scales)}</strong>` : ''}: upright against a section, flat in a plan shot</li>
       <li>Board readable but not covering the feature; no tools, feet or shadows in shot</li>

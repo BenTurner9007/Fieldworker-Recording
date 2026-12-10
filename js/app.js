@@ -1322,8 +1322,8 @@ async function viewRecord(pid, type, rid) {
     if (!(await save())) return;
     // Next bulk find from the same context: keep the context filled in
     if (type === 'bulk') try { sessionStorage.setItem('fw:prefill', JSON.stringify({ type, fields: { context: record.context, intervention: record.intervention } })); } catch {}
-    // Next shot usually shows the same contexts with the same scales
-    if (type === 'photo') try { sessionStorage.setItem('fw:prefill', JSON.stringify({ type, fields: { contexts: record.contexts, scales: record.scales } })); } catch {}
+    // Next shot (e.g. the same view without the board) keeps everything but the JPEG number
+    if (type === 'photo') try { sessionStorage.setItem('fw:prefill', JSON.stringify({ type, fields: { subject: record.subject, contexts: record.contexts, facing: record.facing, scales: record.scales, recorder: record.recorder } })); } catch {}
     location.hash = `#/p/${pid}/${type}/new`; if (isNew) route();
   };
   const del = document.getElementById('del');
