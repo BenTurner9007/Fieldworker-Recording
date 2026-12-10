@@ -1,0 +1,665 @@
+# Fieldworker Recording: project overview and technical reference
+
+> Copyright © 2026 Ben Turner. All rights reserved (see `LICENSE`).
+> This document describes the system as of service-worker release **v46** (December 2026).
+> For day-to-day setup steps, see `README.md`. This file explains **what the system is, how it fits together and why it is built the way it is**.
+
+---
+
+## Contents
+
+1. [What it is](#1-what-it-is)
+2. [The four parts of the system](#2-the-four-parts-of-the-system)
+3. [Design principles](#3-design-principles)
+4. [The app: architecture](#4-the-app-architecture)
+5. [Record types and the schema](#5-record-types-and-the-schema)
+6. [Recording features in detail](#6-recording-features-in-detail)
+7. [Numbering: registers, blocks and renumbering](#7-numbering-registers-blocks-and-renumbering)
+8. [Stratigraphy and the Harris matrix](#8-stratigraphy-and-the-harris-matrix)
+9. [Offline storage and sync](#9-offline-storage-and-sync)
+10. [The database (Supabase / PostgreSQL)](#10-the-database-supabase--postgresql)
+11. [The GIS side (`gis` schema)](#11-the-gis-side-gis-schema)
+12. [The Site plan tab](#12-the-site-plan-tab)
+13. [Two-way links between records and shapes](#13-two-way-links-between-records-and-shapes)
+14. [QGIS, QField and QFieldCloud](#14-qgis-qfield-and-qfieldcloud)
+15. [Security model](#15-security-model)
+16. [Exports and getting data out](#16-exports-and-getting-data-out)
+17. [Accessibility and field usability](#17-accessibility-and-field-usability)
+18. [Deployment, updates and testing](#18-deployment-updates-and-testing)
+19. [File map](#19-file-map)
+20. [History of the build](#20-history-of-the-build)
+21. [Known limits and possible next steps](#21-known-limits-and-possible-next-steps)
+
+---
+
+## 1. What it is
+
+**Fieldworker Recording** is an offline-first Progressive Web App (PWA) for recording archaeological excavations on a phone or tablet. It is built around **UK single-context recording** and replaces the paper context sheet, the registers (contexts, interventions, small finds, bulk finds, samples, photos, drawings, trenches), the site diary and the staff timesheet.
+
+It is joined to a **PostGIS database on Supabase**. That database also holds the **survey layers** that the surveyor draws in **QGIS** and **QField**. The result is one system where:
+
+- **Field staff** record contexts, finds and samples on a phone, with or without signal.
+- **The surveyor** draws slots, levels, finds points, trenches and sections in QField or QGIS.
+- **Both sides see each other.** QGIS can label and style shapes by any field on the app's forms, and the app shows the site plan with every survey layer and lets staff check and correct it.
+
+The headline: **the app owns the records, QGIS and QField own the shapes, and Supabase is where they meet.**
+
+---
+
+## 2. The four parts of the system
+
+| Part | Runs on | Owns | Talks to |
+|---|---|---|---|
+| **Recording app** | Phone/tablet browser, installed to the home screen (PWA), hosted on GitHub Pages | Records: contexts, registers, diary, staff log, relationships, number blocks, matrix layout | Supabase over HTTPS (supabase-js): REST tables, Storage, RPC functions |
+| **Supabase** | Hosted PostgreSQL 15+ with PostGIS, Auth, Storage | Shared copy of everything: `public` schema (app records), `gis` schema (survey layers), `public.layer_styles` (QGIS styles), storage bucket `fieldwork-photos` | Everyone |
+| **QGIS** | Office PC | Shapes and styles | PostGIS directly through the Session pooler, via a `pg_service` entry |
+| **QField + QFieldCloud** | Field tablet + cloud sync service | Shapes drawn in the field | QFieldCloud syncs the tablet's offline edits into PostGIS |
+
+### Data flows (numbered as in the infographic)
+
+1. **Records sync up** (app → `public`): contexts, finds, samples, registers, diary, staff log and photo files. They queue on the phone and go when there is signal.
+2. **Site plan comes down** (`gis` → app): layers, styles and forms through `fw_site_layers`, `fw_site_styles` and `fw_gis_forms`. They are cached on the phone for offline use.
+3. **Edits from the phone** (app → `gis`): attribute edits (`fw_update_gis_feature`) and context labels (`fw_context_label`). These need signal. Saving or renumbering a record also updates the shapes that carry its number.
+4. **Joined inside the database** (`public` ↔ `gis`): `*_linked` views join every app field onto each survey layer. Triggers fill `fid`, `site_code` and the edit stamps.
+5. **QGIS edits the GIS**: shapes are drawn live as `qfield_editor`, and styles are saved to `layer_styles`.
+6. **QGIS reads the records**: through the `_linked` views (as `qfield_editor`), or through the `fw_*` export views (with the admin connection in the office).
+7. **Packaged for the field**: QFieldSync uploads the project to QFieldCloud. The `pg_service` text is stored as a cloud secret.
+8. **Tablet syncs**: QField works offline and syncs with QFieldCloud.
+9. **Cloud writes to the GIS**: QFieldCloud applies field edits to `gis`, stamped `QField (qfield_editor)`.
+
+A visual version is the **Fieldwork Data Flow** infographic (a claude.ai artifact).
+
+---
+
+## 3. Design principles
+
+- **Offline first.** Every save goes to the phone's IndexedDB first. The network is an optimisation, not a requirement. The only exceptions are direct GIS writes from the app (attribute edits and labels), which must be live because the GIS has its own offline copy in QField.
+- **One source of truth for each thing.**
+  - Records live in `fw_records`. Shapes live in `gis.*`.
+  - Location comes **only** from the survey (GPS logging was removed from the app in v39). Levels come from the survey too, which is why the context sheet has no "top level" field.
+  - Features are numbered on the site plan (`site_plan.feature_no`), not in the app (the feature register was removed in v45).
+- **Schema-driven forms.** Every form, list, CSV column and database view is generated from `js/schema.js`, so adding a field is a one-line change.
+- **No build step.** Vanilla JavaScript ES modules, one vendored library (`supabase-js`), and static hosting. The app can be audited and changed without a toolchain.
+- **Guide, don't block.** Quality prompts list what is worth a second look, but "OK" saves anyway. Typing over a helper's output is always allowed.
+- **Least privilege.** The `gis` schema is never exposed to the app's REST API. The app reaches it only through `SECURITY DEFINER` functions that check team membership. QGIS and QField use a restricted login.
+- **Keep history.** Deletes are soft (`deleted = true`). Interpretation changes keep the earlier versions. Every write is stamped with who made it and when.
+- **Plain language and low cognitive load.** Short labels, sentence-style stratigraphy, picture helpers, big touch targets and colour-vision modes.
+
+---
+
+## 4. The app: architecture
+
+### Technology
+
+| Concern | Choice |
+|---|---|
+| Language | Vanilla JavaScript (ES modules), HTML, CSS. No framework |
+| Routing | Hash router in `js/app.js` (`#/project/<id>/context/<recordId>` style) |
+| Local storage | IndexedDB (`fieldworker-recording`, version 2) through a small wrapper (`js/db.js`) |
+| Offline shell | Service worker `sw.js`, cache-first, versioned cache `fieldworker-<VERSION>` |
+| Backend client | `supabase-js` (vendored at `js/vendor/supabase.js`, MIT) |
+| Map rendering | Hand-written SVG renderer in `js/plan.js` with a QGIS QML style interpreter (`js/qgis-style.js`) |
+| Coordinates | British National Grid (EPSG:27700) throughout. `js/osgb.js` holds a WGS84 → OSGB36 Helmert transform plus Transverse Mercator (kept for grid references) |
+| Hosting | GitHub Pages (static) |
+
+### Module responsibilities
+
+- **`app.js`** (about 1,760 lines): screens, forms, lists, the context sheet, registers, the matrix screen, team screens, exports, the update prompt and "Save & new".
+- **`schema.js`**: record types, fields, word lists (`VOCAB`), relationship reciprocals (`RECIPROCAL`), and which relationships mean "later than" (`LATER_THAN = ['above','cuts','fills']`).
+- **`db.js`**: IndexedDB stores and bookkeeping (`dirty`, `deleted`, `updated`, `updatedBy`).
+- **`sync.js`**: authentication, the push/pull sync loop, Storage uploads, GIS RPC calls, and the queue of pending GIS edits.
+- **`plan.js`** (about 1,000 lines): the Site plan and trench plan (pan/zoom, layers, selection, attribute editing, context-label placing).
+- **`qgis-style.js`**: draws symbols and labels from a saved QGIS style (parsed to JSON by `fw_site_styles`). It handles fills, lines, dashes, markers, categorised renderers and label expressions.
+- **`shape-fields.js`**: the field mapping between shape attributes and app records, in both directions, plus geometry measures.
+- **`matrix.js`**: stratigraphic checks and the Harris matrix layout.
+- **`numbers.js`**: number blocks and next-number logic.
+- **`helpers.js`**: the recording helpers (colour, inclusions, cut profile pictures), the context picker and the photo board.
+- **`export.js`**: CSV, a ZIP writer (with its own CRC32), JSON backup and restore.
+
+### Form field options (schema)
+
+Each field is `{ key, label, type, ... }` with these options:
+
+| Option | Meaning |
+|---|---|
+| `type` | `text`, `textarea`, `number`, `select`, `date`, `checkbox`, `ref` (a number that must come from another register), `contextRef` |
+| `refType` | For `ref`: which register (e.g. `'intervention'`, `'trench'`) |
+| `options` | Choices for `select` |
+| `list` | A `<datalist>` id for suggestions (e.g. `period-list`, `object-list`, `area-list`, `camera-list`) |
+| `wide` | Takes the full form width |
+| `hint` | Placeholder / helper text |
+| `showIf` | A predicate, e.g. `isCut`, `isDeposit`, `isMasonry`, so the sheet changes with the context type |
+| `hidden` | Kept in the data and exports but not shown (e.g. `context.feature`) |
+| `required` | Must be filled to save |
+| `section` | Starts a new fieldset heading |
+
+Type-level options: `label`, `plural`, `prefix` (e.g. `SF`, `D`), `startNumber`, `blockSize` (0 = no blocks), `runField` (numbers run per value of this field, e.g. photos per camera), `numberLabel`, `uniqueKey`, `summary(r)` and `name(r)`.
+
+---
+
+## 5. Record types and the schema
+
+| Type | Number | Purpose | Notable fields |
+|---|---|---|---|
+| **Trench** | Trench no. (block 10) | Evaluation trench form | Type, purpose, length/width/area/max depth, orientation, topsoil/subsoil depth, ground level and top of natural (m OD), natural geology, machine, date opened, archaeology present/recorded, backfilled, description |
+| **Context** | e.g. 1001 (block 100) | The single-context sheet | Type (cut / fill / layer / deposit / masonry…), trench, area, intervention, hidden feature, colour, composition, compaction, inclusions (deposits); shape in plan, sides, base, breaks of slope, orientation (cuts); materials, bond, bonding (masonry); dimensions; description; interpretation; confidence, basis and reflection; method; dating evidence; relationships; recorder/date/notes |
+| **Intervention** | Register (block 20) | A slot or excavation through a feature | Feature no. (plain text matching QGIS `feature_no`), type, trench/area, % excavated, orientation, description |
+| **Small find** | `SF` + n (block 50) | Individually numbered and surveyed finds | Context (required), material, object (FISH list), fragment count, field period, bagged & labelled, description |
+| **Bulk find** | None of its own | Bulk finds by context and finds type | Context, finds type/material, count, weight. Keyed as "Context 1001 · Pottery" |
+| **Sample** | Register (block 20) | Environmental and other samples | Type, context, tubs, volume, purpose… |
+| **Photo** | Camera's **JPEG number** (no blocks) | DSLR photo register | Camera, subject, contexts shown, facing (optional, not on the board), scales, recorder, date |
+| **Drawing** | `D` + n (block 20) | Drawing register | Type (plan/section/elevation/profile), scale, sheet, contexts shown, description |
+| **Diary** | None | Site diary (several a day) | Name, date, time, area, notes, weather, ground conditions, visitors, H&S, delays, ⚑ follow-up for the PM |
+| **Staff log** | None, one per day | Supervisor/admin-only timesheet | Supervisor, site hours, unpaid break, staff present (name, role, in/out, notes), hours totalled. **Copy attendance** from the last log |
+
+The **Feature** register was removed in v45. Old feature records are hidden, not deleted (they remain in `fw_records` with `type = 'feature'`).
+
+---
+
+## 6. Recording features in detail
+
+### The context sheet
+
+- **Type-aware.** Cut fields only show for cuts, deposit fields for deposits, and masonry fields for masonry (`showIf`).
+- **Trench / Area / Intervention.**
+  - **Trench** is a register reference: a new number offers to check it out of the register.
+  - **Area** suggests the open areas, and matches `limit_of_excavation.area_no` in QGIS.
+  - **Intervention** picks from the register, and typing an unissued number offers to check it out.
+- **Feature no.** is hidden on the context and filled from the intervention, so it still reaches QGIS as `context_feature`.
+- **Finds and samples come from their own forms.** The sheet lists its small finds, bulk finds and samples, with **+ Small find / + Bulk find / + Sample** buttons. These open a prefilled form and return to the context on save. The database and QGIS also get `small_finds`, `bulk_finds` and `samples` lists on the context.
+- **Photos.** The sheet lists the shot IDs that show it (e.g. `4512 · cam 1`) with a **+ Photo** button.
+- **Interpretive confidence.** Certain / Probable / Possible, plus *why* (the evidence) and *what would change it*.
+- **Interpretation history.** When the interpretation, confidence or reasoning changes, the earlier version is kept with date and recorder, shown under *Earlier interpretations*, and exported as `interpretation_history`.
+- **Quality prompts.** On save, a thin record is listed for a second look. Examples:
+  - a deposit with no colour or inclusions;
+  - a cut without shape, sides or base;
+  - a very short description;
+  - no interpretation, confidence or relationships.
+
+  *OK* saves anyway, and the same list isn't asked again.
+- **Word lists.** Periods suggest Historic England FISH periods, and *Object* suggests FISH object terms. Free text is still allowed, and the form says whether a value is a listed term (`VOCAB` in `schema.js`).
+
+### Recording helpers (v42, `js/helpers.js`)
+
+Each helper opens in a `<details class="builder">` under its box. It fills the box, which can still be typed over.
+
+- **Colour.** Shade (`light / mid / dark`), tone (`greyish, brownish, reddish, yellowish, orangey, greenish, bluish, blackish`) and base colour, with a rough RGB preview swatch. Example result: "mid greyish brown".
+- **Inclusions.** Frequency (`rare … abundant`), size (`flecks, <20 mm, 20–60 mm, >60 mm`), shape (`rounded … angular`) and material, then **＋ Add** for each kind. Example result: "occasional sub-angular flint <20 mm, rare charcoal flecks". **None** writes "none", and **Clear box** empties it.
+- **Cut profile pictures.** Small SVG drawings for shape in plan, sides (angle + form), base, and the top and bottom breaks of slope.
+
+### Photo register and photo board (v43–v44)
+
+- **The register logs the shots, and the pictures stay on the camera.** The record number is the camera's **JPEG number**.
+  - **Numbering.** Numbers run per camera (`runField: 'camera'`). Leading zeros are kept (0101 → 0102), and 9999 rolls over to 0001.
+  - **Duplicates.** `uniqueKey` treats 0101 and 101 as the same shot on a camera, and blocks duplicates.
+- **Contexts shown.** Tick contexts off the register (`contextPicker`), with a filter by number, type or interpretation.
+  - The chosen ones show as chips in **[cut] / (deposit)** brackets, with × to remove. `ctxLabel` returns `[n]` for cuts and `(n)` otherwise.
+  - The box stores a sorted list (`"1003, 1004"`), and typing still works.
+- **Photo board.** A live drawing of the whiteboard as it should be written: site code, trench/area, contexts in bracket format, date and scales. A checklist sits under it:
+  - **Two shots:** the 1st with the board, the 2nd the same view without it.
+  - **North arrow out, pointing north.**
+  - The scale is in shot, with no tools or clutter.
+  - The JPEG number matches.
+- **Save & new** keeps the subject, contexts, facing, scales and recorder, and moves the camera to its next number, so the board-less second shot takes one tap.
+
+### Bag and tub labels
+
+Pictures show exactly how to label each container:
+
+- **Small finds bags:** the SF number in a triangle; find type then count on the bottom strip.
+- **Bulk finds bags:** the context in round brackets, e.g. `(1000)`; fragment count as `X1, X2…`; and the date.
+- **Sample tubs:** Tyvek bucket labels with the sample type (Bulk (environmental) shown as "Bulk").
+
+### Site diary and staff log
+
+- **Diary.** Open to everyone, several entries a day. The **⚑ follow-up** flag is for the project manager.
+- **Staff log.** Supervisors and admins only, enforced in the database (`fw_is_supervisor()` in the RLS policy on `fw_records`). Exported as `fw_staff_log`, `fw_staff_attendance` (one row per person per day) and a Staff log CSV.
+
+---
+
+## 7. Numbering: registers, blocks and renumbering
+
+- **Registers issue numbers in order.** `numbers.js` finds the first number after everything used and after every block, and it never picks a number inside someone else's block.
+- **Number blocks** (`project.blocks = [{ id, type, from, to, who, issued }]`) work like handing a supervisor a block of the paper register.
+  - **Issuing.** **More → Number blocks** issues one person a block in **every register at once**: contexts 100, small finds 50, trenches 10, the rest 20. Photos are excluded, because the camera numbers them.
+  - **How phones use them.** Blocks sync with the project, and each phone numbers from its own person's block. That means two people working offline cannot collide.
+  - **In the number box.** It shows which block a number comes from and how many are left. It warns, and asks again at save, if a number comes from another person's block.
+- **Duplicates** from two offline phones are flagged in the list.
+- **Renumbering:** change the number and save. Everything pointing at the old number is listed to carry across:
+  - finds, samples, bulk finds and drawings;
+  - other contexts' relationships;
+  - **survey shapes in `gis`** carrying that number (including `context_labels`).
+
+  If the old number is a duplicate, nothing is pre-ticked, so you choose what belongs to this record.
+
+---
+
+## 8. Stratigraphy and the Harris matrix
+
+### Relationships
+
+- **Read as a sentence:** *Context 1001* **is ABOVE** *context 1000*, **is BELOW** *1002*. The other types are CUTS, CUT BY, FILLS, FILLED BY, ABUTS and SAME AS.
+- **Two-way.** Saving "1001 fills 1000" gives 1000 "filled by 1001" automatically (`RECIPROCAL`).
+- **Certainty.** Each relationship can be marked **probable** or **possible** (tap the chip). Both ends carry the same certainty.
+
+### The matrix (`js/matrix.js` + drawing in `app.js`)
+
+1. **"Same as" groups.** Contexts recorded as the same are merged with union-find (path compression; the lowest number is kept as the root). They draw as one box, e.g. `[1006] = [1010]`, so relationships on either number place them together.
+2. **Edges.** "Later than" edges come from `LATER_THAN` (above, cuts, fills) and their reciprocals.
+3. **Checks.**
+   - **Loops**, found by DFS (including those created through "same as").
+   - **Missing contexts**: referenced but not recorded.
+   - **Relationships still to confirm** (probable or possible).
+4. **Transitive reduction.** Only direct links are drawn. If A > B > C, the A–C line is dropped.
+5. **Layering.** Latest is at the top.
+   - **Pull-down layering** (v41): each node sits one row above its highest child (min child depth − 1), and empty rows are removed. Short chains don't float at the top.
+   - **Waypoints for long lines** (v41): an edge spanning several rows gets invisible dummy nodes (`~line~row`) in each row between. The line is routed through them, so it never passes behind an unrelated box. Without this, a long 1003 → 1002 line once crossed 1013's row and looked like a false link.
+   - **Ordering:** barycentric ordering (several sweeps down and up, using up/down adjacency maps) reduces crossings.
+6. **Drawing.**
+   - **Symbols.** Cuts show in `[ ]`, deposits in `( )`, and probable or possible links are dashed.
+   - **Draggable boxes** (v38). Lines follow a dragged box. The layout is saved on the project (`matrixLayout`) and syncs to the team. **Reset layout** returns to automatic.
+
+     A saved drag can hold an old layout in place (this is what kept the 1003/1013 problem visible until reset).
+
+---
+
+## 9. Offline storage and sync
+
+### IndexedDB stores (`db.js`)
+
+| Store | Key | Contents |
+|---|---|---|
+| `projects` | `id` | `{ id, siteCode, name, blocks, matrixLayout, ... }` |
+| `records` | `id` (indexes `projectId`, `[projectId,type]`) | `{ id, projectId, type, number, ...fields }` |
+| `files` | `id` (index `recordId`) | Photo blobs: `{ id, recordId, projectId, blob, name, mime, path }` |
+| `layers` | `siteCode` | Cached GIS layers for the Site plan: `{ siteCode, layers, fetched }` |
+
+Every item carries `updated` (ISO time), `updatedBy` (email), `dirty` (not yet uploaded) and `deleted` (soft delete waiting to sync).
+
+### The sync loop (`sync.js`)
+
+- **Triggers.**
+  - `syncSoon()` runs 1.5 s after an edit, which batches quick saves.
+  - `syncNow()` runs on demand, on coming online and when the app becomes visible.
+  - Auto-sync also runs on a timer while open.
+  - Only one sync runs at a time; a request made during a run queues one more.
+- **Push.**
+  - Dirty `projects` and `records` are upserted in chunks of 200 to `fw_projects` and `fw_records`.
+  - Then dirty files are uploaded to Storage at `fieldwork-photos/<projectId>/<recordId>/<fileId>.<ext>`, and their `fw_files` row is upserted.
+  - An item is marked clean only if it wasn't edited again during upload.
+- **Pull.**
+  - For each table, rows with `synced_at > cursor − 2 min` are fetched in pages of 1,000, ordered by `synced_at`. The 2-minute overlap catches slow commits.
+  - Rows are applied unless the local copy is dirty and newer.
+  - Deleted rows are removed locally.
+  - The cursor is stored per table.
+- **Then, in the same run:**
+  1. pending GIS value edits are flushed (`flushGisPending`);
+  2. the site layers of every project are refreshed (at most every 10 minutes unless forced).
+- **Conflict rule: last edit wins.** The database trigger `fw_on_write` refuses an update whose `updated_at` is older than the stored one. That way, a phone that was offline all day can't overwrite newer work. It also stamps `synced_at` and `synced_by` (from the JWT email).
+- **Status chip** (top right): **✓ Synced**, **↑ 3 to sync**, **Offline · 3** or an error.
+
+### Single-device mode
+
+If `config.js` is empty, there is no sign-in and no sync. Data stays on the device until exported.
+
+---
+
+## 10. The database (Supabase / PostgreSQL)
+
+### Core tables (`supabase/schema.sql`)
+
+| Table | Columns |
+|---|---|
+| `fw_team` | `email`, name, initials, role (`admin` / `supervisor` / member) |
+| `fw_projects` | `id`, `site_code`, `name`, `data jsonb`, `deleted`, `updated_at`, `updated_by`, `synced_by`, `synced_at` |
+| `fw_records` | `id`, `project_id`, `type`, `number`, `data jsonb`, legacy `latitude/longitude/easting/northing`, generated `geom Point 27700`, `deleted`, stamps |
+| `fw_files` | `id`, `record_id`, `project_id`, `path` (in the `fieldwork-photos` bucket), `name`, `mime`, `deleted`, stamps |
+
+- **Record storage.** Each record keeps all its fields in `data` (JSON). The `fw_*` views flatten them into ordinary columns.
+- **Indexes:** `(project_id, type)`, `synced_at` on each table, `record_id`, and GiST on `geom`.
+- **Helper functions:** `fw_is_member()`, `fw_is_admin()`, `fw_is_supervisor()`, all based on `auth.jwt() ->> 'email'` and `fw_team`.
+- **Row-level security** is on every table:
+  - the team reads the team, and admins manage it;
+  - the team can do everything on projects, records and files;
+  - except that staff-log records are visible only to supervisors and admins.
+- **Storage policies:** team members can read, add, change and remove objects in `fieldwork-photos`. The bucket is private.
+
+### Export views (`supabase/views.sql`, generated)
+
+`views.sql` is **generated by `tools/make-views.mjs` from `schema.js`**. It flattens `data` into one typed column per form field. All views are `security_invoker = true`, so RLS still applies.
+
+- `fw_trenches`, `fw_contexts`, `fw_interventions`, `fw_finds`, `fw_bulk_finds`, `fw_samples`, `fw_photos`, `fw_drawings`
+- `fw_features` (legacy)
+- `fw_relationships`: one row per relationship, for matrix tools
+- `fw_photo_files`: one point per stored image, for older in-app photos
+- `fw_site_diary`, `fw_staff_log` and `fw_staff_attendance` (`site-diary.sql`)
+
+After changing `schema.js`, run `node tools/make-views.mjs`, then run the new `views.sql`. It ends by rebuilding the linked views.
+
+---
+
+## 11. The GIS side (`gis` schema)
+
+### Layers
+
+These are the survey layers, drawn in QGIS/QField. All are in EPSG:27700, and each has `fid`, `geom`, `site_code`, `edited_by` and `edited_at`.
+
+| Layer | Geometry | Key attribute(s) |
+|---|---|---|
+| `excavated_slots` | Polygon | `intervention_no`, `context_no` |
+| `limit_of_excavation` | Polygon | `area_no` (= context **Area**) |
+| `trench_location` | Polygon | `trench_no` |
+| `watching_brief_area_monitored` | Polygon | — |
+| `site_plan` | Polygon/line | `feature_no` |
+| `plan_digitisation_template` | Line | Plan lines |
+| `section_drawing_template` | Line | Section lines |
+| `break_of_slope` | Line | — |
+| `levels` | Point | `height`, `context_no` |
+| `context_labels` | Point | `context_no`, `notes` (new in v40) |
+| `drawing_points` | Point | `drawing_no` |
+| `small_finds` | Point | `find_no` |
+| `bulk_finds` | Point | `context_no`, finds type |
+| `enviro_samples` | Point | `sample_no` |
+| `ground_control_points` | Point | `point_no` |
+| `site_boundary` | Polygon | `site_code` (the red line) |
+
+New tables with a `site_code` column are picked up automatically by the app (`fw_site_layers` is generic).
+
+### Triggers on every layer
+
+| Trigger | Set up by | What it does |
+|---|---|---|
+| `fw_fill_fid` | `gis-fid.sql` (`gis.fw_autonumber_fids()`) | Fills `fid` from a sequence when the client leaves it empty. QFieldCloud needs this to add shapes |
+| `fw_gis_stamp` | `gis-edit.sql` | Sets `edited_at = now()` and `edited_by` (see below) |
+| `fw_site_code_from_boundary` | `site-boundary.sql` | A shape inside a `site_boundary` polygon takes its site code (the smallest boundary wins). Moving a boundary re-codes its shapes (`fw_boundary_recode`) |
+
+**Edit stamp logic** (`public.fw_gis_stamp`). A name set by the client is kept: for example, the QGIS default value `@user_full_name` with "apply on update". Otherwise the stamp is chosen in this order:
+
+1. the app editor's name, from the session setting `fw.editor` (set by the RPCs);
+2. **"QGIS / database"** if the user is `postgres`;
+3. **"QGIS desktop (qfield_editor)"** if `application_name` contains "desktop";
+4. **"QField (qfield_editor)"** otherwise.
+
+### Styles
+
+- **Storage.** QGIS saves styles to `public.layer_styles` (*Save as Default → Datasource Database*). The QML XML is stored there.
+- **Reading them.** `fw_site_styles()` parses each layer's renderer and symbols into JSON (via `fw_qgis_symbol`) for the app.
+- **Helper functions** keep QML edits scriptable and repeatable:
+  - `gis.fw_set_label(qml, expr, is_expr)` and `gis.fw_label_xml`;
+  - `gis.fw_form_field`, `gis.fw_drop_form_field` and `gis.fw_set_alias`.
+- **The context-labels style** is a small grey dot with a bold `context_no` label and a white halo. The dot is there so the point can be tapped and moved.
+
+### Linked views (`supabase/linked-views.sql`)
+
+`gis.fw_build_linked_views()` builds a `gis.<layer>_linked` view for every layer that carries a record number. Each view has **every field of every app form** joined on, with column names prefixed by type: `context_colour`, `find_material`, `intervention_percent_excavated`, `trench_depth_max`…
+
+- **Whole chain.** A small find carries its find record, its context, and that context's intervention, feature and trench.
+- **`<type>_recorded`** is a boolean that is true when the app has the record. Style "surveyed but not recorded yet" from it.
+- **Measures:** polygons get `area_m2` and lines get `length_m`.
+- **Slots repeat once per context.** `excavated_slots_linked` gives one row per context dug in the slot: its own `context_no` plus every app context with that intervention. `fid = slot fid × 1000 + n`, so it stays unique (QGIS and QField require that), and `slot_fid` keeps the original.
+- **Other layers:**
+  - `site_plan_linked.slot_contexts` and `slot_interventions` list the contexts and interventions in slots crossing each feature.
+  - `limit_of_excavation_linked` gives `contexts_in_area` and `contexts_recorded`.
+  - `drawing_points_linked.drawing_contexts` comes from the drawing record.
+  - `bulk_finds_linked` totals bulk finds (`bulk_recorded`, `bulk_materials`, `bulk_count`, `bulk_weight_g`).
+- **Bulk finds type mapping** (`gis.fw_bulk_survey_type`): Animal / Human / Burnt bone → **Bone**; Flint / Burnt flint → **Lithic**; Iron → **Metal**; Slag → **Industrial Residue**; anything else → **Unsure**.
+- **How the views read app data.** They read through **private copies** of the export views in schema `fw_private`. That lets `qfield_editor` read the linked views without access to the app's own tables.
+- **Styles follow.** `gis.fw_copy_linked_styles()` copies each base layer's default style to its `_linked` view. The trigger `fw_layer_style_follow` on `layer_styles` re-copies whenever a base style is saved.
+- **Rebuild:** `select gis.fw_build_linked_views();`
+
+### Context labels (`supabase/context-labels.sql`, v40 + v46)
+
+- **Table** `gis.context_labels`:
+  - `fid` (identity), `geom Point 27700`, `context_no varchar(20)`, `notes`, `site_code`, `edited_by`, `edited_at`;
+  - GiST index, the three standard triggers, and grants to `qfield_editor`;
+  - a default style and form in `layer_styles`, and a `context_labels_linked` view.
+- **RPC** `public.fw_context_label(p_site_code, p_action, p_fid, p_context_no, p_x, p_y)`:
+  - `SECURITY DEFINER`, and requires `fw_is_member()`;
+  - sets `fw.editor` to the team member's name;
+  - checks the point is inside the British National Grid range;
+  - actions are `add`, `move` and `delete`;
+  - returns `{ props, geom }`, or null for delete;
+  - `EXECUTE` is granted to `authenticated` only.
+- **Renumbering** a context in the app renumbers its labels.
+
+---
+
+## 12. The Site plan tab
+
+`js/plan.js` is a self-contained SVG map.
+
+- **Data.** `fw_site_layers(site_code)` returns GeoJSON-like features per layer (`SECURITY DEFINER`, members only, filtered by `site_code`).
+  - Layers are cached in IndexedDB (`layers` store) and refreshed at most every 10 minutes, or by **↻ Update layers**.
+  - The plan works fully offline from the cache.
+- **View.** Pan, pinch, wheel zoom, **＋ / －** and **Fit all**.
+  - **Scale range:** `K_MIN = 0.0002` px/m (the whole of Britain) to `K_MAX = 400` px/m.
+  - **Small features** become dots when too small to see, so far-away layers are easy to find.
+  - **Scale bar** uses "nice" lengths.
+- **Layer look.** `LOOK` gives each known layer a label, fallback colour, tag attribute and the zoom at which tags appear (`tagZoom`). The **QGIS styles** toggle draws with the saved QGIS style instead.
+- **Chips and finding.**
+  - **Chips** toggle layers, and **Zoom to…** jumps to one layer.
+  - **Find a feature:** pick a layer, then a feature (e.g. *Intervention 1*), and the map zooms to it with its card above the map.
+- **Tapping a feature.** Hit-testing uses point-in-ring, segment distance and point radius. The tapped feature opens a card with:
+  - its attributes, minus hidden ones like `fid`, `site_code` and the stamps;
+  - **link buttons** to the app record (context, find, sample, drawing, intervention, trench), returning to the same map view after saving;
+  - **＋ Create …** when the shape carries a number the app hasn't recorded;
+  - **Check out intervention** for an unissued intervention number;
+  - **✏️ Edit attributes**, which uses the same dropdowns as the QGIS form (`fw_gis_forms`) and saves via `fw_update_gis_feature`. Read-only fields include `easting`, `northing` and `area_m2`.
+- **Context labels from the app** (v46):
+  1. Tap the **tag button** (shown when sharing is on). A banner reads "Tap where the label goes" and the cursor becomes a crosshair.
+  2. Tap the map. A pending marker appears, and a small form asks for the **context number**, with a datalist of the app's contexts.
+  3. Use **Save to GIS**, **Pick another spot** or **Cancel**.
+  4. Tap an existing label for **✥ Move** (tap the new spot) or **Delete label** (asks to confirm).
+
+  `sync.contextLabel()` calls the RPC and patches the cached `layers.context_labels`, so the change shows at once. It needs signal.
+- **Trench plan.** The same renderer, embedded at the bottom of each trench form and zoomed to the trench.
+  - It lists what's inside the trench.
+  - **📐 Fill dimensions from the outline** uses the minimum rotated rectangle to give length, width, area and orientation.
+- **Colour-vision palettes** (`CVD_LOOK`, Okabe–Ito) with marker shapes and dashed lines.
+
+---
+
+## 13. Two-way links between records and shapes
+
+The mapping lives in `js/shape-fields.js`.
+
+### Shape → record
+
+These shape values are copied into the matching app record when it is created and on every later edit:
+
+| Shape | App record |
+|---|---|
+| `trench_no` | Trench |
+| `intervention_no`, `feature_no`, `context_no` | The same fields |
+| `height` | Level (m OD) for finds and samples |
+| Finds type | Material (or Object if it isn't a material) |
+| Sample type | Type |
+| Bucket count | No. of tubs |
+| Drawing sheet and type | Sheet and type |
+
+Some columns are never copied: `fid`, `id`, `site_code`, the stamps, `easting`, `northing`, `source_layer`, `import_note`, `last_user`, `area_m2` and `survey_date`.
+
+### Record → shape
+
+`recordToShapes(type, before, after, cache)` works out which shapes carry the record's number and what to change.
+
+- Edits go through `setGisValues`, and are **queued offline** and flushed at the next sync.
+- **Identity columns** (`find_no`, `sample_no`, `drawing_no`, `intervention_no`, `feature_no`) are only renumbered on shapes that *are* that record. Moving context 1000 to another intervention won't renumber the slot.
+- **Dropdown values QGIS doesn't list** are left alone.
+
+### Creation from shapes
+
+Typing a number into a shape's attributes that the app has no record for creates the record. It is prefilled with the shape's trench, intervention, feature and context.
+
+---
+
+## 14. QGIS, QField and QFieldCloud
+
+### Login: `qfield_editor` (`supabase/qfield-login.sql`)
+
+- A `LOGIN NOINHERIT` role. It can select, insert, update and delete on `gis` layers, and select on `_linked` views and `layer_styles`.
+- It **cannot** see the app tables, the team, or change structure or styles.
+- It is created **without a password**. The owner sets one in the Supabase SQL editor (`alter role qfield_editor password '…'`). The password is never shared in chat or committed.
+
+### Connection
+
+QFieldCloud needs IPv4, so connections go through the **Supabase Session pooler** (port 5432). The direct `db.<ref>.supabase.co` host is IPv6 only. A `pg_service.conf` entry looks like this:
+
+```
+[fieldwork]
+host=aws-1-eu-west-1.pooler.supabase.com
+port=5432
+dbname=postgres
+user=qfield_editor.<project-ref>
+password=…
+sslmode=require
+```
+
+- **QGIS:** a PostGIS connection with *Service* = `fieldwork` and no saved credentials, so no password is stored in the `.qgz`.
+- **QFieldSync:** editable layers are set to **Offline editing**; `_linked` views are set to **Copy** or left out.
+- **QFieldCloud:** **Secrets → pg_service** holds the same text. Then package.
+
+### Practical notes
+
+- **Loading styles.** QGIS loads a database style only when a layer is *added*. For a layer already in a project, use *Load Style → From database*.
+- **Edit names.** For QGIS/QField edits to carry a person's name, set the `edited_by` default to `@user_full_name` with *Apply default value on update*.
+- **`site_code`.** `tools/qgis-site-code-defaults.py` sets the `site_code` default from the site boundary on every layer in a project.
+- **ArcGIS Pro** can connect with the same details (*Insert → Connections → New Database Connection → PostgreSQL*).
+
+---
+
+## 15. Security model
+
+| Who | How they authenticate | What they can reach |
+|---|---|---|
+| Field staff (app) | Supabase Auth, email + password. Public sign-up is **off**; admins add people to `fw_team` and Auth | `public` app tables via RLS (team members only); staff logs only if supervisor or admin; `gis` **only through** `fw_site_layers`, `fw_site_styles`, `fw_gis_forms`, `fw_update_gis_feature` and `fw_context_label` |
+| QGIS / QField / QFieldCloud | `qfield_editor` via `pg_service` (password held in the service file and the QFieldCloud secret) | `gis` layers (edit), `_linked` views and styles (read) |
+| Office admin | `postgres` | Everything. **Never** used in a field project |
+
+Other points:
+
+- **What the app holds.** It contains only the Supabase URL and the **anon/publishable** key (`config.js`). That is safe to publish, because RLS and membership checks do the protecting. The service-role key is never used.
+- **The `gis` schema is not in the REST-exposed schemas.** Every RPC that touches it is `SECURITY DEFINER` with a fixed `search_path`, checks `fw_is_member()`, and is granted to `authenticated` only.
+- **Every write is attributed:** `synced_by` / `updated_by` on records, and `edited_by` / `edited_at` on shapes.
+- **Deletes are soft** for records. GIS deletes, such as a label, are real deletes, but they are stamped up to the point of deletion.
+
+---
+
+## 16. Exports and getting data out
+
+| Want | How |
+|---|---|
+| Register spreadsheets | App **Export** tab → CSV per record type (works offline), or the Supabase Table Editor on a `fw_*` view → Export CSV |
+| Full backup | App **Export → Full backup** (JSON including photos as data URLs), which can be imported on another device. **Do this daily**: browser storage can be cleared by the device |
+| Photos (older in-app images) | **Export → Download photos**: a ZIP named `SITE_P12_<id>.jpg`. In QGIS, add `fw_photo_files` with an Attachment widget pointing at the folder |
+| Matrix data | `fw_relationships` view |
+| Live GIS | `gis.*` and `gis.*_linked` in QGIS / ArcGIS Pro |
+| Staff hours | Staff log CSV, or `fw_staff_attendance` |
+| Raw | `fw_projects`, `fw_records`, `fw_files` and the `fieldwork-photos` bucket |
+
+---
+
+## 17. Accessibility and field usability
+
+- **Field layout** (v25 redesign):
+  - bottom navigation;
+  - full-screen plan;
+  - large touch targets;
+  - **sun mode**, a high-contrast theme for bright light;
+  - quicker forms with "Save & new".
+- **Colour vision modes** (More → Colour vision): red–green or blue–yellow safe palettes (Okabe–Ito) for warnings and the site plan. Marker shapes and dashed lines mean colour is never the only clue.
+- **Plain-language prompts.** Stratigraphy reads as sentences, helpers use pictures, and quality prompts suggest rather than block.
+- **Update prompt.** The app always checks the server for a new version and offers a reload, so phones don't stay on stale code.
+
+---
+
+## 18. Deployment, updates and testing
+
+- **Hosting:** GitHub Pages, deployed from the working branch, served as-is (`.nojekyll`).
+- **Releases.** Bump `const VERSION` in `sw.js` on every change (now **v46**). New JS files must be added to the service worker's `FILES` list (e.g. `helpers.js`). Installed apps pick up the new cache on the next launch, and the update prompt offers a reload.
+- **Local run:** `python3 -m http.server 8000`. There is no build step.
+- **Database changes** are kept as idempotent SQL files in `supabase/` and applied in the Supabase SQL editor or as migrations.
+  - **Order for a new database:** `schema.sql` → `views.sql` → `linked-views.sql` → `site-plan.sql` → `gis-edit.sql` → `gis-fid.sql` → `site-boundary.sql` → `qfield-login.sql` → `site-diary.sql` → `context-labels.sql` (plus `gis-tidy.sql` / `gis-forms-dec26.sql` for an existing survey).
+- **Testing.**
+  - **Browser:** headless Chromium (Playwright) against a local server with a **fake Supabase** client. Each feature is tested end-to-end with no page errors. Examples:
+    - matrix layout;
+    - helpers producing "mid greyish brown";
+    - the context picker giving "1003, 1004";
+    - Save & new carrying 0101 → 0102;
+    - adding, moving and deleting labels.
+  - **Database:** functions are tested inside transactions that are **rolled back**, with JWT claims set to a team member. Live data is never changed by tests.
+
+---
+
+## 19. File map
+
+| File | Purpose |
+|---|---|
+| `index.html`, `manifest.webmanifest`, `icons/` | App shell and PWA install metadata |
+| `config.js` | Supabase URL and anon key (empty = single-device mode) |
+| `sw.js` | Service worker: versioned offline cache |
+| `css/styles.css` | All styles, including sun mode, CVD, builders, whiteboard and plan banner |
+| `js/app.js` | Screens, forms, registers, matrix, team and exports UI |
+| `js/schema.js` | Record types, fields and word lists: **the place to customise** |
+| `js/db.js` | IndexedDB wrapper |
+| `js/sync.js` | Auth, sync, Storage and GIS RPCs |
+| `js/plan.js` | Site plan and trench plan |
+| `js/qgis-style.js` | QGIS style interpreter |
+| `js/shape-fields.js` | Shape ↔ record field mapping and geometry measures |
+| `js/matrix.js` | Stratigraphic checks and Harris matrix layout |
+| `js/numbers.js` | Number blocks |
+| `js/helpers.js` | Colour, inclusions and profile helpers; context picker; photo board |
+| `js/export.js` | CSV, ZIP and backup |
+| `js/osgb.js` | WGS84 → BNG and grid references |
+| `js/vendor/supabase.js` | supabase-js (MIT) |
+| `supabase/schema.sql` | Tables, team, RLS and storage policies |
+| `supabase/views.sql` | Generated export views |
+| `supabase/site-diary.sql` | Diary/staff-log views and supervisor policy |
+| `supabase/site-plan.sql` | `fw_site_layers`, `fw_site_styles`, `fw_qgis_symbol` |
+| `supabase/gis-edit.sql` | Edit stamps, `fw_gis_forms`, `fw_update_gis_feature` |
+| `supabase/gis-fid.sql` | `fid` autonumbering |
+| `supabase/site-boundary.sql` | Red-line boundary and site-code triggers |
+| `supabase/linked-views.sql` | `_linked` views and style copying |
+| `supabase/qfield-login.sql` | `qfield_editor` role |
+| `supabase/gis-tidy.sql`, `gis-forms-dec26.sql` | One-off tidy of the survey layers, forms and labels |
+| `supabase/context-labels.sql` | Context labels layer, style and `fw_context_label` RPC |
+| `tools/make-views.mjs` | Generates `views.sql` from `schema.js` |
+| `tools/qgis-site-code-defaults.py` | QGIS script: `site_code` defaults from the boundary |
+
+---
+
+## 20. History of the build
+
+57 commits, 25 November – 10 December 2026.
+
+| Date | Milestone |
+|---|---|
+| 25 Nov | Offline-first recording app; team sharing with Supabase sign-in and sync |
+| 28 Nov | GitHub Pages hosting; feature and intervention registers |
+| 29 Nov | Photo ZIP export; `fw_photo_files` for QGIS |
+| 7–8 Dec | **Site plan tab** with every QGIS layer and saved QGIS styles; attribute editing with edit stamps; find a feature; records ↔ shapes in both directions; create records from shapes; trench forms linked to `trench_location` with a trench plan; `_linked` views; `qfield_editor`; `fid` autonumbering; site boundary; **field usability redesign** (bottom nav, sun mode) |
+| 9 Dec | Bulk finds by context and type; interpretive confidence, quality prompts, interpretation history and FISH word lists; removal of top level; bag, tub and bucket label pictures; instant updates; **number blocks** and renumbering; DSLR photo register; licence and colour-vision modes |
+| 10 Dec | Site diary and staff log; QGIS desktop vs QField stamp; slot-per-context linked views; LOE areas; **Harris matrix** with same-as groups (v37) and draggable boxes (v38); **GPS removed** (v39); **context label layer** (v40); matrix long-line routing (v41); **recording helpers and photo board** (v42); photo register context picker (v43); two-shot instruction and Save & new (v44); **feature register removed** (v45); **context labels placed from the app** (v46) |
+
+---
+
+## 21. Known limits and possible next steps
+
+### Limits
+
+- **GIS writes from the app need signal.** They are not queued like records, because QField has its own offline copy and conflicts would be hard to resolve. Value changes caused by *record* edits **are** queued.
+- **Last edit wins** for records edited by two people at once. There is no field-level merge.
+- **Supabase free plan:**
+  - The project pauses after 7 days unused (open the dashboard to wake it). Phones keep everything meanwhile.
+  - Storage is about 1 GB (roughly 2,500 shrunk photos).
+- **Browser storage can be cleared** by the device, so a daily full backup is essential.
+- **QGIS styles in the app** cover the common renderers and symbols, not every QGIS feature (e.g. geometry generators).
+- **Legacy data.** Old feature records are hidden, not deleted. `fw_records` still has legacy lat/long/easting/northing columns, and `fw_features` remains as a view.
+
+### Possible next steps
+
+- A "with board / without board" field on photos.
+- Delete old feature records and drop the `fw_features` view.
+- Route matrix lines around manually dragged boxes.
+- Update the *Features list* document (context sheet field guide) for the v42–v46 changes.
+- Queue context-label edits offline, with a conflict check against QField edits.
