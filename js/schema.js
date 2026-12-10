@@ -322,7 +322,90 @@ export const TYPES = {
       common.recorder, common.date,
     ],
   },
+
+  // ---------- Site management (forms only: no numbers, no map) ----------
+  diary: {
+    label: 'Diary entry',
+    plural: 'Site diary',
+    view: 'fw_site_diary',
+    group: 'site',
+    prefix: '',
+    startNumber: 1,
+    noNumber: true,
+    blockSize: 0,
+    location: false,
+    name: (r) => `${niceDate(r.date)}${r.time ? ` ${r.time}` : ''} · ${r.recorder || '?'}`,
+    sort: (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.time || '').localeCompare(String(a.time || '')),
+    summary: (r) => [r.weather, r.followUp && '⚑ follow-up', clip(r.notes, 90)].filter(Boolean).join(' — '),
+    fields: [
+      { key: 'recorder', label: 'Name', type: 'text', required: true, hint: 'Your name' },
+      { key: 'date', label: 'Date', type: 'date', required: true },
+      { key: 'time', label: 'Time', type: 'time' },
+      { key: 'site', label: 'Site', type: 'text', readonly: true, wide: true },
+      { key: 'area', label: 'Area / trench', type: 'text', hint: 'Optional' },
+      { key: 'notes', label: 'Notes', type: 'textarea', wide: true, required: true, rows: 8, hint: 'What happened on site: progress, decisions, problems, anything worth remembering' },
+      { key: 'weather', label: 'Weather', type: 'select', options: ['Dry', 'Sunny', 'Overcast', 'Showers', 'Heavy rain', 'Windy', 'Frost / snow'], section: 'Conditions & issues' },
+      { key: 'ground', label: 'Ground conditions', type: 'select', options: ['Good', 'Wet', 'Waterlogged', 'Frozen', 'Dry / dusty'] },
+      { key: 'visitors', label: 'Visitors', type: 'textarea', wide: true, hint: 'Client, curator / monitor, public: who, when, what was discussed' },
+      { key: 'healthSafety', label: 'Health & safety', type: 'textarea', wide: true, hint: 'Incidents, near misses, new hazards' },
+      { key: 'delays', label: 'Delays or downtime', type: 'text', wide: true, hint: 'e.g. 2 h lost to rain, plant broke down' },
+      { key: 'followUp', label: '⚑ Needs follow-up by the project manager', type: 'checkbox', wide: true },
+    ],
+  },
+
+  staff: {
+    label: 'Staff log',
+    plural: 'Staff log',
+    view: 'fw_staff_log',
+    group: 'site',
+    supervisorOnly: true, // supervisors and admins only (also enforced in the database)
+    prefix: '',
+    startNumber: 1,
+    noNumber: true,
+    blockSize: 0,
+    location: false,
+    name: (r) => niceDate(r.date),
+    uniqueKey: (r) => String(r.date || ''), // one log per site per day
+    sort: (a, b) => String(b.date || '').localeCompare(String(a.date || '')),
+    summary: (r) => { const t = staffTotals(r); return [`${t.people} on site`, t.hours && `${t.hours} person-hours`].filter(Boolean).join(' — '); },
+    fields: [
+      { key: 'date', label: 'Date', type: 'date', required: true },
+      { key: 'site', label: 'Site', type: 'text', readonly: true },
+      { key: 'recorder', label: 'Supervisor', type: 'text', required: true },
+      { key: 'dayStart', label: 'Site day start', type: 'time', hint: '08:00' },
+      { key: 'dayEnd', label: 'Site day finish', type: 'time', hint: '16:30' },
+      { key: 'breakMins', label: 'Unpaid break (minutes)', type: 'number', hint: 'e.g. 30' },
+      { key: 'staff', label: 'Staff present', type: 'staff', wide: true },
+      { key: 'visitors', label: 'Visitors signed in', type: 'textarea', wide: true, hint: 'Name, organisation, time in / out', section: 'Visitors, briefing & notes' },
+      { key: 'briefing', label: 'Toolbox talk / briefing', type: 'text', wide: true, hint: 'e.g. Working near spoil heaps' },
+      { key: 'plant', label: 'Plant & operators', type: 'text', wide: true, hint: 'e.g. 13 t excavator, J. Smith' },
+      common.notes,
+    ],
+  },
 };
+
+export const STAFF_ROLES = ['Project officer', 'Supervisor', 'Archaeologist', 'Assistant archaeologist', 'Trainee', 'Specialist', 'Surveyor', 'Plant operator', 'Volunteer', 'Other'];
+
+/** "2026-12-09" → "Wed 9 Dec 2026" */
+export function niceDate(d) {
+  if (!d) return 'No date';
+  const t = new Date(`${d}T12:00:00`);
+  return isNaN(t) ? String(d) : t.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+}
+const clip = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + '…' : s || '');
+
+/** Hours worked by one person: out − in − the log's unpaid break. */
+export function staffHours(p, breakMins) {
+  const m = (t) => { const x = /^(\d{1,2}):(\d{2})/.exec(t || ''); return x ? +x[1] * 60 + +x[2] : null; };
+  const a = m(p.in), b = m(p.out);
+  if (a == null || b == null || b <= a) return 0;
+  return Math.max(0, (b - a - (Number(breakMins) || 0)) / 60);
+}
+export function staffTotals(r) {
+  const staff = (r.staff || []).filter((p) => p.name);
+  const hours = staff.reduce((t, p) => t + staffHours(p, r.breakMins), 0);
+  return { people: staff.length, hours: Math.round(hours * 4) / 4 };
+}
 
 export const PROJECT_FIELDS = [
   { key: 'siteCode', label: 'Site code', type: 'text', required: true, hint: 'e.g. ABC26' },

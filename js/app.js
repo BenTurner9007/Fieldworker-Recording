@@ -1,6 +1,6 @@
 // Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 import { db, uid, numericSort } from './db.js';
-import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName } from './schema.js';
+import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
 import { wgs84ToBNG, toGridRef } from './osgb.js';
 import { shapeFields, recordToShapes, measure } from './shape-fields.js';
 import { registerCSV, projectGeoJSON, projectBackup, importBackup, download, photosZip } from './export.js';
@@ -47,8 +47,17 @@ function fieldHTML(f, value) {
   let input;
   switch (f.type) {
     case 'textarea':
-      input = `<textarea id="${id}" name="${f.key}" rows="3"${hint}${req}>${esc(value)}</textarea>`;
+      input = `<textarea id="${id}" name="${f.key}" rows="${f.rows || 3}"${hint}${req}>${esc(value)}</textarea>`;
       break;
+    case 'staff': // list of people on site: drawn and kept in step by staffList()
+      return `<fieldset class="field wide staff-field" data-key="${f.key}"><legend>${esc(f.label)}</legend>
+        <input type="hidden" id="${id}" name="${f.key}" value="${esc(JSON.stringify(value || []))}">
+        <div class="row wrap staff-tools">
+          <button type="button" class="btn" id="staff-copy">⧉ Copy last attendance</button>
+          <button type="button" class="btn" id="staff-add">＋ Add person</button>
+        </div>
+        <ul class="staff-list" id="staff-list"></ul>
+        <p class="staff-total" id="staff-total"></p></fieldset>`;
     case 'select': {
       const sel = (cls = '') => `<select id="${id}" name="${f.key}"${cls}${req}><option value=""></option>${f.options
         .map((o) => `<option${o === value ? ' selected' : ''}>${esc(o)}</option>`)
@@ -71,7 +80,7 @@ function fieldHTML(f, value) {
       input = `<input id="${id}" name="${f.key}" type="text" inputmode="numeric" list="${f.refType}-list" autocomplete="off" value="${esc(value)}"${hint}${req}>`;
       break;
     default:
-      input = `<input id="${id}" name="${f.key}" type="${f.type}" value="${esc(value)}"${f.list ? ` list="${f.list}" autocomplete="off"` : ''}${hint}${req}>`;
+      input = `<input id="${id}" name="${f.key}" type="${f.type}" value="${esc(value)}"${f.list ? ` list="${f.list}" autocomplete="off"` : ''}${f.readonly ? ' readonly tabindex="-1" class="ro"' : ''}${hint}${req}>`;
   }
   return `<div class="field${f.wide ? ' wide' : ''}${f.type === 'number' ? ' num' : ''}" data-key="${f.key}"><label for="${id}">${esc(f.label)}${f.required ? ' *' : ''}</label>${input}</div>`;
 }
@@ -111,12 +120,18 @@ function readForm(form, fields, target) {
   for (const f of fields) {
     const el = field(form, f.key);
     if (!el) continue;
-    if (f.type === 'checkbox') target[f.key] = el.checked;
+    if (f.type === 'staff') { try { target[f.key] = JSON.parse(el.value || '[]'); } catch { target[f.key] = []; } }
+    else if (f.type === 'checkbox') target[f.key] = el.checked;
     else if (f.type === 'number') target[f.key] = el.value === '' ? '' : Number(el.value);
     else target[f.key] = el.value.trim();
   }
   return target;
 }
+
+// Supervisor-only registers (the staff log): supervisors and admins. With no
+// cloud sync there is only one user, so everything shows. The database enforces it too.
+const isSupervisor = () => !cloud.enabled || ['supervisor', 'admin'].includes(cloud.member?.role);
+const canSee = (type) => !!TYPES[type] && (!TYPES[type].supervisorOnly || isSupervisor());
 
 // Who is using this phone (initials): number blocks are issued to initials
 const me = () => cloud.member?.initials || pref.get('recorder') || '';
@@ -252,7 +267,9 @@ async function viewProject(pid, tab) {
   const project = await db.get('projects', pid);
   if (!project || project.deleted) return notFound();
   if (tab === 'export') tab = 'more';
+  if (TYPES[tab] && !canSee(tab)) tab = 'records';
   tab = TYPES[tab] || ['records', 'more', 'matrix', 'plan'].includes(tab) ? tab : pref.get('tab', 'records');
+  if (TYPES[tab] && !canSee(tab)) tab = 'records';
   if (!TYPES[tab] && !['records', 'more', 'matrix', 'plan'].includes(tab)) tab = 'records';
   pref.set('tab', tab);
   // A register list goes back to the record tiles; the tiles go back to the projects
@@ -288,12 +305,17 @@ function renderTiles($el, project, counts) {
       <div><strong>${esc(project.name)}</strong><small>${esc([project.ngr, project.projectType].filter(Boolean).join(' · '))}</small></div>
       <a class="btn" href="#/project/${pid}">Edit</a>
     </div>
-    <ul class="tiles">${Object.entries(TYPES).map(([t, d]) => `
+    ${tiles(Object.entries(TYPES).filter(([t, d]) => !d.group && canSee(t)))}
+    <h2 class="sect-title">Site diary &amp; staff</h2>
+    ${tiles(Object.entries(TYPES).filter(([t, d]) => d.group === 'site' && canSee(t)))}`;
+  function tiles(list) {
+    return `<ul class="tiles">${list.map(([t, d]) => `
       <li class="tile">
         <a class="tile-main" href="#/p/${pid}/${t}"><span class="tile-n">${counts[t]}</span><span class="tile-l">${esc(d.plural)}</span></a>
         <a class="tile-add" href="#/p/${pid}/${t}/new" aria-label="New ${esc(d.label.toLowerCase())}">＋</a>
       </li>`).join('')}
     </ul>`;
+  }
 }
 
 // More: project settings, sun mode, team and the exports
@@ -473,16 +495,19 @@ function renderList($el, project, type, records) {
   const def = TYPES[type];
   // Two people on different phones can give out the same number while offline.
   // (Bulk finds have no number: a repeat is the same context and finds type twice.)
-  const key = (r) => (def.uniqueKey ? recName(type, { ...r, number: /^\d+$/.test(String(r.number).trim()) ? Number(r.number) : r.number }) : def.noNumber ? recName(type, r) : r.number);
+  // Diary entries can repeat (several people, several times a day): no duplicate check
+  const noDupes = def.noNumber && !def.uniqueKey && type !== 'bulk';
+  const key = (r) => (noDupes ? r.id : def.uniqueKey ? recName(type, { ...r, number: /^\d+$/.test(String(r.number).trim()) ? Number(r.number) : r.number }) : def.noNumber ? recName(type, r) : r.number);
   if (def.runField) records = [...records].sort((a, b) => String(a[def.runField] ?? '').localeCompare(String(b[def.runField] ?? ''), undefined, { numeric: true }) || numericSort(a.number, b.number));
-  if (def.noNumber) records = [...records].sort((a, b) => numericSort(bareNo(a.context), bareNo(b.context)) || String(a.material).localeCompare(String(b.material)));
+  if (def.sort) records = [...records].sort(def.sort);
+  else if (def.noNumber) records = [...records].sort((a, b) => numericSort(bareNo(a.context), bareNo(b.context)) || String(a.material).localeCompare(String(b.material)));
   const seen = {};
   for (const r of records) seen[key(r)] = (seen[key(r)] || 0) + 1;
   const dupes = Object.keys(seen).filter((n) => seen[n] > 1);
   $el.innerHTML = `
     ${dupes.length ? (def.noNumber || def.uniqueKey ? `<div class="panel warn"><h3>Recorded twice</h3>
       <p>${dupes.map((n) => `<strong>${esc(n)}</strong>`).join(', ')} ${dupes.length === 1 ? 'has' : 'have'} more than one entry
-      (probably from two phones while offline). Combine the counts and weights into one and delete the other.</p></div>`
+      (probably from two phones while offline). ${type === 'bulk' ? 'Combine the counts and weights into one' : 'Combine them into one'} and delete the other.</p></div>`
       : `<div class="panel warn"><h3>Duplicate numbers</h3>
       <p>${dupes.map((n) => `<strong>${esc(def.prefix + n)}</strong>`).join(', ')} ${dupes.length === 1 ? 'has' : 'have'} been used more than once
       (probably on two phones while offline). Open each one and renumber one of them.</p></div>`) : ''}
@@ -515,7 +540,7 @@ function renderExport($el, project, counts) {
       <div class="panel">
         <h3>Registers (CSV)</h3>
         <p>Opens in Excel, or join to features in QGIS / ArcGIS Pro.</p>
-        <div class="row wrap">${Object.entries(TYPES).map(([t, d]) =>
+        <div class="row wrap">${Object.entries(TYPES).filter(([t]) => canSee(t)).map(([t, d]) =>
           `<button class="btn" data-csv="${t}" ${counts[t] ? '' : 'disabled'}>${d.plural} (${counts[t]})</button>`).join('')}</div>
       </div>
       <div class="panel">
@@ -594,12 +619,14 @@ async function viewRecord(pid, type, rid) {
   const project = await db.get('projects', pid);
   const def = TYPES[type];
   if (!project || project.deleted || !def) return notFound();
+  if (!canSee(type)) { toast(`The ${def.label.toLowerCase()} is for supervisors only`, 'err'); location.hash = `#/p/${pid}/records`; return; }
   const isNew = rid === 'new';
   const recorder = pref.get('recorder') || cloud.member?.initials || '';
   const run = def.runField ? (pref.get('run:' + type) || '1') : undefined;
   const issue = isNew ? await nextNumber(project, type, run) : null;
   const record = isNew
-    ? { id: uid(), projectId: pid, type, number: issue.n, recorder, date: today(), relationships: [], ...(def.runField ? { [def.runField]: run } : {}) }
+    ? { id: uid(), projectId: pid, type, number: issue.n, recorder, date: today(), relationships: [], ...(def.runField ? { [def.runField]: run } : {}),
+        ...(def.fields.some((f) => f.key === 'site') ? { site: [project.siteCode, project.name].filter(Boolean).join(' — ') } : {}) }
     : await db.get('records', rid);
   if (!record || record.deleted) return notFound();
   record.relationships ||= [];
@@ -876,6 +903,8 @@ async function viewRecord(pid, type, rid) {
     location.hash = `#/p/${pid}/${b.dataset.add}/new`;
   };
 
+  if (def.fields.some((f) => f.type === 'staff')) await staffList(form, pid, type, record);
+
   // Relationships
   if (type === 'context') {
     const $rels = document.getElementById('rels');
@@ -1001,7 +1030,7 @@ async function viewRecord(pid, type, rid) {
       if (issues.length) record.qualityAck = ack; else delete record.qualityAck;
     }
     const siblings = await db.records(pid, type);
-    if (def.noNumber) {
+    if (type === 'bulk') {
       // One entry per context and finds type: add to the existing bag instead
       const ctxNo = bareNo(field(form, 'context')?.value), mat = field(form, 'material')?.value;
       const same = siblings.find((r) => r.id !== record.id && bareNo(r.context) === ctxNo && r.material === mat);
@@ -1012,6 +1041,11 @@ async function viewRecord(pid, type, rid) {
     } else if (def.uniqueKey) {
       const draft = { ...readForm(form, def.fields, {}), number };
       const same = siblings.find((r) => r.id !== record.id && def.uniqueKey(r) === def.uniqueKey(draft));
+      if (same && def.noNumber) {
+        // e.g. one staff log per day: open the one already there
+        if (confirm(`There is already a ${def.label.toLowerCase()} for ${recName(type, same)}.\n\nOpen it?`)) location.hash = `#/p/${pid}/${type}/${same.id}`;
+        return false;
+      }
       if (same) { toast(`${def.label} ${recName(type, same)} is already logged`, 'err'); return false; }
     } else if (siblings.some((r) => r.id !== record.id && String(r.number) === number)) {
       toast(`${def.label} ${def.prefix}${number} already exists`, 'err');
@@ -1189,6 +1223,95 @@ async function linkedRecords(pid, type, record) {
     if (list.length) out.push([t, list]);
   }
   return out;
+}
+
+/**
+ * Staff log: the list of people on site. Kept as JSON in a hidden input so the
+ * form saves it like any other field. "Copy last attendance" brings in everyone
+ * from the most recent earlier log (e.g. Friday's on a Monday).
+ */
+async function staffList(form, pid, type, record) {
+  const $in = field(form, 'staff'), $list = document.getElementById('staff-list'), $total = document.getElementById('staff-total');
+  let staff = (record.staff || []).map((p) => ({ ...p }));
+  const logs = (await db.records(pid, type)).filter((r) => r.id !== record.id);
+  // Name suggestions: everyone in earlier logs, plus the team
+  const names = new Set(logs.flatMap((r) => (r.staff || []).map((p) => p.name)).filter(Boolean));
+  // The team list when there's signal (remembered for offline days)
+  let team = [];
+  try { team = JSON.parse(pref.get('teamNames', '[]')); } catch {}
+  if (cloud.enabled && navigator.onLine) {
+    try {
+      const rows = await Promise.race([sync.listTeam(), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 2500))]);
+      team = rows.map((m) => m.name).filter(Boolean);
+      pref.set('teamNames', JSON.stringify(team));
+    } catch {}
+  }
+  for (const n of team) names.add(n);
+  form.insertAdjacentHTML('beforeend', `<datalist id="staff-names">${[...names].sort().map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>
+    <datalist id="staff-roles">${STAFF_ROLES.map((r) => `<option value="${esc(r)}"></option>`).join('')}</datalist>`);
+  const val = (k) => field(form, k)?.value || '';
+  const store = () => { $in.value = JSON.stringify(staff.filter((p) => p.name || p.role || p.notes)); totals(); };
+  const totals = () => {
+    const t = staffTotals({ staff, breakMins: val('breakMins') });
+    $total.textContent = staff.length ? `${t.people} ${t.people === 1 ? 'person' : 'people'} on site${t.hours ? ` · ${t.hours} person-hours` : ''}` : 'Nobody added yet.';
+  };
+  const draw = () => {
+    $list.innerHTML = staff.map((p, i) => `<li class="staff-row" data-i="${i}">
+      <div class="staff-main">
+        <input aria-label="Name" placeholder="Name" list="staff-names" autocomplete="off" data-k="name" value="${esc(p.name || '')}">
+        <input aria-label="Role" placeholder="Role" list="staff-roles" autocomplete="off" data-k="role" value="${esc(p.role || '')}">
+        <button type="button" class="x" data-rm="${i}" aria-label="Remove ${esc(p.name || 'person')}">✕</button>
+      </div>
+      <div class="staff-times">
+        <label>In <input type="time" data-k="in" value="${esc(p.in || '')}"></label>
+        <label>Out <input type="time" data-k="out" value="${esc(p.out || '')}"></label>
+        <span class="muted staff-h">${staffHours(p, val('breakMins')) ? `${Math.round(staffHours(p, val('breakMins')) * 4) / 4} h` : ''}</span>
+      </div>
+      <input class="staff-notes" aria-label="Notes" placeholder="Notes (e.g. left 14:00 for dentist, first aider)" data-k="notes" value="${esc(p.notes || '')}">
+    </li>`).join('');
+    store();
+  };
+  $list.addEventListener('input', (e) => {
+    const k = e.target.dataset.k, row = e.target.closest('.staff-row');
+    if (!k || !row) return;
+    staff[row.dataset.i][k] = e.target.value;
+    if (k === 'in' || k === 'out') { const h = staffHours(staff[row.dataset.i], val('breakMins')); row.querySelector('.staff-h').textContent = h ? `${Math.round(h * 4) / 4} h` : ''; }
+    store();
+  });
+  $list.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rm]');
+    if (b) { staff.splice(Number(b.dataset.rm), 1); draw(); }
+  });
+  field(form, 'breakMins')?.addEventListener('input', draw);
+  document.getElementById('staff-add').onclick = () => {
+    staff.push({ name: '', role: '', in: val('dayStart'), out: val('dayEnd'), notes: '' });
+    draw();
+    $list.querySelector('.staff-row:last-child input')?.focus();
+  };
+  // The most recent log before this one's date
+  const prevLog = () => {
+    const d = val('date');
+    return logs.filter((r) => r.date && (!d || r.date < d) && (r.staff || []).length).sort((a, b) => b.date.localeCompare(a.date))[0];
+  };
+  const $copy = document.getElementById('staff-copy');
+  const label = () => { const p = prevLog(); $copy.disabled = !p; $copy.textContent = p ? `⧉ Copy attendance from ${niceDate(p.date)}` : '⧉ Copy last attendance (no earlier log)'; };
+  field(form, 'date')?.addEventListener('change', label);
+  $copy.onclick = () => {
+    const p = prevLog();
+    if (!p) return;
+    const have = new Set(staff.map((x) => (x.name || '').trim().toLowerCase()).filter(Boolean));
+    const add = p.staff.filter((x) => x.name && !have.has(x.name.trim().toLowerCase()));
+    // Site day and break as last time (unless already filled in)
+    if (!val('dayStart') && p.dayStart) field(form, 'dayStart').value = p.dayStart;
+    if (!val('dayEnd') && p.dayEnd) field(form, 'dayEnd').value = p.dayEnd;
+    if (field(form, 'breakMins') && !val('breakMins') && p.breakMins !== undefined && p.breakMins !== '') field(form, 'breakMins').value = p.breakMins;
+    // Same people and roles, on today's site hours; notes start blank
+    staff.push(...add.map((x) => ({ name: x.name, role: x.role || '', in: val('dayStart') || x.in || '', out: val('dayEnd') || x.out || '', notes: '' })));
+    draw();
+    toast(add.length ? `Added ${add.length} from ${niceDate(p.date)}: remove anyone not here today` : 'Everyone from that day is already listed');
+  };
+  label();
+  draw();
 }
 
 /** Small finds, bulk finds and samples recorded against a context (from their own forms). */
@@ -1409,7 +1532,7 @@ async function viewTeam() {
     <ul class="list team">${team.map((m) => `
       <li><div class="member">
         <span class="num">${esc(m.initials || '—')}</span>
-        <span class="sum">${esc(m.name || m.email)} <small>${esc(m.email)}${m.role === 'admin' ? ' · admin' : ''}</small></span>
+        <span class="sum">${esc(m.name || m.email)} <small>${esc(m.email)}${m.role && m.role !== 'recorder' ? ' · ' + esc(m.role) : ''}</small></span>
         ${isAdmin && m.email !== me.email ? `<button class="x" data-rm="${esc(m.email)}" aria-label="Remove ${esc(m.email)}">✕</button>` : ''}
       </div></li>`).join('')}
     </ul>
@@ -1420,7 +1543,7 @@ async function viewTeam() {
           <div class="field"><label for="m-name">Name</label><input id="m-name" required></div>
           <div class="field"><label for="m-ini">Initials</label><input id="m-ini" maxlength="4"></div>
           <div class="field wide"><label for="m-email">Email</label><input id="m-email" type="email" required></div>
-          <div class="field"><label for="m-role">Role</label><select id="m-role"><option value="recorder">Recorder</option><option value="admin">Admin (can manage team)</option></select></div>
+          <div class="field"><label for="m-role">Role</label><select id="m-role"><option value="recorder">Recorder</option><option value="supervisor">Supervisor (sees the staff log)</option><option value="admin">Admin (can manage team)</option></select></div>
         </div>
         <div class="actions"><button class="btn primary">Add to team</button></div>
         <p class="muted"><strong>Then create their login:</strong> Supabase → Authentication → Users → Add user → Create new user, with the same email and a temporary password, and tick <em>Auto confirm user</em>. They can change the password in this screen once signed in.</p>

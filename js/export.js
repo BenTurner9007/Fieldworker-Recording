@@ -1,7 +1,7 @@
 // Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 // Exports: CSV registers, GeoJSON for QGIS / ArcGIS Pro, and full JSON backups.
 import { db } from './db.js';
-import { TYPES, RELATIONSHIPS } from './schema.js';
+import { TYPES, RELATIONSHIPS, staffHours } from './schema.js';
 import { downloadFile } from './sync.js';
 
 const LOCATION_COLS = ['latitude', 'longitude', 'accuracy_m', 'easting', 'northing', 'gridRef'];
@@ -51,6 +51,18 @@ function columns(type) {
 
 export async function registerCSV(project, type) {
   const records = await db.records(project.id, type);
+  // Staff log: one row per person per day (easy to total up in Excel)
+  if (type === 'staff') {
+    const cols = ['date', 'site', 'supervisor', 'name', 'role', 'time_in', 'time_out', 'unpaid_break_mins', 'hours', 'notes'];
+    const lines = [cols.join(',')];
+    for (const r of [...records].sort((a, b) => String(a.date).localeCompare(String(b.date)))) {
+      for (const p of r.staff || []) {
+        const h = staffHours(p, r.breakMins);
+        lines.push([r.date, r.site, r.recorder, p.name, p.role, p.in, p.out, r.breakMins, h ? Math.round(h * 100) / 100 : '', p.notes].map(csvCell).join(','));
+      }
+    }
+    return lines.join('\r\n');
+  }
   const cols = columns(type);
   const lines = [cols.join(',')];
   for (const r of records) {

@@ -473,3 +473,18 @@ dialog.pick input[type=checkbox] { width: 22px; height: 22px; }
   :root[data-cvd="rg"] { --danger: #ff9a5c; --warn: #ffd166; --warn-bg: #3a3112; --bad-bg: #3d2414; --good-bg: #12283d; --good: #79c1f0; --unsure: #ffd166; --unsure-bg: #3a3112; --unsure-line: #e0b000; }
   :root[data-cvd="by"] { --danger: #ff7aa2; --warn: #ffab7a; --warn-bg: #3d2218; --bad-bg: #3d1826; --good-bg: #123a30; --good: #6fd9bd; --unsure: #ffab7a; --unsure-bg: #3d2218; --unsure-line: #ff8a4c; }
 }
+
+/* ---------- Site diary & staff log ---------- */
+input.ro { background: transparent; border-style: dashed; color: var(--muted); }
+.staff-field { border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem .8rem .8rem; margin: 0; min-width: 0; }
+.staff-field legend { font-weight: 700; padding: 0 .3rem; }
+.staff-tools { margin-bottom: .6rem; }
+.staff-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.staff-row { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: .5rem; display: grid; gap: .4rem; }
+.staff-main { display: grid; grid-template-columns: 1fr 1fr auto; gap: .4rem; align-items: center; }
+.staff-times { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.staff-times label { display: flex; align-items: center; gap: .3rem; font-weight: 600; }
+.staff-times input { width: 9.5rem; }
+.staff-row input { min-width: 0; }
+.staff-total { margin: .6rem 0 0; font-weight: 700; }
+@media (max-width: 420px) { .staff-main { grid-template-columns: 1fr auto; } .staff-main [data-k="role"] { grid-column: 1; grid-row: 2; } }

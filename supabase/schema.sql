@@ -18,7 +18,7 @@ create table if not exists public.fw_team (
   email     text primary key,
   name      text not null default '',
   initials  text not null default '',
-  role      text not null default 'recorder' check (role in ('recorder', 'admin')),
+  role      text not null default 'recorder' check (role in ('recorder', 'supervisor', 'admin')),
   added_at  timestamptz not null default now()
 );
 
@@ -30,6 +30,11 @@ $$;
 create or replace function public.fw_is_admin() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.fw_team where lower(email) = lower(auth.jwt() ->> 'email') and role = 'admin');
+$$;
+
+create or replace function public.fw_is_supervisor() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.fw_team where lower(email) = lower(auth.jwt() ->> 'email') and role in ('supervisor', 'admin'));
 $$;
 
 -- ---------- Data ----------
@@ -136,8 +141,11 @@ create policy "admins manage team" on public.fw_team
 -- so they reach every phone, and so you can recover them.
 create policy "team can do everything" on public.fw_projects
   for all to authenticated using (public.fw_is_member()) with check (public.fw_is_member());
+-- Staff logs (type 'staff') hold personal information: supervisors and admins only.
 create policy "team can do everything" on public.fw_records
-  for all to authenticated using (public.fw_is_member()) with check (public.fw_is_member());
+  for all to authenticated
+  using (public.fw_is_member() and (type <> 'staff' or public.fw_is_supervisor()))
+  with check (public.fw_is_member() and (type <> 'staff' or public.fw_is_supervisor()));
 create policy "team can do everything" on public.fw_files
   for all to authenticated using (public.fw_is_member()) with check (public.fw_is_member());
 
