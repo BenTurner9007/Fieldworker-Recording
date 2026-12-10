@@ -7,7 +7,7 @@ An offline-first app for recording archaeological fieldwork on a phone or tablet
 - **Feature and intervention registers:** numbers are issued in order. A context picks its feature and intervention from these registers, and typing a number that has not been issued offers to check it out on the spot.
 - **Contexts** have type-specific fields (cut, fill/layer/deposit, masonry), dimensions, levels and interpretation.
 - **Stratigraphic relationships** are two-way: record "1001 fills 1000" and 1000 automatically gets "filled by 1001".
-- **Matrix check** flags stratigraphic loops and contexts that are referenced but not yet recorded. It also gives a rough latest-to-earliest sequence.
+- **Harris matrix** drawn from the relationships (latest at top, only direct links, [cuts] and (deposits), dashed lines for probable/possible). Contexts recorded as **the same as** each other are one box (`[1006] = [1010]`), so relationships on either number place them together. It also flags stratigraphic loops (including "same as" but also above/below) and contexts referenced but not yet recorded.
 - **Registers** for finds (small finds), samples, photos and drawings.
 - **Site diary:** dated notes from anyone on site (name, date, time, area, free-text notes), plus weather, ground conditions, visitors, health & safety, delays and a ⚑ follow-up flag for the PM. Several entries a day are fine.
 - **Staff log (supervisors and admins only):** one per day: supervisor, site hours, unpaid break, and the staff present (name, role, time in/out, notes) with hours totalled. **Copy attendance** brings in everyone from the last log (e.g. Friday's on a Monday) on today's site hours; remove anyone who isn't in. Give people the **Supervisor** role in Team. The database blocks other users from reading staff logs. Export: More → Staff log CSV (one row per person per day), or the `fw_staff_attendance` / `fw_staff_log` / `fw_site_diary` views. Database setup: run `supabase/site-diary.sql`.
@@ -225,7 +225,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `supabase/gis-edit.sql` | Edit stamps on GIS layers, and editing feature attributes from the app |
 | `supabase/gis-tidy.sql` | Tidies the QGIS layer names and links them to the app records |
 | `js/osgb.js` | WGS84 → British National Grid conversion |
-| `js/matrix.js` | Stratigraphic checks |
+| `js/matrix.js` | Stratigraphic checks and Harris matrix layout |
 | `js/export.js` | CSV, GeoJSON and backup |
 | `sw.js` | Offline caching |
 

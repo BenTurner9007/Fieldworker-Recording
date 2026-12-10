@@ -1,34 +1,72 @@
 // Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
-// Stratigraphic checks: missing contexts, loops (A above B above A), and a
-// simple phasing of contexts into levels from latest (top) to earliest (bottom).
+// Stratigraphic checks and a Harris matrix: missing contexts, loops (A above B
+// above A), "same as" groups drawn as one deposit, and a layout of contexts into
+// rows from latest (top) to earliest (bottom) with only the direct links drawn.
 import { LATER_THAN, RECIPROCAL } from './schema.js';
 
-/** Build "later -> earlier" edges from every context's relationships. */
-function edges(contexts) {
-  const out = new Map(contexts.map((c) => [String(c.number), new Set()]));
-  const add = (later, earlier) => {
-    if (!out.has(later)) out.set(later, new Set());
-    if (!out.has(earlier)) out.set(earlier, new Set());
-    out.get(later).add(earlier);
-  };
-  for (const c of contexts) {
-    const me = String(c.number);
-    for (const { rel, target } of c.relationships || []) {
-      const t = String(target);
-      if (LATER_THAN.includes(rel)) add(me, t);
-      else if (LATER_THAN.includes(RECIPROCAL[rel])) add(t, me);
-    }
-  }
-  return out;
-}
+const num = (a, b) => {
+  const na = parseFloat(a), nb = parseFloat(b);
+  return !isNaN(na) && !isNaN(nb) && na !== nb ? na - nb : String(a).localeCompare(String(b), undefined, { numeric: true });
+};
 
 export function checkMatrix(contexts) {
   const known = new Set(contexts.map((c) => String(c.number)));
-  const graph = edges(contexts);
 
-  const missing = [...graph.keys()].filter((n) => !known.has(n)).sort((a, b) => a - b);
+  // ---- "Same as": one deposit with two (or more) numbers ----
+  const parent = new Map();
+  const find = (n) => {
+    let r = n;
+    while (parent.has(r) && parent.get(r) !== r) r = parent.get(r);
+    while (parent.has(n) && parent.get(n) !== r) { const next = parent.get(n); parent.set(n, r); n = next; }
+    return r;
+  };
+  const union = (a, b) => {
+    const ra = find(a), rb = find(b);
+    if (ra === rb) return;
+    const [keep, drop] = num(ra, rb) <= 0 ? [ra, rb] : [rb, ra];
+    parent.set(drop, keep);
+    parent.set(keep, keep);
+  };
+  for (const c of contexts) for (const r of c.relationships || []) {
+    if (r.rel === 'sameAs' && r.target !== undefined && String(r.target).trim()) union(String(c.number), String(r.target).trim());
+  }
 
-  // Cycle detection (DFS with colours)
+  // ---- later → earlier edges between deposits (same-as groups merged) ----
+  const graph = new Map();
+  const node = (n) => { if (!graph.has(n)) graph.set(n, new Set()); return n; };
+  const certainEdge = new Set(); // edges backed by at least one relationship not marked probable/possible
+  const conflicts = []; // same as, but also recorded above / below each other
+  const referenced = new Set();
+  for (const c of contexts) node(find(String(c.number)));
+  for (const c of contexts) {
+    const me = String(c.number);
+    for (const r of c.relationships || []) {
+      const t = String(r.target ?? '').trim();
+      if (!t) continue;
+      referenced.add(t);
+      let later, earlier;
+      if (LATER_THAN.includes(r.rel)) [later, earlier] = [me, t];
+      else if (LATER_THAN.includes(RECIPROCAL[r.rel])) [later, earlier] = [t, me];
+      else { node(find(t)); continue; } // abuts / same as: no order
+      const a = node(find(later)), b = node(find(earlier));
+      if (a === b) { conflicts.push({ from: later, to: earlier, rel: r.rel }); continue; }
+      graph.get(a).add(b);
+      if (!r.certainty) certainEdge.add(a + '|' + b);
+    }
+  }
+
+  // Members of each deposit, e.g. 1006 → ['1006', '1010']
+  const groups = new Map();
+  for (const n of new Set([...known, ...referenced])) {
+    const r = find(n);
+    if (!groups.has(r)) groups.set(r, []);
+    groups.get(r).push(n);
+  }
+  for (const m of groups.values()) m.sort(num);
+
+  const missing = [...referenced].filter((n) => !known.has(n)).sort(num);
+
+  // ---- Loops (DFS with colours) ----
   const cycles = [];
   const state = new Map();
   const stack = [];
@@ -36,41 +74,72 @@ export function checkMatrix(contexts) {
     state.set(n, 1);
     stack.push(n);
     for (const m of graph.get(n)) {
-      if (state.get(m) === 1) {
-        cycles.push([...stack.slice(stack.indexOf(m)), m]);
-      } else if (!state.get(m)) {
-        visit(m);
-      }
+      if (state.get(m) === 1) cycles.push([...stack.slice(stack.indexOf(m)), m]);
+      else if (!state.get(m)) visit(m);
     }
     stack.pop();
     state.set(n, 2);
   };
   for (const n of graph.keys()) if (!state.get(n)) visit(n);
 
-  // Levels: longest path from any top context (only meaningful with no cycles)
+  // Deposits with no order to anything (shown apart from the matrix)
+  const hasEdge = new Set();
+  for (const [a, kids] of graph) if (kids.size) { hasEdge.add(a); for (const b of kids) hasEdge.add(b); }
+  const isolated = [...graph.keys()].filter((n) => !hasEdge.has(n) && known.has(n)).sort(num);
+
+  // ---- Harris matrix layout (only with no loops) ----
   let levels = [];
+  let lines = [];
   if (!cycles.length) {
+    const parents = new Map([...graph.keys()].map((n) => [n, []]));
+    for (const [a, kids] of graph) for (const b of kids) parents.get(b).push(a);
+    // Row = longest chain of later deposits above it
     const depth = new Map();
     const d = (n) => {
       if (depth.has(n)) return depth.get(n);
       depth.set(n, 0);
-      let best = 0;
-      for (const [k, kids] of graph) if (kids.has(n)) best = Math.max(best, d(k) + 1);
-      depth.set(n, best);
-      return best;
+      const v = parents.get(n).reduce((m, p) => Math.max(m, d(p) + 1), 0);
+      depth.set(n, v);
+      return v;
     };
-    for (const n of graph.keys()) d(n);
-    for (const [n, lv] of depth) (levels[lv] ||= []).push(n);
-    levels = levels.map((l) => (l || []).sort((a, b) => a - b));
+    for (const n of hasEdge) d(n);
+    for (const n of hasEdge) (levels[depth.get(n)] ||= []).push(n);
+    levels = levels.map((l) => (l || []).sort(num));
+
+    // Only direct links: drop a→b when b can also be reached from a another way
+    const reach = (from, to, skip) => {
+      const seen = new Set(), todo = [...graph.get(from)].filter((x) => x !== skip);
+      while (todo.length) {
+        const x = todo.pop();
+        if (x === to) return true;
+        if (seen.has(x)) continue;
+        seen.add(x);
+        todo.push(...graph.get(x));
+      }
+      return false;
+    };
+    for (const [a, kids] of graph) for (const b of kids) {
+      if (!reach(a, b, b)) lines.push({ from: a, to: b, uncertain: !certainEdge.has(a + '|' + b) });
+    }
+
+    // Order each row to keep lines short and uncrossed (average position of neighbours)
+    const pos = new Map();
+    const setPos = () => levels.forEach((row) => row.forEach((n, i) => pos.set(n, (i + 0.5) / row.length)));
+    setPos();
+    const kidsOf = (n) => lines.filter((l) => l.from === n).map((l) => l.to);
+    const upOf = (n) => lines.filter((l) => l.to === n).map((l) => l.from);
+    const avg = (ns, own) => (ns.length ? ns.reduce((t, x) => t + pos.get(x), 0) / ns.length : pos.get(own));
+    for (let pass = 0; pass < 6; pass++) {
+      const down = pass % 2 === 0;
+      const order = down ? levels.map((_, i) => i).slice(1) : levels.map((_, i) => i).reverse().slice(1);
+      for (const i of order) {
+        levels[i] = [...levels[i]].sort((x, y) => avg(down ? upOf(x) : kidsOf(x), x) - avg(down ? upOf(y) : kidsOf(y), y) || num(x, y));
+        setPos();
+      }
+    }
   }
 
-  const isolated = contexts
-    .filter((c) => !(c.relationships || []).length)
-    .map((c) => String(c.number))
-    .filter((n) => ![...graph.values()].some((s) => s.has(n)));
-
-  // Relationships marked probable / possible (each pair once)
-  // (written from the later context's side where there is one: "1001 is ABOVE 1000")
+  // Relationships marked probable / possible (each pair once, from the later side)
   const pairs = new Map();
   for (const c of contexts) for (const r of c.relationships || []) {
     if (!r.certainty) continue;
@@ -79,5 +148,5 @@ export function checkMatrix(contexts) {
   }
   const uncertain = [...pairs.values()];
 
-  return { missing, cycles, levels, isolated, uncertain };
+  return { missing, cycles, conflicts, levels, lines, groups, isolated, uncertain };
 }

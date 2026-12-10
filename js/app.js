@@ -590,29 +590,76 @@ function renderExport($el, project, counts) {
 }
 
 function renderMatrix($el, project, contexts) {
-  const { missing, cycles, levels, isolated, uncertain } = checkMatrix(contexts);
+  const { missing, cycles, conflicts, levels, lines, groups, isolated, uncertain } = checkMatrix(contexts);
+  const byNo = new Map(contexts.map((c) => [String(c.number), c]));
   const link = (n) => {
-    const c = contexts.find((x) => String(x.number) === n);
+    const c = byNo.get(n);
     return c ? `<a class="ctx" href="#/p/${project.id}/context/${c.id}">${esc(n)}</a>` : `<span class="ctx missing">${esc(n)}</span>`;
   };
+  // A deposit and the numbers it's the same as: 1006 = 1010
+  const deposit = (n) => (groups.get(n) || [n]).map(link).join(' = ');
   $el.innerHTML = `
     <div class="stack">
-      ${cycles.length ? `<div class="panel bad"><h3>Stratigraphic loops (${cycles.length})</h3>
-        <p>These contexts are recorded as both earlier and later than each other. Check the relationships.</p>
-        <ul>${cycles.map((c) => `<li>${c.map(link).join(' → ')}</li>`).join('')}</ul></div>` : ''}
+      ${cycles.length || conflicts.length ? `<div class="panel bad"><h3>Stratigraphic loops (${cycles.length + conflicts.length})</h3>
+        <p>These are recorded as both earlier and later than each other. Check the relationships.</p>
+        <ul>${cycles.map((c) => `<li>${c.map(deposit).join(' → ')}</li>`).join('')}
+        ${conflicts.map((x) => `<li>${link(x.from)} is the SAME AS ${link(x.to)}, but also ${esc(RELATIONSHIPS[x.rel] || x.rel)} it</li>`).join('')}</ul></div>` : ''}
       ${missing.length ? `<div class="panel warn"><h3>Referenced but not recorded (${missing.length})</h3>
         <p>${missing.map(link).join(' ')}</p></div>` : ''}
       ${uncertain.length ? `<div class="panel warn"><h3>Relationships to check (${uncertain.length})</h3>
         <p>Marked probable or possible. Confirm them as excavation goes on.</p>
         <ul>${uncertain.map((u) => `<li>${link(u.from)} ${esc(RELATIONSHIPS[u.rel] || u.rel)} ${link(u.to)} <span class="tag">${esc(u.certainty)}</span></li>`).join('')}</ul></div>` : ''}
+      ${!cycles.length && !conflicts.length && !missing.length && contexts.length ? '<div class="panel good"><h3>No problems found</h3></div>' : ''}
+      ${levels.length ? `<div class="panel"><h3>Harris matrix (latest at top)</h3>
+        <p class="muted">Built from the relationships: only direct links are drawn. [Cuts] in square brackets, (deposits) in round; “=” joins contexts recorded as the same; dashed lines are probable or possible. Tap a number to open it.</p>
+        <div class="matrix-wrap">${matrixSVG()}</div></div>` : ''}
       ${isolated.length ? `<div class="panel"><h3>No relationships yet (${isolated.length})</h3>
-        <p>${isolated.map(link).join(' ')}</p></div>` : ''}
-      ${!cycles.length && !missing.length && contexts.length ? '<div class="panel good"><h3>No problems found</h3></div>' : ''}
-      ${levels.length ? `<div class="panel"><h3>Sequence (latest at top)</h3>
-        <p class="muted">A rough phasing by stratigraphic depth — a quick sense-check, not a finished Harris matrix.</p>
-        <ol class="levels">${levels.map((l) => `<li>${l.map(link).join('')}</li>`).join('')}</ol></div>` : ''}
-      ${contexts.length ? '' : '<div class="empty"><p>Record some contexts with relationships to see the sequence.</p></div>'}
+        <p>${isolated.map(deposit).join(' ')}</p></div>` : ''}
+      ${contexts.length ? '' : '<div class="empty"><p>Record some contexts with relationships to see the matrix.</p></div>'}
     </div>`;
+
+  function matrixSVG() {
+    const CH = 8.4, PAD = 10, BH = 30, GAPX = 16, GAPY = 46, M = 12;
+    const label = (n) => {
+      const c = byNo.get(n);
+      return !c ? n : c.contextType === 'Cut' ? `[${n}]` : `(${n})`;
+    };
+    // Box per deposit: its numbers side by side with "=" between
+    const box = new Map();
+    for (const row of levels) for (const n of row) {
+      const parts = (groups.get(n) || [n]).map((m) => ({ n: m, t: label(m) }));
+      const w = PAD * 2 + parts.reduce((t, p) => t + p.t.length * CH, 0) + (parts.length - 1) * 3 * CH;
+      box.set(n, { parts, w });
+    }
+    const rowW = levels.map((row) => row.reduce((t, n) => t + box.get(n).w, 0) + (row.length - 1) * GAPX);
+    const W = Math.max(...rowW) + M * 2, H = levels.length * (BH + GAPY) - GAPY + M * 2;
+    levels.forEach((row, i) => {
+      let x = M + (W - M * 2 - rowW[i]) / 2;
+      for (const n of row) { const b = box.get(n); b.x = x; b.y = M + i * (BH + GAPY); x += b.w + GAPX; }
+    });
+    // Harris-style lines: down from the later box, across, down into the earlier one
+    const path = lines.map((l) => {
+      const a = box.get(l.from), b = box.get(l.to);
+      const x1 = a.x + a.w / 2, y1 = a.y + BH, x2 = b.x + b.w / 2, y2 = b.y;
+      const ym = y2 - GAPY / 2;
+      return `<path class="mx-line${l.uncertain ? ' unsure' : ''}" d="M${x1.toFixed(1)} ${y1}V${ym}H${x2.toFixed(1)}V${y2}"/>`;
+    }).join('');
+    const boxes = [...box].map(([n, b]) => {
+      let tx = b.x + PAD;
+      const txt = b.parts.map((p, i) => {
+        const c = byNo.get(p.n);
+        const t = `${i ? `<text class="mx-eq" x="${(tx + CH * 1.5).toFixed(1)}" y="${b.y + 20}" text-anchor="middle">=</text>` : ''}`;
+        if (i) tx += 3 * CH;
+        const el = c ? `<a href="#/p/${project.id}/context/${c.id}"><text class="mx-no" x="${tx.toFixed(1)}" y="${b.y + 20}">${esc(p.t)}</text></a>`
+          : `<text class="mx-no missing" x="${tx.toFixed(1)}" y="${b.y + 20}">${esc(p.t)}</text>`;
+        tx += p.t.length * CH;
+        return t + el;
+      }).join('');
+      const miss = b.parts.every((p) => !byNo.has(p.n));
+      return `<rect class="mx-box${miss ? ' missing' : ''}${b.parts.length > 1 ? ' same' : ''}" x="${b.x.toFixed(1)}" y="${b.y}" width="${b.w.toFixed(1)}" height="${BH}" rx="4"/>${txt}`;
+    }).join('');
+    return `<svg class="matrix" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Harris matrix">${path}${boxes}</svg>`;
+  }
 }
 
 async function viewRecord(pid, type, rid) {

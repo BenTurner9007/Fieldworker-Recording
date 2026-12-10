@@ -488,3 +488,17 @@ input.ro { background: transparent; border-style: dashed; color: var(--muted); }
 .staff-row input { min-width: 0; }
 .staff-total { margin: .6rem 0 0; font-weight: 700; }
 @media (max-width: 420px) { .staff-main { grid-template-columns: 1fr auto; } .staff-main [data-k="role"] { grid-column: 1; grid-row: 2; } }
+
+/* ---------- Harris matrix ---------- */
+.matrix-wrap { overflow: auto; max-width: 100%; -webkit-overflow-scrolling: touch; padding-bottom: .3rem; }
+.matrix { display: block; margin: 0 auto; }
+.matrix .mx-line { fill: none; stroke: var(--text); stroke-width: 1.6; }
+.matrix .mx-line.unsure { stroke-dasharray: 5 4; stroke: var(--warn); }
+.matrix .mx-box { fill: var(--surface); stroke: var(--brand); stroke-width: 2; }
+.matrix .mx-box.same { stroke-width: 3; }
+.matrix .mx-box.missing { stroke: var(--warn); stroke-dasharray: 4 3; }
+.matrix .mx-no { font: 600 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: var(--text); }
+.matrix a .mx-no { fill: var(--brand); }
+.matrix a:hover .mx-no, .matrix a:focus .mx-no { text-decoration: underline; }
+.matrix .mx-no.missing { fill: var(--warn); }
+.matrix .mx-eq { font: 700 14px ui-monospace, monospace; fill: var(--muted); }
