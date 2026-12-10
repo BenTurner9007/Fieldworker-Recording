@@ -3,8 +3,8 @@
 #
 # Free projects pause after about 7 days with no activity. This makes one tiny,
 # read-only request every day so the database never goes idle between jobs.
-# It uses the public (anon) key already in config.js; with no sign-in, the access
-# rules return no rows, so nothing is read or changed.
+# It uses the public key already in config.js to call public.fw_ping()
+# (supabase/keep-alive.sql), which reads no data and just returns true.
 #
 # If the request fails (e.g. the project has already been paused), the run fails
 # and GitHub emails the repository owner: open the Supabase dashboard and Restore.
@@ -39,8 +39,8 @@ jobs:
           fi
           for i in 1 2 3; do
             CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 \
-              "$URL/rest/v1/fw_projects?select=id&limit=1" \
-              -H "apikey: $KEY" -H "Authorization: Bearer $KEY")
+              -X POST "$URL/rest/v1/rpc/fw_ping" \
+              -H "apikey: $KEY" -H "Content-Type: application/json" -d '{}')
             echo "Attempt $i: HTTP $CODE"
             [ "$CODE" = "200" ] && { echo "Supabase is awake."; exit 0; }
             sleep 20

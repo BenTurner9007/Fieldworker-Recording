@@ -185,7 +185,7 @@ See the QField docs: [Working with PostgreSQL](https://docs.qfield.org/how-to/pr
 
 ### Good to know (Supabase free plan)
 
-- **A project pauses after 7 days with no use.** Open the Supabase dashboard to wake it. Between jobs, the phones just keep everything until it's back.
+- **A project pauses after 7 days with no use.** A daily GitHub Action (`.github/workflows/keep-alive.yml`) calls the do-nothing `fw_ping()` function ([`supabase/keep-alive.sql`](supabase/keep-alive.sql)) to stop that. If a run fails, GitHub emails the repo owner: open the Supabase dashboard and press **Restore**. GitHub switches scheduled workflows off after 60 days with no commits; re-enable it under **Actions → Keep Supabase awake**. Between jobs, the phones keep everything until it's back.
 - **1 GB of photo storage** is roughly 2,500 photos, because they're shrunk on upload. Upgrade the plan or archive old projects when it fills.
 - **Changing the fields:** after editing `js/schema.js`, run `node tools/make-views.mjs`, then run the new `supabase/views.sql` in Supabase.
 
