@@ -9,6 +9,11 @@ An offline-first app for recording archaeological fieldwork on a phone or tablet
 - **Stratigraphic relationships** are two-way: record "1001 fills 1000" and 1000 automatically gets "filled by 1001".
 - **Harris matrix** drawn from the relationships (latest at top, only direct links, [cuts] and (deposits), dashed lines for probable/possible). Contexts recorded as **the same as** each other are one box (`[1006] = [1010]`), so relationships on either number place them together. It also flags stratigraphic loops (including "same as" but also above/below) and contexts referenced but not yet recorded. **Drag a box** to rearrange it (the lines follow); the layout is saved with the project and syncs to the team, and **Reset layout** goes back to the automatic one.
 - **Registers** for finds (small finds), samples, photos and drawings.
+- **Recording helpers** on the context sheet, so everyone uses the same terms. Each opens under its box (tap to open) and fills the box, which can still be typed over:
+  - **Pick the colour:** shade (light/mid/dark), tone (greyish, reddish…) and colour, with a rough preview swatch → "mid greyish brown".
+  - **Inclusions:** how many, size, shape and what, then **＋ Add** for each kind → "occasional sub-angular flint <20 mm, rare charcoal flecks". **None** writes "none".
+  - **Cut profile pictures:** small drawings for shape in plan, sides (angle and form), base and the breaks of slope.
+- **Photo board:** the photo form draws the whiteboard as it should be written (site code and trench/area, contexts as [cut] / (deposit), facing or PLAN, date), live as the form is filled, with a short checklist (scale, north arrow, nothing in shot, JPEG number matches).
 - **Site diary:** dated notes from anyone on site (name, date, time, area, free-text notes), plus weather, ground conditions, visitors, health & safety, delays and a ⚑ follow-up flag for the PM. Several entries a day are fine.
 - **Staff log (supervisors and admins only):** one per day: supervisor, site hours, unpaid break, and the staff present (name, role, time in/out, notes) with hours totalled. **Copy attendance** brings in everyone from the last log (e.g. Friday's on a Monday) on today's site hours; remove anyone who isn't in. Give people the **Supervisor** role in Team. The database blocks other users from reading staff logs. Export: More → Staff log CSV (one row per person per day), or the `fw_staff_attendance` / `fw_staff_log` / `fw_site_diary` views. Database setup: run `supabase/site-diary.sql`.
 - **Colour vision modes** (More → Colour vision): red–green or blue–yellow colourblind-safe colours (Okabe–Ito) for warnings and the Site plan, with marker shapes and dashed lines so colour is never the only clue. Set per phone; QGIS styles can still be switched on.
@@ -227,6 +232,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `js/osgb.js` | WGS84 → British National Grid conversion |
 | `js/matrix.js` | Stratigraphic checks and Harris matrix layout |
 | `js/export.js` | CSV, photos ZIP and backup |
+| `js/helpers.js` | Recording helpers: colour, inclusions and cut profile pickers; photo board |
 | `sw.js` | Offline caching |
 
 ## Copyright and licence

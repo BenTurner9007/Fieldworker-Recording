@@ -1,11 +1,11 @@
 // Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 // Service worker: caches the app so it opens with no signal.
 // Bump VERSION whenever app files change so devices pick up the update.
-const VERSION = 'v41';
+const VERSION = 'v42';
 const CACHE = `fieldworker-${VERSION}`;
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/styles.css', './config.js', './js/vendor/supabase.js', './js/sync.js', './js/plan.js', './js/qgis-style.js', './js/shape-fields.js',
-  './js/app.js', './js/db.js', './js/schema.js', './js/osgb.js', './js/export.js', './js/matrix.js', './js/numbers.js',
+  './js/app.js', './js/db.js', './js/schema.js', './js/osgb.js', './js/export.js', './js/matrix.js', './js/helpers.js', './js/numbers.js',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
 ];
 

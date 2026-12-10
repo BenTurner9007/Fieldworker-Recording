@@ -128,7 +128,7 @@ export const TYPES = {
       { key: 'intervention', label: 'Intervention no.', type: 'ref', refType: 'intervention' },
 
       // Deposit description
-      { key: 'colour', label: 'Colour', type: 'text', hint: 'e.g. mid greyish brown', showIf: isDeposit, section: 'Description' },
+      { key: 'colour', label: 'Colour', type: 'text', wide: true, hint: 'e.g. mid greyish brown', showIf: isDeposit, section: 'Description' },
       { key: 'composition', label: 'Composition', type: 'select', showIf: isDeposit,
         options: ['Clay', 'Silty clay', 'Clayey silt', 'Silt', 'Sandy silt', 'Silty sand', 'Sand', 'Gravel', 'Loam', 'Peat', 'Other'] },
       { key: 'compaction', label: 'Compaction', type: 'select', showIf: isDeposit,
@@ -137,11 +137,11 @@ export const TYPES = {
         hint: 'Frequency, size, type — e.g. occasional sub-angular flint pebbles <20 mm, rare charcoal flecks' },
 
       // Cut description
-      { key: 'shapePlan', label: 'Shape in plan', type: 'text', showIf: isCut, hint: 'e.g. sub-circular, linear' },
-      { key: 'sides', label: 'Sides', type: 'text', showIf: isCut, hint: 'e.g. steep, concave' },
-      { key: 'base', label: 'Base', type: 'text', showIf: isCut, hint: 'e.g. flat, rounded' },
-      { key: 'breakTop', label: 'Break of slope (top)', type: 'text', showIf: isCut },
-      { key: 'breakBase', label: 'Break of slope (base)', type: 'text', showIf: isCut },
+      { key: 'shapePlan', label: 'Shape in plan', type: 'text', wide: true, showIf: isCut, hint: 'e.g. sub-circular, linear' },
+      { key: 'sides', label: 'Sides', type: 'text', wide: true, showIf: isCut, hint: 'e.g. steep, concave' },
+      { key: 'base', label: 'Base', type: 'text', wide: true, showIf: isCut, hint: 'e.g. flat, rounded' },
+      { key: 'breakTop', label: 'Break of slope (top)', type: 'text', wide: true, showIf: isCut },
+      { key: 'breakBase', label: 'Break of slope (base)', type: 'text', wide: true, showIf: isCut },
       { key: 'orientation', label: 'Orientation', type: 'text', showIf: isCut, hint: 'e.g. NE–SW' },
 
       // Masonry

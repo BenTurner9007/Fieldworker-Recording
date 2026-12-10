@@ -502,3 +502,36 @@ input.ro { background: transparent; border-style: dashed; color: var(--muted); }
 .matrix .mx-node.dragging { cursor: grabbing; }
 .matrix .mx-node.dragging .mx-box { stroke: var(--accent); stroke-width: 3; filter: drop-shadow(0 3px 4px rgba(0,0,0,.25)); }
 .btn[hidden] { display: none; }
+
+/* ---- Recording helpers: tap-to-build pickers under a field ---- */
+.builder { margin-top: .4rem; }
+.builder > summary { cursor: pointer; color: var(--brand); font-weight: 600; font-size: .92rem; padding: .25rem 0; list-style: none; }
+.builder > summary::-webkit-details-marker { display: none; }
+.builder > summary::before { content: '▸ '; }
+.builder[open] > summary::before { content: '▾ '; }
+.builder-body { padding: .5rem 0 .2rem; }
+.pick-row { display: grid; grid-template-columns: 5.5rem 1fr; gap: .4rem; align-items: start; margin-bottom: .45rem; }
+.pick-label { font-size: .85rem; color: var(--muted); padding-top: .45rem; }
+.picks { display: flex; flex-wrap: wrap; gap: .35rem; }
+.pick { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.3rem; padding: .3rem .7rem; border: 1px solid var(--line);
+  border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: .92rem; cursor: pointer; }
+.pick[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: var(--brand-text, #fff); }
+.pick.pic { flex-direction: column; gap: .1rem; border-radius: 10px; padding: .35rem .5rem; min-width: 4.6rem; font-size: .8rem; }
+.pick.pic svg { width: 48px; height: 32px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.pick.pic svg .g { stroke-width: 1.2; opacity: .45; stroke-dasharray: 3 3; }
+.dot { display: inline-block; width: .9rem; height: .9rem; border-radius: 50%; border: 1px solid rgba(0,0,0,.25); flex: none; }
+.dot.big { width: 1.6rem; height: 1.6rem; vertical-align: middle; margin-right: .3rem; }
+.pick-preview { font-size: .85rem; margin: .3rem 0 0; }
+.pick-add { margin-top: .3rem; }
+@media (max-width: 420px) { .pick-row { grid-template-columns: 1fr; gap: .2rem; } .pick-label { padding-top: 0; } }
+
+/* ---- Photo board: the whiteboard as it should be written ---- */
+.whiteboard { max-width: 360px; margin: 4px auto 8px; padding: 14px 16px; background: #fbfbf8; color: #111; border: 6px solid #9aa0a6;
+  border-radius: 6px; box-shadow: inset 0 0 0 1px #d5d8dc, 0 2px 6px rgba(0,0,0,.15); }
+.wb-line { display: grid; grid-template-columns: 5.2rem 1fr; align-items: baseline; gap: .5rem; padding: 4px 0; border-bottom: 1px dashed #d9dbde; }
+.wb-line:last-child { border-bottom: 0; }
+.wb-k { font: 600 .78rem/1 system-ui, sans-serif; text-transform: uppercase; letter-spacing: .06em; color: #6b7280; }
+.wb-v { font: 700 1.25rem/1.15 "Marker Felt", "Comic Sans MS", "Segoe Print", system-ui, sans-serif; text-transform: uppercase; overflow-wrap: anywhere; }
+.whiteboard .missing { color: #b91c1c; font: italic 500 .95rem/1.2 system-ui, sans-serif; text-transform: none; }
+.wb-check { margin: .4rem 0 0; padding-left: 1.2rem; font-size: .9rem; }
+.wb-check li { margin: .15rem 0; }

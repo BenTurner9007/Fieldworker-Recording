@@ -2,6 +2,7 @@
 import { db, uid, numericSort } from './db.js';
 import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
 import { shapeFields, recordToShapes, measure } from './shape-fields.js';
+import { attachBuilders, photoBoardHTML } from './helpers.js';
 import { registerCSV, projectBackup, importBackup, download, photosZip } from './export.js';
 import { checkMatrix } from './matrix.js';
 import * as blocks from './numbers.js';
@@ -815,6 +816,12 @@ async function viewRecord(pid, type, rid) {
             : 'Write on the white strips in permanent marker, exactly as shown, before anything goes in.'}</p>
         </fieldset>` : ''}
 
+      ${type === 'photo' ? `
+        <fieldset class="panel"><legend>Photo board</legend>
+          <div id="board" aria-live="polite"></div>
+          <p class="muted">Write the board exactly as shown before taking the shot.</p>
+        </fieldset>` : ''}
+
       ${type === 'context' ? `
         <fieldset class="panel"><legend>Finds &amp; samples</legend>
           ${fromContext ? `
@@ -946,6 +953,29 @@ async function viewRecord(pid, type, rid) {
   };
   form.addEventListener('change', applyShowIf);
   applyShowIf();
+
+  // Tap-to-build descriptions: colour, inclusions, cut profile pictures
+  if (type === 'context') attachBuilders(form);
+
+  // Photos: the whiteboard as it should be written, filled in live
+  if (type === 'photo') {
+    const $board = document.getElementById('board');
+    const drawBoard = () => {
+      const v = (k) => String(field(form, k)?.value ?? '').trim();
+      const nos = v('contexts').split(/[\s,;]+/).filter(Boolean);
+      const ctxs = nos.map((n) => contexts.find((x) => bareNo(x.number) === bareNo(n)));
+      const first = ctxs.find(Boolean);
+      $board.innerHTML = photoBoardHTML({
+        siteCode: project.siteCode,
+        where: first?.trench ? `TR ${first.trench}` : first?.area ? `AREA ${first.area}` : '',
+        contexts: nos.map((n, i) => (ctxs[i]?.contextType === 'Cut' ? `[${n}]` : `(${n})`)).join(' '),
+        facing: v('facing'), date: v('date'), scales: v('scales'),
+      });
+    };
+    form.addEventListener('input', drawBoard);
+    form.addEventListener('change', drawBoard);
+    drawBoard();
+  }
 
   // Picking an intervention fills in its feature (if the feature box is empty).
   const $int = field(form, 'intervention'), $feat = field(form, 'feature');
