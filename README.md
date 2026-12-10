@@ -13,10 +13,8 @@ An offline-first app for recording archaeological fieldwork on a phone or tablet
 - **Staff log (supervisors and admins only):** one per day: supervisor, site hours, unpaid break, and the staff present (name, role, time in/out, notes) with hours totalled. **Copy attendance** brings in everyone from the last log (e.g. Friday's on a Monday) on today's site hours; remove anyone who isn't in. Give people the **Supervisor** role in Team. The database blocks other users from reading staff logs. Export: More → Staff log CSV (one row per person per day), or the `fw_staff_attendance` / `fw_staff_log` / `fw_site_diary` views. Database setup: run `supabase/site-diary.sql`.
 - **Colour vision modes** (More → Colour vision): red–green or blue–yellow colourblind-safe colours (Okabe–Ito) for warnings and the Site plan, with marker shapes and dashed lines so colour is never the only clue. Set per phone; QGIS styles can still be switched on.
 - **Photo register (site DSLR):** the app logs the shots; the pictures stay on the camera. Each entry's number is the camera's **JPEG number**. Pick the **camera** (1, 2… when a site has more than one, each with its own run of numbers): the next entry takes that camera's next number, and you can type over it to match the camera screen. The first shot on a camera is typed in. Leading zeros are kept (0101 → 0102), and a camera rolling over from 9999 carries on at 0001. No number blocks: JPEG numbers don't overlap. A JPEG number can't be logged twice on the same camera. Tag the **contexts shown**; each context sheet lists its shot IDs (e.g. `4512 · cam 1`) with a **+ Photo** button. **Save & new** keeps the contexts and scales for the next shot.
-- **GPS capture** converts to British National Grid (EPSG:27700) and gives a 10-figure grid reference. It uses the OS Helmert transform, accurate to roughly 5 m, which is fine for phone GPS but not a substitute for GNSS survey.
 - **Exports**
   - CSV registers for each record type (opens in Excel)
-  - GeoJSON points for QGIS / ArcGIS Pro, with BNG eastings and northings as attributes
   - A full JSON backup, including photos, to move or archive a project
 
 ## Using it
@@ -79,9 +77,9 @@ To remove someone, tap ✕ next to their name. Their access stops straight away,
 | Spreadsheet of contexts, features, finds, etc. | Supabase **Table Editor** → pick a `fw_contexts` / `fw_features` / `fw_interventions` / `fw_finds` / `fw_samples` / `fw_photos` / `fw_drawings` view → **Export → CSV** |
 | Relationships for a Harris matrix | The `fw_relationships` view: one row per relationship |
 | Live layer in **QGIS** | Layer → Add Layer → **PostgreSQL**. Details are in Supabase under **Connect → Session pooler**. Set SSL mode to *require* and add any `fw_` view. Each view has a `geom` point column in EPSG:27700. |
-| **ArcGIS Pro** | Same connection details, via **Insert → Connections → New Database Connection** (PostgreSQL). Or export GeoJSON from the app. |
+| **ArcGIS Pro** | Same connection details, via **Insert → Connections → New Database Connection** (PostgreSQL). |
 | Photos in QGIS | See [Seeing photos in QGIS](#seeing-photos-in-qgis) below |
-| One project from a phone | In the app: **Export** tab → CSV / GeoJSON / backup. This works offline. |
+| One project from a phone | In the app: **Export** tab → CSV / photos / backup. This works offline. |
 | Everything, raw | The `fw_projects`, `fw_records` and `fw_files` tables. Photos are in **Storage → fieldwork-photos**. |
 
 Deleting in the app only flags a record (`deleted = true`), so it can be recovered from the database.
@@ -93,7 +91,7 @@ _Only for photo records made before the register moved to DSLR JPEG numbers (ima
 Photo images are stored privately, so QGIS can't fetch them directly. Download them into a folder instead, and point QGIS at it:
 
 1. In the app: **Export → Download photos**. Unzip the file into a folder, e.g. `C:\Sites\LEI26\photos`. Every image is named like `LEI26_P12_3f9a1c2e.jpg`.
-2. In QGIS, add **`fw_photo_files`** (one point per image, from the database) or the app's GeoJSON export (`photo_file` field).
+2. In QGIS, add **`fw_photo_files`** (one point per image, from the database).
 3. Layer **Properties → Attributes Form** → click **`file_name`** (or `photo_file`) → Widget type **Attachment**:
    - **Default path:** your photos folder
    - **Store path as:** *Relative to default path*
@@ -106,7 +104,7 @@ Re-download the ZIP after new photos are taken.
 
 ### Site plan (your QGIS layers)
 
-Each project has a **Site plan** tab. It shows every layer in the `gis` schema (slots, levels, trenches, section lines, survey finds and samples…), the app's GPS-tagged records, and your own position, all in British National Grid. It works offline: layers download to the phone at each sync.
+Each project has a **Site plan** tab. It shows every layer in the `gis` schema (slots, levels, trenches, section lines, survey finds and samples…) and your own position, all in British National Grid. It works offline: layers download to the phone at each sync.
 
 - **Chips** turn each layer on and off. **Zoom to…** jumps to one layer. **Fit all** shows everything.
 - **＋ / －**, pinch or scroll to zoom. You can zoom out to the whole country; features too small to see become dots, so far-away layers are easy to find.
@@ -208,7 +206,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | File | Purpose |
 |---|---|
 | `js/schema.js` | Record types and fields — the place to customise |
-| `js/app.js` | Screens, forms, GPS, photos |
+| `js/app.js` | Screens, forms, photos |
 | `config.js` | Supabase details: leave empty for single-device mode |
 | `js/db.js` | On-device storage (IndexedDB) |
 | `js/sync.js` | Sign-in and syncing with the shared database |
@@ -226,7 +224,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `supabase/gis-tidy.sql` | Tidies the QGIS layer names and links them to the app records |
 | `js/osgb.js` | WGS84 → British National Grid conversion |
 | `js/matrix.js` | Stratigraphic checks and Harris matrix layout |
-| `js/export.js` | CSV, GeoJSON and backup |
+| `js/export.js` | CSV, photos ZIP and backup |
 | `sw.js` | Offline caching |
 
 ## Copyright and licence

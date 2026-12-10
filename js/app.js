@@ -1,9 +1,8 @@
 // Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 import { db, uid, numericSort } from './db.js';
 import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
-import { wgs84ToBNG, toGridRef } from './osgb.js';
 import { shapeFields, recordToShapes, measure } from './shape-fields.js';
-import { registerCSV, projectGeoJSON, projectBackup, importBackup, download, photosZip } from './export.js';
+import { registerCSV, projectBackup, importBackup, download, photosZip } from './export.js';
 import { checkMatrix } from './matrix.js';
 import * as blocks from './numbers.js';
 import { renderPlan, layerLabel } from './plan.js';
@@ -523,7 +522,6 @@ function renderList($el, project, type, records) {
             <span class="num">${esc(recName(type, r))}</span>
             <span class="sum">${esc(def.summary(r) || '—')}${cloud.enabled && r.recorder ? ` <small>· ${esc(r.recorder)}</small>` : ''}</span>
             ${cloud.enabled && r.dirty ? '<span class="pending" title="Not uploaded yet">↑</span>' : ''}
-            ${r.location ? '<span class="pin" title="Has location">●</span>' : ''}
           </a>
         </li>`).join('')}
     </ul>`;
@@ -544,11 +542,6 @@ function renderExport($el, project, counts) {
           `<button class="btn" data-csv="${t}" ${counts[t] ? '' : 'disabled'}>${d.plural} (${counts[t]})</button>`).join('')}</div>
       </div>
       <div class="panel">
-        <h3>GIS points (GeoJSON)</h3>
-        <p>Every record with a GPS location, as points in WGS84. Drag straight into QGIS or ArcGIS Pro. British National Grid eastings and northings are included as attributes.</p>
-        <button class="btn" id="geojson">Download GeoJSON</button>
-      </div>
-      <div class="panel">
         <h3>Photos (ZIP)</h3>
         <p>Every photo image, named like <code>${esc(safe)}_P12_3f9a1c2e.jpg</code>, plus the photo register. Unzip into a folder and QGIS can show each photo when you click its point (see the README).${cloud.enabled ? ' Photos taken on other phones are downloaded, so you need signal.' : ''}</p>
         <button class="btn" id="photos-zip" ${counts.photo ? '' : 'disabled'}>Download photos</button>
@@ -566,8 +559,6 @@ function renderExport($el, project, counts) {
     const t = b.dataset.csv;
     download(`${safe}_${TYPES[t].plural.toLowerCase()}.csv`, '﻿' + (await registerCSV(project, t)), 'text/csv');
   }));
-  document.getElementById('geojson').onclick = async () =>
-    download(`${safe}_points.geojson`, await projectGeoJSON(project), 'application/geo+json');
   const backup = async (includePhotos) => {
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
     download(`${safe}_backup_${stamp}.json`, await projectBackup(project, { includePhotos }), 'application/json');
@@ -851,15 +842,6 @@ async function viewRecord(pid, type, rid) {
           <label class="btn">📷 Take / add photo<input type="file" accept="image/*" capture="environment" id="img" multiple hidden></label>
         </fieldset>` : ''}
 
-      ${def.location ? `
-        <fieldset class="panel"><legend>Location</legend>
-          <div id="loc"></div>
-          <div class="row wrap">
-            <button type="button" class="btn" id="gps">📍 Capture GPS</button>
-            <button type="button" class="btn" id="gps-clear" hidden>Clear</button>
-          </div>
-        </fieldset>` : ''}
-
       <div class="actions sticky">
         ${isNew ? '' : '<button type="button" class="btn danger" id="del">Delete</button>'}
         <button type="button" class="btn" id="save-new">Save &amp; new</button>
@@ -1106,27 +1088,6 @@ async function viewRecord(pid, type, rid) {
       e.target.value = '';
       drawThumbs();
     };
-  }
-
-  // Location
-  if (def.location) {
-    const $loc = document.getElementById('loc');
-    const $clear = document.getElementById('gps-clear');
-    const drawLoc = () => {
-      const l = record.location;
-      $clear.hidden = !l;
-      $loc.innerHTML = l
-        ? `<dl class="loc">
-            <dt>Grid ref</dt><dd><strong>${esc(l.gridRef)}</strong></dd>
-            <dt>E / N</dt><dd>${l.easting.toFixed(1)} / ${l.northing.toFixed(1)}</dd>
-            <dt>Lat / Lon</dt><dd>${l.lat.toFixed(6)}, ${l.lon.toFixed(6)}</dd>
-            <dt>Accuracy</dt><dd class="${l.accuracy > 10 ? 'warn-text' : ''}">± ${Math.round(l.accuracy)} m</dd>
-          </dl>`
-        : '<p class="muted">No location captured. Phone GPS is typically ±3–10 m — fine for finding things again, not for survey.</p>';
-    };
-    drawLoc();
-    document.getElementById('gps').onclick = (e) => captureGPS(e.target, (loc) => { record.location = loc; drawLoc(); });
-    $clear.onclick = () => { delete record.location; drawLoc(); };
   }
 
   // Save
@@ -1541,36 +1502,6 @@ async function syncReciprocals(pid, before, after, contexts) {
     }
   }
   for (const c of changed.values()) await db.save('records', c);
-}
-
-function captureGPS(btn, done) {
-  if (!navigator.geolocation) return toast('GPS is not available on this device', 'err');
-  const label = btn.textContent;
-  btn.disabled = true;
-  btn.textContent = 'Getting fix…';
-  // Watch for a few seconds and keep the most accurate reading.
-  let best = null;
-  const finish = () => {
-    navigator.geolocation.clearWatch(watch);
-    clearTimeout(timer);
-    btn.disabled = false;
-    btn.textContent = label;
-    if (!best) return toast('No GPS fix — try again outdoors', 'err');
-    const { latitude: lat, longitude: lon, accuracy, altitude } = best.coords;
-    const { easting, northing } = wgs84ToBNG(lat, lon);
-    done({ lat, lon, accuracy, altitude, easting, northing, gridRef: toGridRef(easting, northing, 10), time: new Date(best.timestamp).toISOString() });
-    toast(`Location captured (± ${Math.round(accuracy)} m)`);
-  };
-  const watch = navigator.geolocation.watchPosition(
-    (pos) => {
-      if (!best || pos.coords.accuracy < best.coords.accuracy) best = pos;
-      btn.textContent = `Getting fix… ± ${Math.round(best.coords.accuracy)} m`;
-      if (best.coords.accuracy <= 4) finish();
-    },
-    (err) => { if (!best) { finish(); toast(err.message, 'err'); } },
-    { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },
-  );
-  const timer = setTimeout(finish, 12000);
 }
 
 /** Resize photos to max 2000 px so a day's work doesn't fill the device. */

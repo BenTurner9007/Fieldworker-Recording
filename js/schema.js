@@ -10,8 +10,7 @@
 //   list (text: suggestions from a datalist the form builds, e.g. 'area-list';
 //         a VOCAB list also shows whether the value is a listed term)
 //
-// Type options: view (database view name, default fw_<plural>), location (GPS
-// capture on the form), hasImages, check(r) (quality prompts at save: a list
+// Type options: view (database view name, default fw_<plural>), hasImages, check(r) (quality prompts at save: a list
 // of things worth a second look), history (fields whose earlier values are
 // kept in interpretationHistory when they change), runField (numbers run
 // separately per value of this field, e.g. per camera), uniqueKey(r) (what
@@ -75,7 +74,6 @@ export const TYPES = {
     prefix: '',
     startNumber: 1,
     blockSize: 10,
-    location: false, // the trench outline is the trench_location shape in QGIS
     hasImages: true,
     summary: (r) => [r.trenchType, r.length && r.width ? `${r.length} × ${r.width} m` : '',
       r.archaeologyPresent === 'Yes' ? 'archaeology present' : r.archaeologyPresent === 'No' ? 'no archaeology' : ''].filter(Boolean).join(' — '),
@@ -109,7 +107,6 @@ export const TYPES = {
     prefix: '',
     startNumber: 1000,
     blockSize: 100,
-    location: false, // located by the surveyor
     summary: (r) => [r.contextType, r.interpretation && r.interpretation + (r.confidence && r.confidence !== 'Certain' ? ` (${r.confidence.toLowerCase()})` : '')].filter(Boolean).join(' — '),
     history: HISTORY,
     // Prompts, not rules: asked once per set of issues, then the recorder decides
@@ -172,7 +169,6 @@ export const TYPES = {
     prefix: '',
     startNumber: 1,
     blockSize: 20,
-    location: true,
     summary: (r) => [r.featureType, r.interpretation].filter(Boolean).join(' — '),
     history: HISTORY,
     check: (r) => [r.interpretation && !r.confidence && 'How sure are you of the interpretation? (confidence)'].filter(Boolean),
@@ -194,7 +190,6 @@ export const TYPES = {
     prefix: '',
     startNumber: 1,
     blockSize: 20,
-    location: true,
     summary: (r) => [r.interventionType, r.feature && `feature ${r.feature}`].filter(Boolean).join(' — '),
     fields: [
       { key: 'feature', label: 'Feature no.', type: 'ref', refType: 'feature' },
@@ -216,7 +211,6 @@ export const TYPES = {
     prefix: 'SF',
     startNumber: 1,
     blockSize: 50,
-    location: false,
     summary: (r) => [r.material, r.objectType, r.context && `context ${r.context}`].filter(Boolean).join(' — '),
     fields: [
       { key: 'context', label: 'Context', type: 'ref', refType: 'context', required: true },
@@ -240,7 +234,6 @@ export const TYPES = {
     startNumber: 1,
     noNumber: true,
     name: (r) => `Context ${r.context || '?'} · ${r.material || '?'}`,
-    location: false,
     summary: (r) => [r.count && `× ${r.count}`, r.weight && `${r.weight} g`, r.period, r.bagged && 'bagged'].filter(Boolean).join(' — '),
     fields: [
       { key: 'context', label: 'Context', type: 'ref', refType: 'context', required: true },
@@ -262,7 +255,6 @@ export const TYPES = {
     prefix: 'S',
     startNumber: 1,
     blockSize: 20,
-    location: true,
     summary: (r) => [r.sampleType, r.context && `context ${r.context}`, r.volume && `${r.volume} L`].filter(Boolean).join(' — '),
     fields: [
       { key: 'context', label: 'Context', type: 'ref', refType: 'context', required: true },
@@ -287,7 +279,6 @@ export const TYPES = {
     prefix: '',
     startNumber: 1,
     blockSize: 0, // no number blocks: the camera numbers its shots
-    location: false,
     runField: 'camera', // numbers run per camera: the next shot follows that camera's last one
     numberLabel: 'JPEG no.',
     numberHint: 'from the camera screen',
@@ -311,7 +302,6 @@ export const TYPES = {
     prefix: 'D',
     startNumber: 1,
     blockSize: 20,
-    location: false,
     summary: (r) => [r.drawingType, r.scale, r.contexts].filter(Boolean).join(' — '),
     fields: [
       { key: 'drawingType', label: 'Type', type: 'select', options: ['Plan', 'Section', 'Elevation', 'Profile', 'Other'] },
@@ -333,7 +323,6 @@ export const TYPES = {
     startNumber: 1,
     noNumber: true,
     blockSize: 0,
-    location: false,
     name: (r) => `${niceDate(r.date)}${r.time ? ` ${r.time}` : ''} · ${r.recorder || '?'}`,
     sort: (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.time || '').localeCompare(String(a.time || '')),
     summary: (r) => [r.weather, r.followUp && '⚑ follow-up', clip(r.notes, 90)].filter(Boolean).join(' — '),
@@ -363,7 +352,6 @@ export const TYPES = {
     startNumber: 1,
     noNumber: true,
     blockSize: 0,
-    location: false,
     name: (r) => niceDate(r.date),
     uniqueKey: (r) => String(r.date || ''), // one log per site per day
     sort: (a, b) => String(b.date || '').localeCompare(String(a.date || '')),

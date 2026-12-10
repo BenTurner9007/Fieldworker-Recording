@@ -1,10 +1,8 @@
 // Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
-// Exports: CSV registers, GeoJSON for QGIS / ArcGIS Pro, and full JSON backups.
+// Exports: CSV registers, photos ZIP and full JSON backups.
 import { db } from './db.js';
 import { TYPES, RELATIONSHIPS, staffHours } from './schema.js';
 import { downloadFile } from './sync.js';
-
-const LOCATION_COLS = ['latitude', 'longitude', 'accuracy_m', 'easting', 'northing', 'gridRef'];
 
 function csvCell(v) {
   if (v === undefined || v === null) return '';
@@ -26,15 +24,6 @@ function flatten(record, type) {
   if (type === 'context') row.relationships = relationshipText(record);
   if (def.history) row.interpretation_history = (record.interpretationHistory || [])
     .map((h) => `${String(h.at || '').slice(0, 10)}: ${h.interpretation || '—'}${h.confidence ? ` (${h.confidence.toLowerCase()})` : ''}`).join('; ');
-  if (def.location) {
-    const loc = record.location || {};
-    row.latitude = loc.lat;
-    row.longitude = loc.lon;
-    row.accuracy_m = loc.accuracy != null ? Math.round(loc.accuracy) : undefined;
-    row.easting = loc.easting != null ? loc.easting.toFixed(1) : undefined;
-    row.northing = loc.northing != null ? loc.northing.toFixed(1) : undefined;
-    row.gridRef = loc.gridRef;
-  }
   row.updated = record.updated;
   return row;
 }
@@ -44,7 +33,6 @@ function columns(type) {
   const cols = [...(def.noNumber ? [] : ['number']), ...def.fields.map((f) => f.key)];
   if (type === 'context') cols.push('relationships');
   if (def.history) cols.push('interpretation_history');
-  if (def.location) cols.push(...LOCATION_COLS);
   cols.push('updated');
   return cols;
 }
@@ -154,28 +142,6 @@ export function makeZip(entries) {
   end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
   end.setUint32(12, centralSize, true); end.setUint32(16, offset, true);
   return new Blob([...parts, ...central, end], { type: 'application/zip' });
-}
-
-/** GeoJSON in WGS84 (EPSG:4326) — opens directly in QGIS and ArcGIS Pro. BNG coords kept as attributes. */
-export async function projectGeoJSON(project) {
-  const records = await db.records(project.id);
-  const names = {};
-  for (const it of await photoFiles(project)) (names[it.photo.id] ||= []).push(it.name);
-  const features = records
-    .filter((r) => r.location && r.location.lat != null)
-    .map((r) => {
-      const props = { record_type: r.type, site_code: project.siteCode, ...flatten(r, r.type) };
-      if (names[r.id]) { props.photo_file = names[r.id][0]; props.photo_files = names[r.id].join('; '); }
-      delete props.latitude;
-      delete props.longitude;
-      for (const k of Object.keys(props)) if (props[k] === undefined || props[k] === '') delete props[k];
-      return {
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: [r.location.lon, r.location.lat] },
-        properties: props,
-      };
-    });
-  return JSON.stringify({ type: 'FeatureCollection', name: `${project.siteCode}_points`, features }, null, 2);
 }
 
 function blobToDataURL(blob) {

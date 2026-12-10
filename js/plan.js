@@ -192,7 +192,7 @@ export async function renderPlan($el, ctx) {
 
   const state = {
     layers: [],
-    points: records.filter((r) => r.location?.easting != null),
+    points: [], // the app records no GPS: every position comes from the QGIS / QField layers
     show: Object.fromEntries(POINT_LAYERS.map(([t]) => ['rec:' + t, t !== 'photo'])),
     view: null, // { cx, cy, k } centre in BNG metres, k = pixels per metre
     me: null,
