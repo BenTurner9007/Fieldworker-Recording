@@ -622,6 +622,7 @@ function renderMatrix($el, project, contexts) {
     // Box per deposit: its numbers side by side with "=" between
     const box = new Map();
     for (const row of levels) for (const n of row) {
+      if (n.startsWith('~')) { box.set(n, { via: true, w: 4 }); continue; } // where a long line passes this row
       const parts = (groups.get(n) || [n]).map((m) => ({ n: m, t: label(m) }));
       const w = PAD * 2 + parts.reduce((t, p) => t + p.t.length * CH, 0) + (parts.length - 1) * 3 * CH;
       box.set(n, { parts, w });
@@ -635,16 +636,28 @@ function renderMatrix($el, project, contexts) {
     });
     // …then where people have moved boxes
     const saved = project.matrixLayout || {};
-    for (const [n, b] of box) if (saved[n]) { b.x = saved[n].x; b.y = saved[n].y; }
+    for (const [n, b] of box) if (saved[n] && !b.via) { b.x = saved[n].x; b.y = saved[n].y; }
 
     const $wrap = document.getElementById('mx-wrap');
+    const f = (v) => v.toFixed(1);
     const lineD = (l) => {
       const a = box.get(l.from), b = box.get(l.to);
       const x1 = a.x + a.w / 2, x2 = b.x + b.w / 2;
-      // Harris-style: down from the later box, across, down into the earlier one
+      // Harris-style: down from the later box, across, down into the earlier one.
+      // A line that skips rows runs down the gaps kept for it in each row (unless a box was dragged out of order).
+      const via = (l.via || []).map((v) => box.get(v)).filter(Boolean);
+      if (via.length && via.every((v, i) => v.y >= (i ? via[i - 1].y : a.y) + BH) && b.y >= via[via.length - 1].y + BH) {
+        let d = `M${f(x1)} ${f(a.y + BH)}`, y = a.y + BH;
+        for (const p of [...via.map((v) => ({ x: v.x + v.w / 2, top: v.y, bot: v.y + BH })), { x: x2, top: b.y, bot: null }]) {
+          const ym = (y + p.top) / 2;
+          d += `V${f(ym)}H${f(p.x)}V${f(p.top)}`;
+          if (p.bot != null) { d += `V${f(p.bot)}`; y = p.bot; }
+        }
+        return d;
+      }
       const [y1, y2] = b.y >= a.y + BH ? [a.y + BH, b.y] : [a.y, b.y + BH];
       const ym = (y1 + y2) / 2;
-      return `M${x1.toFixed(1)} ${y1.toFixed(1)}V${ym.toFixed(1)}H${x2.toFixed(1)}V${y2.toFixed(1)}`;
+      return `M${f(x1)} ${f(y1)}V${f(ym)}H${f(x2)}V${f(y2)}`;
     };
     const nodeHTML = (n, b) => {
       let tx = PAD;
@@ -669,7 +682,7 @@ function renderMatrix($el, project, contexts) {
     const [W, H] = size();
     $wrap.innerHTML = `<svg class="matrix" id="mx-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Harris matrix">
       <g id="mx-lines">${lines.map((l, i) => `<path class="mx-line${l.uncertain ? ' unsure' : ''}" data-i="${i}" d="${lineD(l)}"/>`).join('')}</g>
-      <g id="mx-nodes">${[...box].map(([n, b]) => nodeHTML(n, b)).join('')}</g></svg>`;
+      <g id="mx-nodes">${[...box].filter(([, b]) => !b.via).map(([n, b]) => nodeHTML(n, b)).join('')}</g></svg>`;
     const $svg = document.getElementById('mx-svg');
     const $lines = [...$svg.querySelectorAll('.mx-line')];
     const redrawLines = (n) => lines.forEach((l, i) => { if (!n || l.from === n || l.to === n) $lines[i].setAttribute('d', lineD(l)); });

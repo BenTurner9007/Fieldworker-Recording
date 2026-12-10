@@ -103,8 +103,6 @@ export function checkMatrix(contexts) {
       return v;
     };
     for (const n of hasEdge) d(n);
-    for (const n of hasEdge) (levels[depth.get(n)] ||= []).push(n);
-    levels = levels.map((l) => (l || []).sort(num));
 
     // Only direct links: drop a→b when b can also be reached from a another way
     const reach = (from, to, skip) => {
@@ -122,18 +120,47 @@ export function checkMatrix(contexts) {
       if (!reach(a, b, b)) lines.push({ from: a, to: b, uncertain: !certainEdge.has(a + '|' + b) });
     }
 
+    // Sit each deposit just above the highest thing it seals (cut 1003 straight
+    // above natural 1002, not up beside the topsoil), so long lines are few
+    const kids = new Map([...hasEdge].map((n) => [n, []]));
+    for (const l of lines) kids.get(l.from).push(l.to);
+    for (const n of [...hasEdge].sort((x, y) => depth.get(y) - depth.get(x))) {
+      if (kids.get(n).length) depth.set(n, Math.min(...kids.get(n).map((k) => depth.get(k))) - 1);
+    }
+    // No empty rows left behind
+    const used = [...new Set(depth.values())].sort((a, b) => a - b);
+    for (const [n, v] of depth) depth.set(n, used.indexOf(v));
+    for (const n of hasEdge) (levels[depth.get(n)] ||= []).push(n);
+    levels = levels.map((l) => (l || []).sort(num));
+
+    // A line that skips rows gets a waypoint in each row it passes (ids "~line~row"),
+    // ordered with the boxes so it runs between them, never through one
+    const down = new Map(), up = new Map();
+    const link = (a, b) => { (down.get(a) || down.set(a, []).get(a)).push(b); (up.get(b) || up.set(b, []).get(b)).push(a); };
+    lines.forEach((l, i) => {
+      const r1 = depth.get(l.from), r2 = depth.get(l.to);
+      l.via = [];
+      let prev = l.from;
+      for (let r = r1 + 1; r < r2; r++) {
+        const w = `~${i}~${r}`;
+        levels[r].push(w);
+        l.via.push(w);
+        link(prev, w);
+        prev = w;
+      }
+      link(prev, l.to);
+    });
+
     // Order each row to keep lines short and uncrossed (average position of neighbours)
     const pos = new Map();
     const setPos = () => levels.forEach((row) => row.forEach((n, i) => pos.set(n, (i + 0.5) / row.length)));
     setPos();
-    const kidsOf = (n) => lines.filter((l) => l.from === n).map((l) => l.to);
-    const upOf = (n) => lines.filter((l) => l.to === n).map((l) => l.from);
-    const avg = (ns, own) => (ns.length ? ns.reduce((t, x) => t + pos.get(x), 0) / ns.length : pos.get(own));
-    for (let pass = 0; pass < 6; pass++) {
-      const down = pass % 2 === 0;
-      const order = down ? levels.map((_, i) => i).slice(1) : levels.map((_, i) => i).reverse().slice(1);
+    const avg = (ns, own) => (ns && ns.length ? ns.reduce((t, x) => t + pos.get(x), 0) / ns.length : pos.get(own));
+    for (let pass = 0; pass < 8; pass++) {
+      const goingDown = pass % 2 === 0;
+      const order = goingDown ? levels.map((_, i) => i).slice(1) : levels.map((_, i) => i).reverse().slice(1);
       for (const i of order) {
-        levels[i] = [...levels[i]].sort((x, y) => avg(down ? upOf(x) : kidsOf(x), x) - avg(down ? upOf(y) : kidsOf(y), y) || num(x, y));
+        levels[i] = [...levels[i]].sort((x, y) => avg((goingDown ? up : down).get(x), x) - avg((goingDown ? up : down).get(y), y) || num(x, y));
         setPos();
       }
     }
