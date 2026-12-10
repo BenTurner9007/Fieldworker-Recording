@@ -4,7 +4,7 @@
 //
 // Field options:
 //   key, label, type (text|textarea|number|select|date|time|checkbox|ref)
-//   refType (for ref: which register the number must come from, e.g. 'feature')
+//   refType (for ref: which register the number must come from, e.g. 'intervention')
 //   options (for select), hint, required, wide (span full width), showIf(record)
 //   hidden (kept on the record and in the database/QGIS, but not shown on the form)
 //   list (text: suggestions from a datalist the form builds, e.g. 'area-list';
@@ -124,7 +124,7 @@ export const TYPES = {
       { key: 'trench', label: 'Trench no.', type: 'ref', refType: 'trench', hint: 'Evaluations: the trench it lies in' },
       { key: 'area', label: 'Area', type: 'text', list: 'area-list', hint: 'Area no. from the limit of excavation' },
       // Filled in from the intervention; not on the form but kept for QGIS
-      { key: 'feature', label: 'Feature no.', type: 'ref', refType: 'feature', hidden: true },
+      { key: 'feature', label: 'Feature no.', type: 'text', hidden: true },
       { key: 'intervention', label: 'Intervention no.', type: 'ref', refType: 'intervention' },
 
       // Deposit description
@@ -163,27 +163,6 @@ export const TYPES = {
     ],
   },
 
-  feature: {
-    label: 'Feature',
-    plural: 'Features',
-    prefix: '',
-    startNumber: 1,
-    blockSize: 20,
-    summary: (r) => [r.featureType, r.interpretation].filter(Boolean).join(' — '),
-    history: HISTORY,
-    check: (r) => [r.interpretation && !r.confidence && 'How sure are you of the interpretation? (confidence)'].filter(Boolean),
-    fields: [
-      { key: 'featureType', label: 'Type', type: 'select',
-        options: ['Pit', 'Posthole', 'Stakehole', 'Ditch', 'Gully', 'Linear', 'Ring ditch', 'Enclosure ditch', 'Hearth', 'Oven / Kiln', 'Grave', 'Cremation', 'Wall', 'Structure', 'Surface', 'Natural feature', 'Other'] },
-      { key: 'trench', label: 'Trench / Area', type: 'text' },
-      { key: 'period', label: 'Period (provisional)', type: 'text', list: 'period-list' },
-      { key: 'interpretation', label: 'Interpretation', type: 'text', wide: true },
-      ...interpretive,
-      { key: 'description', label: 'Description', type: 'textarea', wide: true },
-      common.recorder, common.date, common.notes,
-    ],
-  },
-
   intervention: {
     label: 'Intervention',
     plural: 'Interventions',
@@ -192,7 +171,7 @@ export const TYPES = {
     blockSize: 20,
     summary: (r) => [r.interventionType, r.feature && `feature ${r.feature}`].filter(Boolean).join(' — '),
     fields: [
-      { key: 'feature', label: 'Feature no.', type: 'ref', refType: 'feature' },
+      { key: 'feature', label: 'Feature no.', type: 'text', hint: 'From the site plan (QGIS feature_no)' },
       { key: 'interventionType', label: 'Type', type: 'select',
         options: ['Slot', 'Box section', 'Segment', 'Terminus', 'Half-section', 'Quadrant', 'Full excavation', 'Sondage', 'Test pit', 'Other'] },
       { key: 'trench', label: 'Trench / Area', type: 'text' },

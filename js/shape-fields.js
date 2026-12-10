@@ -10,7 +10,7 @@ const bare = (v) => String(v ?? '').trim().replace(/^[A-Za-z]+\s*/, '');
 const MAP = [
   { col: 'trench_no', field: 'trench' },
   { col: 'intervention_no', field: 'intervention', kind: 'ref' },
-  { col: 'feature_no', field: 'feature', kind: 'ref' },
+  { col: 'feature_no', field: 'feature', kind: 'ref', types: ['intervention', 'context'] },
   { col: 'context_no', field: 'context', kind: 'ref', types: ['find', 'sample', 'bulk'] },
   { col: 'height', field: 'levelZ', kind: 'number', types: ['sample'] },
   { col: 'finds_type', field: 'material', kind: 'pick', else: 'objectType', types: ['find'] },
@@ -19,8 +19,6 @@ const MAP = [
   { col: 'bucket_count', field: 'containers', kind: 'number', types: ['sample'] },
   { col: 'sheet_no', field: 'sheet', types: ['drawing'] },
   { col: 'drawing_type', field: 'drawingType', kind: 'pick', types: ['drawing'] },
-  { col: 'plan_type', field: 'featureType', kind: 'pick', types: ['feature'] },
-  { col: 'phase', field: 'period', types: ['feature'] },
   { col: 'archaeology_present', field: 'archaeologyPresent', kind: 'pick', types: ['trench'] },
   { col: 'archaeology_recorded', field: 'archaeologyRecorded', kind: 'pick', types: ['trench'] },
   { col: 'backfilled', field: 'backfilled', kind: 'pick', types: ['trench'] },
@@ -71,7 +69,7 @@ export function shapeFields(type, props, cols = null) {
 // ---------- the other way: an app record was edited → update its shapes ----------
 
 // The column on a shape that holds each record type's number
-export const OWN_COLUMN = { trench: 'trench_no', context: 'context_no', feature: 'feature_no', intervention: 'intervention_no', find: 'find_no', sample: 'sample_no', drawing: 'drawing_no' };
+export const OWN_COLUMN = { trench: 'trench_no', context: 'context_no', intervention: 'intervention_no', find: 'find_no', sample: 'sample_no', drawing: 'drawing_no' };
 // A shape's "identity": e.g. a slot IS intervention 1, a small find IS SF7. A
 // context record that merely touches that shape must never renumber it.
 const IDENTITY = ['find_no', 'sample_no', 'drawing_no', 'intervention_no', 'feature_no'];

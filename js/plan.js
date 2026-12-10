@@ -36,7 +36,7 @@ const ORDER = Object.keys(LOOK);
 
 // The app's own records with a GPS point.
 const POINT_LAYERS_STD = [
-  ['context', '#2f4f3a'], ['feature', '#7a4b9c'], ['intervention', '#c2410c'],
+  ['context', '#2f4f3a'], ['intervention', '#c2410c'],
   ['find', '#0e7490'], ['sample', '#a16207'],
 ];
 
@@ -54,7 +54,7 @@ const CVD_LOOK = {
 };
 const CVD_PALETTE = [OI.sky, OI.pink, OI.green, OI.orange, OI.blue, OI.red];
 const POINT_LAYERS_CVD = [
-  ['context', OI.green, 'circle'], ['feature', OI.pink, 'square'], ['intervention', OI.red, 'triangle'],
+  ['context', OI.green, 'circle'], ['intervention', OI.red, 'triangle'],
   ['find', OI.blue, 'diamond'], ['sample', OI.orange, 'plus'],
 ];
 const cvd = () => !!document.documentElement.dataset.cvd;
@@ -79,7 +79,7 @@ const swatch = (colour, shape) => (shape
 
 // Columns in QGIS layers that hold app register numbers.
 const LINKS = [
-  ['trench_no', 'trench'], ['intervention_no', 'intervention'], ['context_no', 'context'], ['feature_no', 'feature'],
+  ['trench_no', 'trench'], ['intervention_no', 'intervention'], ['context_no', 'context'],
   ['find_no', 'find'], ['sample_no', 'sample'], ['drawing_no', 'drawing'],
 ];
 const HIDDEN_PROPS = ['fid', 'id', 'site_code', 'edited_by', 'edited_at'];
