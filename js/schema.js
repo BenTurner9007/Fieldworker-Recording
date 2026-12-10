@@ -125,7 +125,7 @@ export const TYPES = {
     fields: [
       { key: 'contextType', label: 'Type', type: 'select', options: CONTEXT_TYPES, required: true, section: 'Context' },
       { key: 'trench', label: 'Trench no.', type: 'ref', refType: 'trench', hint: 'Evaluations: the trench it lies in' },
-      { key: 'area', label: 'Area', type: 'text', list: 'area-list', hint: 'Strip, map & sample: the open area' },
+      { key: 'area', label: 'Area', type: 'text', list: 'area-list', hint: 'Area no. from the limit of excavation' },
       // Filled in from the intervention; not on the form but kept for QGIS
       { key: 'feature', label: 'Feature no.', type: 'ref', refType: 'feature', hidden: true },
       { key: 'intervention', label: 'Intervention no.', type: 'ref', refType: 'intervention' },

@@ -15,7 +15,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // label: the chip name; tag: the column shown next to each feature when zoomed in.
 const LOOK = {
   excavated_slots:               { label: 'Slots', colour: '#e4002b', tag: 'intervention_no' },
-  limit_of_excavation:           { label: 'Limit of excavation', colour: '#111827', outline: true },
+  limit_of_excavation:           { label: 'Limit of excavation', colour: '#111827', outline: true, tag: 'area_no' },
   trench_location:               { label: 'Trenches', colour: '#2563eb', tag: 'trench_no' },
   watching_brief_area_monitored: { label: 'Watching brief area', colour: '#0891b2' },
   site_plan:                     { label: 'Site plan', colour: '#7a4b9c', tag: 'feature_no' },

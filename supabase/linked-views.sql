@@ -52,7 +52,7 @@ declare
     'northing', 'synced_at', 'grid_ref', 'gps_accuracy_m'];
   r record; c record;
   t text[]; tname text; vname text; key text; alias text; outname text; gcol text; gtype text;
-  layer_cols text[]; used text[]; joined text[]; joined_views text[]; sel text[]; joins text[];
+  layer_cols text[]; used text[]; joined text[]; joined_views text[]; sel text[]; joins text[]; src text; cols_expr text;
   built text[] := '{}';
 begin
   -- Private copies of the app views for the linked views to read. The app
@@ -79,12 +79,34 @@ begin
       and exists (select 1 from information_schema.columns x where x.table_schema = 'gis' and x.table_name = g.f_table_name and x.column_name = 'site_code')
     order by 1
   loop
-    select array_agg(column_name::text) into layer_cols from information_schema.columns where table_schema = 'gis' and table_name = r.tab;
-    -- only layers that name at least one app record
-    if not layer_cols && array['find_no', 'sample_no', 'drawing_no', 'context_no', 'intervention_no', 'feature_no', 'trench_no'] then
+    select array_agg(column_name::text order by ordinal_position) into layer_cols from information_schema.columns where table_schema = 'gis' and table_name = r.tab;
+    -- only layers that name at least one app record (or an area, for the limit of excavation)
+    if not layer_cols && array['find_no', 'sample_no', 'drawing_no', 'context_no', 'intervention_no', 'feature_no', 'trench_no', 'area_no'] then
       continue;
     end if;
     used := layer_cols; joined := '{}'; joined_views := '{}'; sel := array['s.*']; joins := '{}';
+    src := format('gis.%I', r.tab);
+
+    -- Slots: one copy of the shape for each context dug in it (the slot's own
+    -- context_no plus every app context with that intervention number), so each
+    -- context can be styled, labelled and joined on its own. slot_row_id is a
+    -- unique key for QGIS (fid × 1000 + n).
+    if r.tab = 'excavated_slots' and layer_cols @> array['context_no', 'intervention_no'] and to_regclass('fw_private.fw_contexts') is not null then
+      select string_agg(case when x = 'context_no' then 'coalesce(c.ctx, s0.context_no::text)::varchar as context_no' else format('s0.%I', x) end, ', ' order by i)
+        into cols_expr from unnest(layer_cols) with ordinality as u(x, i);
+      src := format($q$(select %s, (s0.fid * 1000 + coalesce(c.n, 1))::bigint as slot_row_id
+        from gis.excavated_slots s0
+        left join lateral (
+          select d.ctx, row_number() over (order by length(d.ctx), d.ctx) as n
+          from (select distinct on (gis.fw_bare(u.ctx)) u.ctx
+                from (select nullif(trim(s0.context_no::text), '') as ctx
+                      union all
+                      select x.number::text from fw_private.fw_contexts x
+                      where x.site_code = s0.site_code and nullif(trim(s0.intervention_no::text), '') is not null
+                        and gis.fw_bare(x.intervention) = gis.fw_bare(s0.intervention_no::text)) u
+                where u.ctx is not null order by gis.fw_bare(u.ctx), u.ctx) d) c on true)$q$, cols_expr);
+      used := used || 'slot_row_id'::text;
+    end if;
     gtype := upper(r.gtype);
     if gtype like '%POLYGON%' and not 'area_m2' = any(used) then
       sel := sel || format('round(extensions.st_area(s.%I)::numeric, 2) as area_m2', r.geomcol); used := used || 'area_m2'::text;
@@ -148,22 +170,87 @@ begin
       sel := sel || $$(select string_agg(x.number, ', ' order by length(x.number), x.number) from fw_private.fw_contexts x
                       where x.site_code = s.site_code and gis.fw_bare(x.intervention) = gis.fw_bare(s.intervention_no::text)) as contexts_in_slot$$::text;
     end if;
+    -- Site plan: every context dug in a slot that crosses the shape, e.g. "1000, 1001, 1002"
+    if r.tab = 'site_plan' and to_regclass('gis.excavated_slots') is not null and to_regclass('fw_private.fw_contexts') is not null then
+      sel := sel || format($q$(select string_agg(d.ctx, ', ' order by length(d.ctx), d.ctx)
+          from (select distinct on (gis.fw_bare(u.ctx)) u.ctx from (
+                  select nullif(trim(e.context_no::text), '') as ctx from gis.excavated_slots e
+                  where e.site_code = s.site_code and extensions.st_intersects(e.geom, s.%1$I) and not extensions.st_touches(e.geom, s.%1$I)
+                  union all
+                  select x.number::text from gis.excavated_slots e
+                  join fw_private.fw_contexts x on x.site_code = e.site_code and gis.fw_bare(x.intervention) = gis.fw_bare(e.intervention_no::text)
+                  where e.site_code = s.site_code and nullif(trim(e.intervention_no::text), '') is not null
+                    and extensions.st_intersects(e.geom, s.%1$I) and not extensions.st_touches(e.geom, s.%1$I)) u
+                where u.ctx is not null order by gis.fw_bare(u.ctx), u.ctx) d) as slot_contexts$q$, r.geomcol)
+        || format($q$(select string_agg(distinct e.intervention_no::text, ', ') from gis.excavated_slots e
+          where e.site_code = s.site_code and nullif(trim(e.intervention_no::text), '') is not null
+            and extensions.st_intersects(e.geom, s.%1$I) and not extensions.st_touches(e.geom, s.%1$I)) as slot_interventions$q$, r.geomcol);
+    end if;
+    -- Limit of excavation: the contexts recorded in each area (context sheet → Area)
+    if r.tab = 'limit_of_excavation' and 'area_no' = any(layer_cols) and to_regclass('fw_private.fw_contexts') is not null then
+      sel := sel || $$(select count(*) from fw_private.fw_contexts x
+                      where x.site_code = s.site_code and gis.fw_bare(x.area) = gis.fw_bare(s.area_no::text)) as contexts_recorded$$::text
+                 || $$(select string_agg(x.number, ', ' order by length(x.number), x.number) from fw_private.fw_contexts x
+                      where x.site_code = s.site_code and gis.fw_bare(x.area) = gis.fw_bare(s.area_no::text)) as contexts_in_area$$::text;
+    end if;
     if r.tab = 'trench_location' and 'trench_no' = any(layer_cols) and to_regclass('public.fw_contexts') is not null then
       sel := sel || $$(select count(*) from fw_private.fw_contexts x
                       where x.site_code = s.site_code and gis.fw_bare(x.trench) = gis.fw_bare(s.trench_no::text)) as contexts_recorded$$::text;
     end if;
 
     execute format('drop view if exists gis.%I', r.tab || '_linked');
-    execute format('create view gis.%I as select %s from gis.%I s %s',
-      r.tab || '_linked', array_to_string(sel, ', '), r.tab, array_to_string(joins, ' '));
+    execute format('create view gis.%I as select %s from %s s %s',
+      r.tab || '_linked', array_to_string(sel, ', '), src, array_to_string(joins, ' '));
     execute format('comment on view gis.%I is %L', r.tab || '_linked',
       'gis.' || r.tab || ' with every field of its linked app records. Rebuilt by gis.fw_build_linked_views().');
     built := built || (r.tab || '_linked (' || cardinality(sel) - 1 || ' extra columns)');
   end loop;
+  -- QGIS styles: each linked layer gets its base layer's style
+  if to_regclass('public.layer_styles') is not null then perform gis.fw_copy_linked_styles(); end if;
   return array_to_string(built, E'\n');
 end
 $fn$;
 
 revoke all on function gis.fw_build_linked_views() from public;
+
+-- ---- Linked layers look like their base layers --------------------------------
+-- Copies the default QGIS style of gis.<layer> to gis.<layer>_linked (symbols,
+-- labels, form). Runs after every rebuild, and whenever a base layer's style is
+-- saved to the database from QGIS, so the linked copy always follows.
+create or replace function gis.fw_copy_linked_styles(only_table text default null) returns integer
+language plpgsql security definer set search_path = public, gis as $fn$
+declare n integer := 0; b record;
+begin
+  for b in
+    select * from public.layer_styles ls
+    where ls.f_table_schema = 'gis' and ls.useasdefault and ls.f_table_name not like '%\_linked'
+      and (only_table is null or ls.f_table_name = only_table)
+      and to_regclass('gis.' || quote_ident(ls.f_table_name || '_linked')) is not null
+  loop
+    delete from public.layer_styles where f_table_schema = 'gis' and f_table_name = b.f_table_name || '_linked';
+    insert into public.layer_styles (f_table_catalog, f_table_schema, f_table_name, f_geometry_column, stylename, styleqml,
+      stylesld, useasdefault, description, owner, ui, update_time, type, r_raster_column)
+    values (b.f_table_catalog, 'gis', b.f_table_name || '_linked', b.f_geometry_column, b.stylename || ' (linked)', b.styleqml,
+      b.stylesld, true, 'Copied from ' || b.f_table_name || ' (follows it automatically)', b.owner, b.ui, now(), b.type, b.r_raster_column);
+    n := n + 1;
+  end loop;
+  return n;
+end
+$fn$;
+revoke all on function gis.fw_copy_linked_styles(text) from public;
+
+create or replace function gis.fw_layer_style_follow() returns trigger
+language plpgsql security definer set search_path = public, gis as $fn$
+begin
+  if pg_trigger_depth() > 1 then return null; end if;
+  if new.f_table_schema = 'gis' and new.useasdefault and new.f_table_name not like '%\_linked' then
+    perform gis.fw_copy_linked_styles(new.f_table_name);
+  end if;
+  return null;
+end
+$fn$;
+drop trigger if exists fw_layer_style_follow on public.layer_styles;
+create trigger fw_layer_style_follow after insert or update on public.layer_styles
+  for each row execute function gis.fw_layer_style_follow();
 
 select gis.fw_build_linked_views();

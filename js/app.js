@@ -663,9 +663,7 @@ async function viewRecord(pid, type, rid) {
       `<option value="${esc(c.number)}">${esc(TYPES[t].summary(c))}</option>`).join('')}</datalist>`).join('')}
     ${[...new Set(def.fields.map((f) => f.list).filter((l) => VOCAB[l]))].map((l) => `<datalist id="${l}">${VOCAB[l].map(([v, d]) =>
       `<option value="${esc(v)}">${d ? esc(d) : ''}</option>`).join('')}</datalist>`).join('')}
-    ${def.fields.some((f) => f.list === 'area-list') ? `<datalist id="area-list">${(await db.records(pid, 'trench'))
-      .filter((t) => /open area|strip|watching/i.test(t.trenchType || '')).map((t) =>
-      `<option value="${esc(t.number)}">${esc(TYPES.trench.summary(t))}</option>`).join('')}</datalist>` : ''}
+    ${def.fields.some((f) => f.list === 'area-list') ? `<datalist id="area-list">${await areaOptions(project)}</datalist>` : ''}
     ${def.fields.some((f) => f.list === 'camera-list') ? `<datalist id="camera-list">${[...new Set((await db.records(pid, type))
       .map((r) => String(r.camera ?? '').trim()).filter(Boolean))].map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist>` : ''}
     <form class="form" id="form" novalidate>
@@ -1312,6 +1310,20 @@ async function staffList(form, pid, type, record) {
   };
   label();
   draw();
+}
+
+/** Area suggestions for the context sheet: area numbers on the QGIS limit of excavation, plus open-area trenches. */
+async function areaOptions(project) {
+  const opts = new Map();
+  const cache = await db.get('layers', project.siteCode);
+  for (const f of cache?.layers?.limit_of_excavation || []) {
+    const a = String(f.props?.area_no ?? '').trim();
+    if (a && !opts.has(a)) opts.set(a, `Area ${a} (limit of excavation${f.props?.area_m2 ? `, ${Math.round(f.props.area_m2)} m²` : ''})`);
+  }
+  for (const t of await db.records(project.id, 'trench')) {
+    if (/open area|strip|watching/i.test(t.trenchType || '') && !opts.has(String(t.number))) opts.set(String(t.number), TYPES.trench.summary(t));
+  }
+  return [...opts].sort((a, b) => numericSort(a[0], b[0])).map(([v, d]) => `<option value="${esc(v)}">${esc(d)}</option>`).join('');
 }
 
 /** Small finds, bulk finds and samples recorded against a context (from their own forms). */

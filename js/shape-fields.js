@@ -12,7 +12,6 @@ const MAP = [
   { col: 'intervention_no', field: 'intervention', kind: 'ref' },
   { col: 'feature_no', field: 'feature', kind: 'ref' },
   { col: 'context_no', field: 'context', kind: 'ref', types: ['find', 'sample', 'bulk'] },
-  { col: 'context_no', field: 'contexts', kind: 'ref', types: ['drawing'] },
   { col: 'height', field: 'levelZ', kind: 'number', types: ['sample'] },
   { col: 'finds_type', field: 'material', kind: 'pick', else: 'objectType', types: ['find'] },
   { col: 'finds_type', field: 'material', kind: 'bulk', types: ['bulk'] },
