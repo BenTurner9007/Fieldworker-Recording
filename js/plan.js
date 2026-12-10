@@ -12,7 +12,8 @@ import { symbolFor, drawSymbol, styleColour, mainColour, evalLabel, drawLabel } 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // How each QGIS layer looks. Layers not listed get a colour from PALETTE.
-// label: the chip name; tag: the column shown next to each feature when zoomed in.
+// label: the chip name; tag: the column shown next to each feature when zoomed in
+// (past tagZoom pixels per metre; default 25 for small markers, else 6).
 const LOOK = {
   excavated_slots:               { label: 'Slots', colour: '#e4002b', tag: 'intervention_no' },
   limit_of_excavation:           { label: 'Limit of excavation', colour: '#111827', outline: true, tag: 'area_no' },
@@ -23,6 +24,7 @@ const LOOK = {
   section_drawing_template:      { label: 'Section lines', colour: '#9a3412' },
   break_of_slope:                { label: 'Break of slope', colour: '#65a30d' },
   levels:                        { label: 'Levels', colour: '#0f766e', tag: 'height', small: true },
+  context_labels:                { label: 'Context labels', colour: '#1f2937', tag: 'context_no', small: true, tagZoom: 1.5 },
   drawing_points:                { label: 'Drawing points', colour: '#9333ea', tag: 'drawing_no' },
   small_finds:                   { label: 'Small finds (survey)', colour: '#0e7490', tag: 'find_no' },
   bulk_finds:                    { label: 'Bulk finds (survey)', colour: '#b45309', tag: 'context_no' },
@@ -46,7 +48,7 @@ const CVD_LOOK = {
   excavated_slots: { colour: OI.red }, limit_of_excavation: { colour: OI.black }, trench_location: { colour: OI.blue },
   watching_brief_area_monitored: { colour: OI.sky }, site_plan: { colour: OI.pink }, plan_digitisation_template: { colour: OI.grey },
   section_drawing_template: { colour: OI.orange, dash: '8 4' }, break_of_slope: { colour: OI.green, dash: '2 4' },
-  levels: { colour: OI.black, shape: 'circle' }, drawing_points: { colour: OI.pink, shape: 'circle' },
+  levels: { colour: OI.black, shape: 'circle' }, context_labels: { colour: OI.grey, shape: 'circle' }, drawing_points: { colour: OI.pink, shape: 'circle' },
   small_finds: { colour: OI.blue, shape: 'triangle' }, bulk_finds: { colour: OI.orange, shape: 'square' },
   enviro_samples: { colour: OI.green, shape: 'diamond' }, ground_control_points: { colour: OI.red, shape: 'plus' },
 };
@@ -368,7 +370,7 @@ export async function renderPlan($el, ctx) {
     const sel = state.selected;
     for (const l of state.layers) {
       if (!state.show['gis:' + l.name]) continue;
-      const showTag = l.tag && (l.small ? k > 25 : k > 6);
+      const showTag = l.tag && k > (l.tagZoom ?? (l.small ? 25 : 6));
       for (const f of l.feats) {
         if (!onScreen(f.bbox, 30 / k) || hiddenByStyle(l, f)) continue;
         const isSel = sel?.kind === 'gis' && sel.layer === l.name && sel.i === f.i;

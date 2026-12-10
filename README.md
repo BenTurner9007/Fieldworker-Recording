@@ -106,6 +106,8 @@ Re-download the ZIP after new photos are taken.
 
 Each project has a **Site plan** tab. It shows every layer in the `gis` schema (slots, levels, trenches, section lines, survey finds and samples…) and your own position, all in British National Grid. It works offline: layers download to the phone at each sync.
 
+**Context labels** (`gis.context_labels`): a point layer for placing context numbers on the plan. In QGIS or QField, drop a point where the number should sit and type the context number; it shows as a bold label with a white halo over a small grey dot (the dot is there so the point can be tapped and moved). `context_labels_linked` adds the context's app fields (type, interpretation…) for styling. Renumbering a context in the app renumbers its labels. Database setup: run `supabase/context-labels.sql`; in QGIS add the layer from the PostgreSQL connection and the style loads automatically.
+
 - **Chips** turn each layer on and off. **Zoom to…** jumps to one layer. **Fit all** shows everything.
 - **＋ / －**, pinch or scroll to zoom. You can zoom out to the whole country; features too small to see become dots, so far-away layers are easy to find.
 - **QGIS styles:** each layer is drawn with the style saved from QGIS (colours, line widths, dashes, categories, labels). Save styles in QGIS with *Layer Properties → Style → Save as Default → Datasource Database*, then tap **↻ Update layers**. Untick **QGIS styles** to use the app's simple colours.
