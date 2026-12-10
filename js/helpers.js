@@ -194,24 +194,76 @@ export function attachBuilders(form) {
   }
 }
 
+/** A context number as it's written: [cut] or (everything else). */
+export const ctxLabel = (n, c) => (c?.contextType === 'Cut' ? `[${n}]` : `(${n})`);
+
+/**
+ * Pick several contexts from the register for a "Contexts shown" box (photos,
+ * drawings). The box keeps the plain list ("1003, 1004"); the picker shows them
+ * in [cut] / (fill) brackets. Typing in the box still works.
+ */
+export function contextPicker(form, contexts, key = 'contexts') {
+  const el = form.querySelector(`[name="${key}"]`);
+  const wrap = el?.closest('.field');
+  if (!wrap) return;
+  const bare = (v) => String(v ?? '').trim().replace(/^[A-Za-z]+\s*/, '').toLowerCase();
+  const byNo = new Map(contexts.map((c) => [bare(c.number), c]));
+  const list = () => el.value.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
+  const sortNo = (a, b) => (parseFloat(a) - parseFloat(b)) || String(a).localeCompare(String(b));
+  const box = document.createElement('div');
+  box.className = 'ctx-pick';
+  box.innerHTML = `<div class="ctx-chosen" aria-live="polite"></div>
+    <details class="builder"><summary>Pick from the context register</summary><div class="builder-body">
+      <input type="search" class="ctx-filter" placeholder="Filter: number, type or interpretation" aria-label="Filter contexts">
+      <div class="picks ctx-all"></div></div></details>`;
+  wrap.append(box);
+  const $chosen = box.querySelector('.ctx-chosen'), $all = box.querySelector('.ctx-all'), $f = box.querySelector('.ctx-filter');
+  const all = [...contexts].sort((a, b) => sortNo(a.number, b.number));
+  const draw = () => {
+    const sel = list();
+    const on = new Set(sel.map(bare));
+    $chosen.innerHTML = sel.length
+      ? sel.map((n) => `<button type="button" class="pick on" data-x="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(ctxLabel(n, byNo.get(bare(n))))} <b aria-hidden="true">×</b></button>`).join('')
+      : '<span class="muted">No contexts chosen yet</span>';
+    const q = $f.value.trim().toLowerCase();
+    const shown = all.filter((c) => !q || `${c.number} ${c.contextType || ''} ${c.interpretation || ''}`.toLowerCase().includes(q));
+    $all.innerHTML = shown.length ? shown.map((c) => `<button type="button" class="pick" data-n="${esc(c.number)}" aria-pressed="${on.has(bare(c.number))}"
+        title="${esc([c.contextType, c.interpretation].filter(Boolean).join(' — '))}">${esc(ctxLabel(c.number, c))}${c.interpretation ? `<small>${esc(String(c.interpretation).slice(0, 24))}</small>` : ''}</button>`).join('')
+      : `<span class="muted">${all.length ? 'No match' : 'No contexts recorded yet: type the numbers in the box'}</span>`;
+  };
+  const set = (arr) => { setValue(el, [...new Set(arr)].sort(sortNo).join(', ')); };
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.x !== undefined) set(list().filter((n) => n !== b.dataset.x));
+    else if (b.dataset.n !== undefined) {
+      const cur = list(), has = cur.some((n) => bare(n) === bare(b.dataset.n));
+      set(has ? cur.filter((n) => bare(n) !== bare(b.dataset.n)) : [...cur, b.dataset.n]);
+    }
+    draw();
+  });
+  $f.addEventListener('input', draw);
+  el.addEventListener('input', draw);
+  box.querySelector('details').open = !list().length; // open on a new entry
+  draw();
+}
+
 /**
  * The photo whiteboard as it should be written: site, trench/area, contexts in
- * [cut] / (deposit) brackets, facing and date. Missing values show in red.
+ * [cut] / (deposit) brackets and date. Missing values show in red.
  */
-export function photoBoardHTML({ siteCode, where, contexts, facing, date, scales }) {
+export function photoBoardHTML({ siteCode, where, contexts, date, scales }) {
   const miss = (what) => `<span class="missing">${esc(what)}?</span>`;
   const day = /^\d{4}-\d{2}-\d{2}$/.test(date || '') ? date.split('-').reverse().join('/') : date;
-  const dir = facing === 'Vertical' ? 'PLAN' : facing ? `FACING ${facing}` : '';
   const line = (label, v, what) => `<div class="wb-line"><span class="wb-k">${label}</span><span class="wb-v">${v ? esc(v) : miss(what)}</span></div>`;
   return `<div class="whiteboard" role="img" aria-label="Photo board">
       ${line('Site', [siteCode, where].filter(Boolean).join('  '), 'site code')}
       ${line('Context', contexts, 'contexts shown')}
-      ${line('View', dir, 'facing')}
       ${line('Date', day, 'date')}
     </div>
     <ul class="wb-check">
+      <li><strong>North arrow out, pointing north</strong></li>
       <li>Scale${scales ? `: <strong>${esc(scales)}</strong>` : ''}: upright against a section, flat in a plan shot</li>
-      <li>North arrow pointing north${facing === 'Vertical' ? '' : ' (or the board facing the camera with the direction written)'}</li>
       <li>Board readable but not covering the feature; no tools, feet or shadows in shot</li>
       <li>Check the JPEG number on the camera matches this entry</li>
     </ul>`;

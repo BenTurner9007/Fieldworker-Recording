@@ -289,7 +289,7 @@ export const TYPES = {
     fields: [
       { key: 'camera', label: 'Camera', type: 'text', list: 'camera-list', hint: 'e.g. 1', required: true },
       { key: 'subject', label: 'Subject', type: 'text', wide: true, required: true, hint: 'e.g. N-facing section of pit [1003]' },
-      { key: 'contexts', label: 'Contexts shown', type: 'text', hint: 'e.g. 1001, 1002' },
+      { key: 'contexts', label: 'Contexts shown', type: 'text', wide: true, hint: 'e.g. 1001, 1002 — or pick below' },
       { key: 'facing', label: 'Facing', type: 'select', options: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW', 'Vertical'] },
       { key: 'scales', label: 'Scales', type: 'text', hint: 'e.g. 1 × 1 m, 1 × 0.5 m' },
       common.recorder, common.date,
@@ -307,7 +307,7 @@ export const TYPES = {
       { key: 'drawingType', label: 'Type', type: 'select', options: ['Plan', 'Section', 'Elevation', 'Profile', 'Other'] },
       { key: 'scale', label: 'Scale', type: 'select', options: ['1:5', '1:10', '1:20', '1:50', '1:100', 'Other'] },
       { key: 'sheet', label: 'Sheet no.', type: 'text' },
-      { key: 'contexts', label: 'Contexts shown', type: 'text', hint: 'e.g. 1001, 1002' },
+      { key: 'contexts', label: 'Contexts shown', type: 'text', wide: true, hint: 'e.g. 1001, 1002 — or pick below' },
       { key: 'description', label: 'Description', type: 'textarea', wide: true },
       common.recorder, common.date,
     ],

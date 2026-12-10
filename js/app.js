@@ -2,7 +2,7 @@
 import { db, uid, numericSort } from './db.js';
 import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
 import { shapeFields, recordToShapes, measure } from './shape-fields.js';
-import { attachBuilders, photoBoardHTML } from './helpers.js';
+import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
 import { registerCSV, projectBackup, importBackup, download, photosZip } from './export.js';
 import { checkMatrix } from './matrix.js';
 import * as blocks from './numbers.js';
@@ -956,6 +956,8 @@ async function viewRecord(pid, type, rid) {
 
   // Tap-to-build descriptions: colour, inclusions, cut profile pictures
   if (type === 'context') attachBuilders(form);
+  // Photos and drawings: tick contexts off the register, shown as [cut] / (fill)
+  if (type === 'photo' || type === 'drawing') contextPicker(form, contexts);
 
   // Photos: the whiteboard as it should be written, filled in live
   if (type === 'photo') {
@@ -968,8 +970,8 @@ async function viewRecord(pid, type, rid) {
       $board.innerHTML = photoBoardHTML({
         siteCode: project.siteCode,
         where: first?.trench ? `TR ${first.trench}` : first?.area ? `AREA ${first.area}` : '',
-        contexts: nos.map((n, i) => (ctxs[i]?.contextType === 'Cut' ? `[${n}]` : `(${n})`)).join(' '),
-        facing: v('facing'), date: v('date'), scales: v('scales'),
+        contexts: nos.map((n, i) => ctxLabel(n, ctxs[i])).join(' '),
+        date: v('date'), scales: v('scales'),
       });
     };
     form.addEventListener('input', drawBoard);
