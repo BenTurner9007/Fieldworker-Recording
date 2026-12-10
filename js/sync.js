@@ -341,6 +341,29 @@ export async function updateGisFeature(project, layer, key, changes) {
 }
 
 /**
+ * Add, move or delete a context label point (gis.context_labels) from the Site plan.
+ * Needs signal: it goes straight to the database, stamped with the editor's name,
+ * and the phone's copy of the layer follows. action: 'add' | 'move' | 'delete'.
+ * Returns the label ({ props, geom }), or null after a delete.
+ */
+export async function contextLabel(project, action, { fid = null, contextNo = null, x = null, y = null } = {}) {
+  if (!cloud.enabled || !cloud.user) throw new Error('Sign in with team sharing to add labels');
+  if (!navigator.onLine) throw new Error('No signal: labels are saved straight to the GIS database. Try again when you have signal.');
+  const { data, error } = await cloud.client.rpc('fw_context_label', {
+    p_site_code: project.siteCode, p_action: action, p_fid: fid, p_context_no: contextNo, p_x: x, p_y: y,
+  });
+  if (error) throw new Error(/fw_context_label/.test(error.message) ? 'The database needs updating: run supabase/context-labels.sql' : error.message);
+  const rec = (await db.get('layers', project.siteCode)) || { siteCode: project.siteCode, layers: {}, styles: {}, forms: {} };
+  rec.layers ||= {};
+  const list = (rec.layers.context_labels ||= []);
+  const at = list.findIndex((f) => String(f.props?.fid) === String(data?.props?.fid ?? fid));
+  if (action === 'delete') { if (at >= 0) list.splice(at, 1); }
+  else if (at >= 0) list[at] = data; else list.push(data);
+  await db.put('layers', rec);
+  return data;
+}
+
+/**
  * Change attributes of QGIS features after an app record was edited, e.g. a
  * slot's intervention_no after the intervention was renumbered, or a find's
  * context. edits = [{ layer, key, changes: { column: value } }].

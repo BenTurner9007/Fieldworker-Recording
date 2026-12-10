@@ -103,3 +103,44 @@ select current_database(), 'gis', 'context_labels', 'geom', 'context_labels_styl
 
 -- Linked view (context_labels_linked) and its copy of the style
 select gis.fw_build_linked_views();
+
+-- ---- Placing labels from the app's Site plan --------------------------------
+-- fw_context_label('LEI26', 'add',    null, '1003', 458750.2, 304660.1) → the new label
+-- fw_context_label('LEI26', 'move',   12,   null,   458751.0, 304661.0) → the moved label
+-- fw_context_label('LEI26', 'delete', 12)                               → null
+-- Team members only; stamped with the editor's name like other app edits.
+create or replace function public.fw_context_label(p_site_code text, p_action text, p_fid bigint default null,
+  p_context_no text default null, p_x double precision default null, p_y double precision default null)
+returns jsonb language plpgsql security definer set search_path = public, extensions, gis as $$
+declare
+  editor text;
+  g geometry;
+  out_row gis.context_labels;
+begin
+  if not public.fw_is_member() then raise exception 'Not on the team' using errcode = '42501'; end if;
+  if coalesce(trim(p_site_code), '') = '' then raise exception 'No site code'; end if;
+  select coalesce(nullif(trim(name), ''), email) into editor from public.fw_team where lower(email) = lower(auth.jwt() ->> 'email');
+  perform set_config('fw.editor', coalesce(editor, 'app') || ' (app)', true);
+  if p_action in ('add', 'move') then
+    if p_x is null or p_y is null or p_x not between 0 and 700000 or p_y not between 0 and 1300000 then
+      raise exception 'That position is not on the British National Grid';
+    end if;
+    g := st_setsrid(st_makepoint(p_x, p_y), 27700);
+  end if;
+  if p_action = 'add' then
+    if coalesce(trim(p_context_no), '') = '' then raise exception 'Type the context number'; end if;
+    insert into gis.context_labels (geom, context_no, site_code) values (g, trim(p_context_no), p_site_code) returning * into out_row;
+  elsif p_action = 'move' then
+    update gis.context_labels set geom = g where fid = p_fid and site_code = p_site_code returning * into out_row;
+  elsif p_action = 'delete' then
+    delete from gis.context_labels where fid = p_fid and site_code = p_site_code returning * into out_row;
+    if out_row.fid is null then raise exception 'That label was not found (it may have been deleted in QGIS)'; end if;
+    return null;
+  else
+    raise exception 'Unknown action %', p_action;
+  end if;
+  if out_row.fid is null then raise exception 'That label was not found (it may have been deleted in QGIS)'; end if;
+  return jsonb_build_object('props', jsonb_strip_nulls(to_jsonb(out_row) - 'geom'), 'geom', st_asgeojson(out_row.geom, 2)::jsonb);
+end $$;
+revoke all on function public.fw_context_label(text, text, bigint, text, double precision, double precision) from public, anon;
+grant execute on function public.fw_context_label(text, text, bigint, text, double precision, double precision) to authenticated;

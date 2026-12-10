@@ -202,6 +202,8 @@ export async function renderPlan($el, ctx) {
     layerInfo: stored,
     qgis: !cvd(), // draw with the QGIS styles saved in the database (colourblind mode: the safe colours; QGIS styles can still be turned on)
     editing: false,
+    placing: null, // adding or moving a context label: { kind: 'add' } | { kind: 'move', fid }
+    pending: null, // where a new label is going: [x, y]
   };
   // Remember the view and selection while this tab is open, so coming back from
   // editing a linked record shows the same place.
@@ -240,7 +242,9 @@ export async function renderPlan($el, ctx) {
         <button type="button" class="fab" id="plan-out" aria-label="Zoom out">－</button>
         <button type="button" class="fab" id="plan-me" aria-label="Where am I?" title="Where am I?">◎</button>
         <button type="button" class="fab" id="plan-fit" aria-label="Fit all" title="Fit all">⤢</button>
+        <button type="button" class="fab" id="plan-label" aria-label="Add a context label" title="Add a context label" ${ctx.cloud ? '' : 'hidden'}><svg class="tag-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1.6"/></svg></button>
       </div>
+      <div class="plan-banner" id="plan-banner" hidden><span id="plan-banner-msg"></span><button type="button" class="btn small" id="plan-banner-x">Cancel</button></div>
       <div class="plan-sheet" id="plan-sheet" hidden>
         <div class="sheet-head"><strong>Layers &amp; find</strong><button type="button" class="fab small" id="plan-sheet-close" aria-label="Close">✕</button></div>
         <div class="plan-feature">
@@ -448,9 +452,13 @@ export async function renderPlan($el, ctx) {
 
     // You are here
     let me = '';
+    if (state.pending) {
+      const [sx, sy] = toScreen(...state.pending);
+      me += `<circle class="label-new" cx="${sx}" cy="${sy}" r="9"/><circle class="label-new-dot" cx="${sx}" cy="${sy}" r="3"/>`;
+    }
     if (state.me) {
       const [sx, sy] = toScreen(state.me.e, state.me.n);
-      me = `<circle class="me-acc" cx="${sx}" cy="${sy}" r="${Math.max(state.me.acc * k, 8)}"/><circle class="me" cx="${sx}" cy="${sy}" r="7"/>`;
+      me += `<circle class="me-acc" cx="${sx}" cy="${sy}" r="${Math.max(state.me.acc * k, 8)}"/><circle class="me" cx="${sx}" cy="${sy}" r="7"/>`;
     }
 
     // Scale bar and north arrow
@@ -584,6 +592,7 @@ export async function renderPlan($el, ctx) {
         ${isSlot && intv ? `<a class="btn small primary" href="${ctx.href('intervention', intv.id)}" data-link="${esc(linkData(layer, f, 'intervention_no', intv))}">✏️ Intervention ${esc(n)}</a>`
           : isSlot && n ? `<button type="button" class="btn small primary" id="plan-checkout">Check out intervention ${esc(n)}</button>` : ''}
         ${canEdit ? '<button type="button" class="btn small" id="plan-edit">✏️ Edit attributes</button>' : ''}
+        ${layer.name === 'context_labels' && ctx.cloud && p.fid != null ? '<button type="button" class="btn small" id="plan-label-move">✥ Move</button><button type="button" class="btn small danger" id="plan-label-del">Delete label</button>' : ''}
         ${links.join('')}
         <button type="button" class="btn small" id="plan-zoomto">Zoom to this</button>
       </div>
@@ -593,6 +602,18 @@ export async function renderPlan($el, ctx) {
     </div>`;
     const editBtn = document.getElementById('plan-edit');
     if (editBtn) editBtn.onclick = () => { state.editing = true; showInfo(); };
+    const moveBtn = document.getElementById('plan-label-move');
+    if (moveBtn) moveBtn.onclick = () => startPlacing({ kind: 'move', fid: p.fid });
+    const delBtn = document.getElementById('plan-label-del');
+    if (delBtn) delBtn.onclick = async () => {
+      if (!confirm(`Delete the label ${val(p, 'context_no') || ''} from the GIS for everyone?`)) return;
+      delBtn.disabled = true;
+      try {
+        await sync.contextLabel(project, 'delete', { fid: p.fid });
+        await reloadLabels(null);
+        ctx.toast?.('Label deleted');
+      } catch (err) { delBtn.disabled = false; ctx.toast?.(err.message, 'err'); }
+    };
     const open = async (btn, key, type) => {
       btn.disabled = true;
       const rec = await ctx.createRecord(type, val(p, key), p, `${layer.label} ${featureName(layer, f)}`);
@@ -608,6 +629,86 @@ export async function renderPlan($el, ctx) {
       zoomToFeature(f);
       draw();
       $plan.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    };
+  }
+
+  // ---------- context labels placed from the app ----------
+  const $banner = document.getElementById('plan-banner');
+  function startPlacing(mode) {
+    state.placing = mode;
+    state.pending = null;
+    document.getElementById('plan-banner-msg').textContent = mode.kind === 'move' ? 'Tap the new spot' : 'Tap where the label goes';
+    $banner.hidden = false;
+    $plan.classList.add('placing');
+    state.selected = null; state.editing = false; showInfo(); // the card would cover the map
+  }
+  function stopPlacing() {
+    state.placing = null;
+    $banner.hidden = true;
+    $plan.classList.remove('placing');
+  }
+  document.getElementById('plan-banner-x').onclick = () => { stopPlacing(); state.pending = null; draw(); showInfo(); };
+  document.getElementById('plan-label').onclick = () => (state.placing ? (stopPlacing(), draw()) : startPlacing({ kind: 'add' }));
+
+  // The phone's copy of the layers changed: redraw and select the label (if any)
+  async function reloadLabels(fid) {
+    const rec = await db.get('layers', project.siteCode);
+    setLayers(rec);
+    if (!state.forms?.context_labels) sync.refreshSiteLayers(project, true).then((r) => { if (r?.forms) state.forms = r.forms; }).catch(() => {});
+    const l = state.layers.find((x) => x.name === 'context_labels');
+    const f = fid != null && l?.feats.find((x) => String(x.props.fid) === String(fid));
+    if (f) state.selected = { kind: 'gis', layer: l.name, i: f.i };
+    drawLayerChips(); draw(); showInfo();
+  }
+
+  async function placeAt([x, y]) {
+    const mode = state.placing;
+    stopPlacing();
+    if (mode.kind === 'move') {
+      try {
+        const saved = await sync.contextLabel(project, 'move', { fid: mode.fid, x, y });
+        await reloadLabels(saved.props.fid);
+        ctx.toast?.('Label moved · saved to GIS');
+      } catch (err) { ctx.toast?.(err.message, 'err'); }
+      return;
+    }
+    state.pending = [x, y];
+    draw();
+    const nums = [...new Set(records.filter((r) => r.type === 'context').map((r) => String(r.number)))].sort((a, b) => parseFloat(a) - parseFloat(b));
+    $info.innerHTML = `<form class="panel plan-card plan-edit" id="label-form" novalidate>
+      <button type="button" class="info-close" aria-label="Cancel">✕</button>
+      <h3>New context label</h3>
+      <div class="field"><label for="label-no">Context no.</label>
+        <input id="label-no" type="text" inputmode="numeric" list="label-ctx" autocomplete="off" required>
+        <datalist id="label-ctx">${nums.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist></div>
+      <p class="muted small">Saves straight to the GIS (needs signal), so it shows in QGIS and QField too. Tap ✥ Move on the label to adjust it later.</p>
+      <p class="err-msg" id="label-err" hidden></p>
+      <div class="row wrap"><button type="submit" class="btn primary">Save to GIS</button>
+        <button type="button" class="btn" id="label-again">Pick another spot</button>
+        <button type="button" class="btn" id="label-cancel">Cancel</button></div>
+    </form>`;
+    const $f = document.getElementById('label-form'), $no = document.getElementById('label-no'), $err = document.getElementById('label-err');
+    const cancel = () => { state.pending = null; $info.innerHTML = ''; draw(); };
+    $f.querySelector('.info-close').onclick = cancel;
+    document.getElementById('label-cancel').onclick = cancel;
+    document.getElementById('label-again').onclick = () => { state.pending = null; draw(); startPlacing({ kind: 'add' }); $info.innerHTML = ''; };
+    $no.focus();
+    $f.onsubmit = async (e) => {
+      e.preventDefault();
+      const n = $no.value.trim();
+      if (!n) { $err.textContent = 'Type the context number'; $err.hidden = false; return $no.focus(); }
+      const btn = $f.querySelector('button[type=submit]');
+      btn.disabled = true; btn.textContent = 'Saving…'; $err.hidden = true;
+      try {
+        const saved = await sync.contextLabel(project, 'add', { contextNo: n, x: state.pending[0], y: state.pending[1] });
+        state.pending = null;
+        await reloadLabels(saved.props.fid);
+        const known = records.some((r) => r.type === 'context' && bare(r.number) === bare(n));
+        ctx.toast?.(`Label ${n} saved to GIS${known ? '' : ' · context ' + n + ' isn’t in the app yet'}`);
+      } catch (err) {
+        $err.textContent = err.message; $err.hidden = false;
+        btn.disabled = false; btn.textContent = 'Save to GIS';
+      }
     };
   }
 
@@ -799,7 +900,7 @@ export async function renderPlan($el, ctx) {
   const end = (e) => {
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
-    if (!pointers.size && !moved) select(...pos(e));
+    if (!pointers.size && !moved) (state.placing ? placeAt(toMap(...pos(e))) : select(...pos(e)));
   };
   $plan.addEventListener('pointerup', end);
   $plan.addEventListener('pointercancel', (e) => { pointers.delete(e.pointerId); pinch = null; });
