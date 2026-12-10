@@ -7,7 +7,8 @@
 --   * A trigger fills them on every insert and update:
 --       - app edits:   the editor's name from the team list
 --       - QGIS/QField: whatever QGIS puts in edited_by (set its default value to
---                      @user_full_name, "apply on update"), otherwise 'QGIS / database'
+--                      @user_full_name, "apply on update"), otherwise worked out
+--                      from the connection: 'QGIS desktop (…)' or 'QField (…)'
 --   * fw_gis_forms(): column types, aliases and QGIS dropdowns for the app's edit form
 --   * fw_update_gis_feature(): saves an attribute edit (team members only, own site only,
 --     attributes only: never the geometry, key or site code)
@@ -22,8 +23,15 @@ begin
   -- keep a name the client set itself (e.g. QGIS default value @user_full_name)
   if tg_op = 'INSERT' and new.edited_by is not null then return new; end if;
   if tg_op = 'UPDATE' and new.edited_by is distinct from old.edited_by then return new; end if;
+  -- Otherwise: the app's editor, else work out the program from the connection.
+  -- QGIS on a PC says "QGIS… desktop"; QField/QFieldCloud log in as the same user,
+  -- so the user name alone can't tell them apart.
   new.edited_by := coalesce(nullif(current_setting('fw.editor', true), ''),
-    case when current_user = 'postgres' then 'QGIS / database' else 'QField (' || current_user || ')' end);
+    case
+      when current_user = 'postgres' then 'QGIS / database'
+      when current_setting('application_name', true) ilike '%desktop%' then 'QGIS desktop (' || current_user || ')'
+      else 'QField (' || current_user || ')'
+    end);
   return new;
 end $$;
 
