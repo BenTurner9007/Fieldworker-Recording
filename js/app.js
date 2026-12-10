@@ -611,15 +611,19 @@ function renderMatrix($el, project, contexts) {
         <ul>${uncertain.map((u) => `<li>${link(u.from)} ${esc(RELATIONSHIPS[u.rel] || u.rel)} ${link(u.to)} <span class="tag">${esc(u.certainty)}</span></li>`).join('')}</ul></div>` : ''}
       ${!cycles.length && !conflicts.length && !missing.length && contexts.length ? '<div class="panel good"><h3>No problems found</h3></div>' : ''}
       ${levels.length ? `<div class="panel"><h3>Harris matrix (latest at top)</h3>
-        <p class="muted">Built from the relationships: only direct links are drawn. [Cuts] in square brackets, (deposits) in round; “=” joins contexts recorded as the same; dashed lines are probable or possible. Tap a number to open it.</p>
-        <div class="matrix-wrap">${matrixSVG()}</div></div>` : ''}
+        <p class="muted">Built from the relationships: only direct links are drawn. [Cuts] in square brackets, (deposits) in round; “=” joins contexts recorded as the same; dashed lines are probable or possible. <strong>Drag a box</strong> to rearrange (the links follow); tap a number to open it.</p>
+        <div class="row wrap"><button type="button" class="btn small" id="mx-reset"${project.matrixLayout && Object.keys(project.matrixLayout).length ? '' : ' hidden'}>↺ Reset layout</button>
+          <span class="muted" id="mx-saved"></span></div>
+        <div class="matrix-wrap" id="mx-wrap"></div></div>` : ''}
       ${isolated.length ? `<div class="panel"><h3>No relationships yet (${isolated.length})</h3>
         <p>${isolated.map(deposit).join(' ')}</p></div>` : ''}
       ${contexts.length ? '' : '<div class="empty"><p>Record some contexts with relationships to see the matrix.</p></div>'}
     </div>`;
+  if (levels.length) drawMatrix();
 
-  function matrixSVG() {
-    const CH = 8.4, PAD = 10, BH = 30, GAPX = 16, GAPY = 46, M = 12;
+  // ---- The drawn matrix: boxes can be dragged; the layout is saved on the project ----
+  function drawMatrix() {
+    const CH = 8.4, PAD = 10, BH = 30, GAPX = 16, GAPY = 46, M = 12, SNAP = 4;
     const label = (n) => {
       const c = byNo.get(n);
       return !c ? n : c.contextType === 'Cut' ? `[${n}]` : `(${n})`;
@@ -631,34 +635,107 @@ function renderMatrix($el, project, contexts) {
       const w = PAD * 2 + parts.reduce((t, p) => t + p.t.length * CH, 0) + (parts.length - 1) * 3 * CH;
       box.set(n, { parts, w });
     }
+    // Automatic layout: rows centred under each other
     const rowW = levels.map((row) => row.reduce((t, n) => t + box.get(n).w, 0) + (row.length - 1) * GAPX);
-    const W = Math.max(...rowW) + M * 2, H = levels.length * (BH + GAPY) - GAPY + M * 2;
+    const autoW = Math.max(...rowW) + M * 2;
     levels.forEach((row, i) => {
-      let x = M + (W - M * 2 - rowW[i]) / 2;
+      let x = M + (autoW - M * 2 - rowW[i]) / 2;
       for (const n of row) { const b = box.get(n); b.x = x; b.y = M + i * (BH + GAPY); x += b.w + GAPX; }
     });
-    // Harris-style lines: down from the later box, across, down into the earlier one
-    const path = lines.map((l) => {
+    // …then where people have moved boxes
+    const saved = project.matrixLayout || {};
+    for (const [n, b] of box) if (saved[n]) { b.x = saved[n].x; b.y = saved[n].y; }
+
+    const $wrap = document.getElementById('mx-wrap');
+    const lineD = (l) => {
       const a = box.get(l.from), b = box.get(l.to);
-      const x1 = a.x + a.w / 2, y1 = a.y + BH, x2 = b.x + b.w / 2, y2 = b.y;
-      const ym = y2 - GAPY / 2;
-      return `<path class="mx-line${l.uncertain ? ' unsure' : ''}" d="M${x1.toFixed(1)} ${y1}V${ym}H${x2.toFixed(1)}V${y2}"/>`;
-    }).join('');
-    const boxes = [...box].map(([n, b]) => {
-      let tx = b.x + PAD;
+      const x1 = a.x + a.w / 2, x2 = b.x + b.w / 2;
+      // Harris-style: down from the later box, across, down into the earlier one
+      const [y1, y2] = b.y >= a.y + BH ? [a.y + BH, b.y] : [a.y, b.y + BH];
+      const ym = (y1 + y2) / 2;
+      return `M${x1.toFixed(1)} ${y1.toFixed(1)}V${ym.toFixed(1)}H${x2.toFixed(1)}V${y2.toFixed(1)}`;
+    };
+    const nodeHTML = (n, b) => {
+      let tx = PAD;
       const txt = b.parts.map((p, i) => {
         const c = byNo.get(p.n);
-        const t = `${i ? `<text class="mx-eq" x="${(tx + CH * 1.5).toFixed(1)}" y="${b.y + 20}" text-anchor="middle">=</text>` : ''}`;
+        const eq = i ? `<text class="mx-eq" x="${(tx + CH * 1.5).toFixed(1)}" y="20" text-anchor="middle">=</text>` : '';
         if (i) tx += 3 * CH;
-        const el = c ? `<a href="#/p/${project.id}/context/${c.id}"><text class="mx-no" x="${tx.toFixed(1)}" y="${b.y + 20}">${esc(p.t)}</text></a>`
-          : `<text class="mx-no missing" x="${tx.toFixed(1)}" y="${b.y + 20}">${esc(p.t)}</text>`;
+        const el = c ? `<a href="#/p/${project.id}/context/${c.id}"><text class="mx-no" x="${tx.toFixed(1)}" y="20">${esc(p.t)}</text></a>`
+          : `<text class="mx-no missing" x="${tx.toFixed(1)}" y="20">${esc(p.t)}</text>`;
         tx += p.t.length * CH;
-        return t + el;
+        return eq + el;
       }).join('');
       const miss = b.parts.every((p) => !byNo.has(p.n));
-      return `<rect class="mx-box${miss ? ' missing' : ''}${b.parts.length > 1 ? ' same' : ''}" x="${b.x.toFixed(1)}" y="${b.y}" width="${b.w.toFixed(1)}" height="${BH}" rx="4"/>${txt}`;
-    }).join('');
-    return `<svg class="matrix" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Harris matrix">${path}${boxes}</svg>`;
+      return `<g class="mx-node" data-n="${esc(n)}" transform="translate(${b.x.toFixed(1)},${b.y.toFixed(1)})">
+        <rect class="mx-box${miss ? ' missing' : ''}${b.parts.length > 1 ? ' same' : ''}" width="${b.w.toFixed(1)}" height="${BH}" rx="4"/>${txt}</g>`;
+    };
+    const size = () => {
+      let w = 0, h = 0;
+      for (const b of box.values()) { w = Math.max(w, b.x + b.w); h = Math.max(h, b.y + BH); }
+      return [w + M + 60, h + M + 40]; // room to drag further right / down
+    };
+    const [W, H] = size();
+    $wrap.innerHTML = `<svg class="matrix" id="mx-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Harris matrix">
+      <g id="mx-lines">${lines.map((l, i) => `<path class="mx-line${l.uncertain ? ' unsure' : ''}" data-i="${i}" d="${lineD(l)}"/>`).join('')}</g>
+      <g id="mx-nodes">${[...box].map(([n, b]) => nodeHTML(n, b)).join('')}</g></svg>`;
+    const $svg = document.getElementById('mx-svg');
+    const $lines = [...$svg.querySelectorAll('.mx-line')];
+    const redrawLines = (n) => lines.forEach((l, i) => { if (!n || l.from === n || l.to === n) $lines[i].setAttribute('d', lineD(l)); });
+    const fit = () => { const [w, h] = size(); $svg.setAttribute('width', w); $svg.setAttribute('height', h); $svg.setAttribute('viewBox', `0 0 ${w} ${h}`); };
+
+    // Drag: pointer moves more than a few px = move the box; otherwise a tap opens the context
+    let drag = null;
+    $svg.addEventListener('pointerdown', (e) => {
+      const g = e.target.closest('.mx-node');
+      if (!g || e.button > 0) return;
+      const b = box.get(g.dataset.n);
+      drag = { g, n: g.dataset.n, b, sx: e.clientX, sy: e.clientY, ox: b.x, oy: b.y, moved: false, id: e.pointerId };
+    });
+    $svg.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+      if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+      if (!drag.moved) { drag.moved = true; drag.g.classList.add('dragging'); $svg.setPointerCapture(e.pointerId); drag.g.parentNode.append(drag.g); }
+      e.preventDefault();
+      const snap = (v) => Math.round(v / SNAP) * SNAP;
+      drag.b.x = Math.max(M / 2, snap(drag.ox + dx));
+      drag.b.y = Math.max(M / 2, snap(drag.oy + dy));
+      drag.g.setAttribute('transform', `translate(${drag.b.x},${drag.b.y})`);
+      redrawLines(drag.n);
+    });
+    const end = async (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = drag;
+      drag = null;
+      if (!d.moved) return; // a tap: the link opens as normal
+      d.g.classList.remove('dragging');
+      // Swallow the click that follows a drag, so it doesn't open the context
+      $svg.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); }, { capture: true, once: true });
+      fit();
+      await saveLayout({ [d.n]: { x: d.b.x, y: d.b.y } });
+    };
+    $svg.addEventListener('pointerup', end);
+    $svg.addEventListener('pointercancel', end);
+
+    document.getElementById('mx-reset').onclick = async () => {
+      if (!confirm('Put every box back where the app places it automatically?')) return;
+      await saveLayout(null);
+      renderMatrix($el, project, contexts);
+    };
+  }
+
+  // Positions are stored on the project (so they sync to the team), merged with a fresh copy
+  async function saveLayout(changes) {
+    const fresh = (await db.get('projects', project.id)) || project;
+    fresh.matrixLayout = changes ? { ...(fresh.matrixLayout || {}), ...changes } : {};
+    await db.save('projects', fresh);
+    project.matrixLayout = fresh.matrixLayout;
+    sync.syncSoon();
+    const $r = document.getElementById('mx-reset');
+    if ($r) $r.hidden = !Object.keys(fresh.matrixLayout).length;
+    const $s = document.getElementById('mx-saved');
+    if ($s) $s.textContent = changes ? 'Layout saved' : '';
   }
 }
 
