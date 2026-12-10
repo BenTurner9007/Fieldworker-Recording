@@ -148,7 +148,7 @@ Every survey layer that carries a record number has a `gis.<layer>_linked` view 
 - **Whole chain:** a shape's own number links its record, and that record leads on to the rest — a small find carries its find, its context, and that context's intervention, feature and trench.
 - **`<type>_recorded`** is true when the app has that record: style "surveyed but not recorded yet" in red, for example.
 - Polygons get `area_m2`, lines `length_m`; slots list `contexts_in_slot`; trenches count `contexts_recorded`.
-- **Slots: one shape per context.** `excavated_slots_linked` repeats a slot's shape once for each context dug in it (its own `context_no` plus every app context with that intervention), so each context labels, styles and joins on its own. When adding it in QGIS, pick **`slot_row_id`** as the feature ID.
+- **Slots: one shape per context.** `excavated_slots_linked` repeats a slot's shape once for each context dug in it (its own `context_no` plus every app context with that intervention), so each context labels, styles and joins on its own. `fid` stays unique (slot fid × 1000 + n) so QGIS and QField accept the view; `slot_fid` is the slot's own fid.
 - **Site plan:** `site_plan_linked.slot_contexts` lists every context in the slots that cross each feature (e.g. `1000, 1001, 1002`), with `slot_interventions`.
 - **Limit of excavation:** `area_no` is the area number, the same value as **Area** on the context sheet (the app suggests these). `limit_of_excavation_linked` gives `contexts_in_area` and `contexts_recorded`.
 - **Drawing points** have no context field: `drawing_points_linked.drawing_contexts` comes from the app's drawing record.

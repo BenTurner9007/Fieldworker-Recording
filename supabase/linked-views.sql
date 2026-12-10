@@ -89,12 +89,14 @@ begin
 
     -- Slots: one copy of the shape for each context dug in it (the slot's own
     -- context_no plus every app context with that intervention number), so each
-    -- context can be styled, labelled and joined on its own. slot_row_id is a
-    -- unique key for QGIS (fid × 1000 + n).
+    -- context can be styled, labelled and joined on its own. fid stays the
+    -- unique key QGIS/QField expect (slot fid × 1000 + n); slot_fid is the slot's own fid.
     if r.tab = 'excavated_slots' and layer_cols @> array['context_no', 'intervention_no'] and to_regclass('fw_private.fw_contexts') is not null then
-      select string_agg(case when x = 'context_no' then 'coalesce(c.ctx, s0.context_no::text)::varchar as context_no' else format('s0.%I', x) end, ', ' order by i)
+      select string_agg(case when x = 'context_no' then 'coalesce(c.ctx, s0.context_no::text)::varchar as context_no'
+                             when x = 'fid' then '(s0.fid * 1000 + coalesce(c.n, 1))::bigint as fid'
+                             else format('s0.%I', x) end, ', ' order by i)
         into cols_expr from unnest(layer_cols) with ordinality as u(x, i);
-      src := format($q$(select %s, (s0.fid * 1000 + coalesce(c.n, 1))::bigint as slot_row_id
+      src := format($q$(select %s, s0.fid as slot_fid
         from gis.excavated_slots s0
         left join lateral (
           select d.ctx, row_number() over (order by length(d.ctx), d.ctx) as n
@@ -105,7 +107,7 @@ begin
                       where x.site_code = s0.site_code and nullif(trim(s0.intervention_no::text), '') is not null
                         and gis.fw_bare(x.intervention) = gis.fw_bare(s0.intervention_no::text)) u
                 where u.ctx is not null order by gis.fw_bare(u.ctx), u.ctx) d) c on true)$q$, cols_expr);
-      used := used || 'slot_row_id'::text;
+      used := used || 'slot_fid'::text;
     end if;
     gtype := upper(r.gtype);
     if gtype like '%POLYGON%' and not 'area_m2' = any(used) then
