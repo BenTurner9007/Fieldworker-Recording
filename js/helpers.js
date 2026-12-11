@@ -78,9 +78,64 @@ const ICONS = {
   },
 };
 
+// ---------- Masonry: bonds and coursing in elevation, joints in section ----------
+// Courses of bricks drawn as outlines, clipped to the 48 × 32 icon. Each course is
+// [offset, widths…] repeated across; S = stretcher (12), H = header (6).
+const S = 12, H = 6;
+function wall(courses, h = 6) {
+  let out = '';
+  courses.forEach(([off, ...ws], ci) => {
+    const y = 1 + ci * h;
+    let x = off, i = 0;
+    while (x < 48) {
+      const w = ws[i++ % ws.length], x0 = Math.max(x, 0), x1 = Math.min(x + w, 48);
+      if (x1 > x0) out += `<rect x="${x0}" y="${y}" width="${x1 - x0}" height="${h}"/>`;
+      x += w;
+    }
+  });
+  return out;
+}
+// Herringbone: columns of bricks laid at 45°, alternating direction
+function herring() {
+  let d = '';
+  for (let c = 0; c < 3; c++) {
+    const x0 = c * 16, dir = c % 2 ? -1 : 1;
+    d += `M${x0} 0V32`;
+    for (let y = -16; y < 48; y += 6) d += `M${x0} ${y}L${x0 + 16} ${y - dir * 16}`;
+  }
+  return `<path d="${d}M48 0V32"/>`;
+}
+const BOND = {
+  'stretcher bond': wall([[0, S], [-H, S], [0, S], [-H, S], [0, S]]),
+  'English bond': wall([[0, S], [-3, H], [0, S], [-3, H], [0, S]]),
+  'Flemish bond': wall([[0, S, H], [-9, S, H], [0, S, H], [-9, S, H], [0, S, H]]),
+  'header bond': wall([[0, H], [-3, H], [0, H], [-3, H], [0, H]]),
+  'English garden wall bond': wall([[0, S], [-H, S], [0, S], [-3, H], [0, S]]),
+  herringbone: herring(),
+};
+const COURSING = {
+  ashlar: wall([[0, 16], [-8, 16], [0, 16]], 10),
+  'squared rubble': '<path d="M1 1H47V31H1Z M1 9H14V1 M14 9H30V1 M30 9H47 M1 17H9V9 M9 17H26V9 M26 17H38V9 M38 17H47 M1 24H18V17 M18 24H31V17 M31 24H47 M12 31V24 M25 31V24 M38 31V24"/>',
+  'coursed rubble': '<path d="M2 2Q8 0 13 2T23 2Q29 0 35 2T46 2 M2 11Q7 9 12 11T21 10Q28 12 34 10T46 11 M2 21Q9 19 15 21T27 20Q34 22 40 20T46 21 M2 30Q8 28 14 30T25 30Q31 28 37 30T46 30 M12 2Q14 6 12 11 M24 2Q22 6 23 10 M35 2Q37 7 34 10 M7 11Q9 16 8 21 M19 10Q17 15 20 20 M31 11Q33 16 30 20 M41 11Q39 16 42 21 M13 21Q11 25 14 30 M26 20Q28 25 25 30 M37 21Q35 25 38 30"/>',
+  'random rubble': '<path d="M2 3L12 2 14 10 6 14 2 11Z M15 2L26 4 24 12 15 11Z M27 3L38 2 40 9 30 13 25 12Z M39 2L46 3 46 14 41 11Z M2 15L7 15 11 22 4 26 2 24Z M12 13L23 14 21 22 12 22Z M24 14L32 14 34 21 26 24 22 23Z M35 12L46 16 44 24 36 22Z M3 28L10 24 17 25 16 30 4 30Z M19 24L28 26 26 30 18 30Z M30 25L39 24 46 26 46 30 31 30Z"/>',
+};
+// Joints in section: two bricks with the wall face on the left, mortar shaded
+const BRICKS = '<path d="M12 2H46V13H12Z M12 19H46V30H12Z"/>';
+const mortar = (d) => BRICKS + `<path class="m" d="${d}"/>`;
+const JOINT = {
+  flush: mortar('M12 13H46V19H12Z'),
+  recessed: mortar('M20 13H46V19H20Z'),
+  'weather struck': mortar('M17 13H46V19H12Z'),
+  'bucket handle': mortar('M12 13Q19 16 12 19H46V13Z'),
+  'raked / unpointed': mortar('M32 13H46V19H32Z'),
+};
+const BINDER = { 'lime mortar': [228, 222, 204], 'cement mortar': [150, 150, 146], 'clay / earth': [140, 100, 64], 'gypsum mortar': [245, 244, 238] };
+const MORTAR_FEEL = ['soft', 'friable', 'firm', 'hard'];
+const MORTAR_AGG = ['fine sand', 'coarse sand', 'gravel', 'chalk', 'charcoal', 'shell', 'lime lumps', 'brick dust'];
+
 const chip = (group, v, on, inner = '', title = '') =>
   `<button type="button" class="pick${inner ? ' pic' : ''}" data-g="${group}" data-v="${esc(v)}" aria-pressed="${on}"${title ? ` title="${esc(title)}"` : ''}>${inner}<span>${esc(v)}</span></button>`;
-const icon = (d) => `<svg viewBox="0 0 48 32" aria-hidden="true">${d}</svg>`;
+const icon = (d, cls = '') => `<svg viewBox="0 0 48 32"${cls ? ` class="${cls}"` : ''} aria-hidden="true">${d}</svg>`;
 const row = (label, html) => `<div class="pick-row"><span class="pick-label">${esc(label)}</span><div class="picks">${html}</div></div>`;
 
 /** Set a form field and tell the form (show/hide rules, bag labels…) it changed. */
@@ -166,6 +221,45 @@ const BUILDERS = {
       setValue(el, [a, f].filter(Boolean).join(', '));
     };
     return { draw, tap, summary: 'Pick from pictures' };
+  },
+
+  // Masonry: one brick bond and/or one stone coursing, e.g. "Flemish bond, coursed rubble"
+  bond(el) {
+    const parts = () => el.value.split(',').map((x) => x.trim().toLowerCase());
+    const has = (v) => parts().includes(v.toLowerCase());
+    const draw = () => row('Brick bond', Object.entries(BOND).map(([v, d]) => chip('brick', v, has(v), icon(d, 'fine'))).join(''))
+      + row('Stone', Object.entries(COURSING).map(([v, d]) => chip('stone', v, has(v), icon(d, 'fine'))).join(''))
+      + '<p class="pick-preview muted">Drawn as the wall face. Pick one of each if the wall mixes brick and stone.</p>';
+    const tap = (g, v) => {
+      const list = g === 'brick' ? BOND : COURSING, other = g === 'brick' ? COURSING : BOND;
+      const p = parts();
+      const cur = Object.keys(list).find((x) => p.includes(x.toLowerCase())) || '';
+      const keep = Object.keys(other).find((x) => p.includes(x.toLowerCase())) || '';
+      const mine = cur === v ? '' : v;
+      setValue(el, (g === 'brick' ? [mine, keep] : [keep, mine]).filter(Boolean).join(', '));
+    };
+    return { draw, tap, summary: 'Pick from pictures' };
+  },
+
+  // Bonding material: what it is, how hard, what's in it and how the joints are finished,
+  // e.g. "lime mortar, friable, coarse sand, recessed joints"
+  bonding(el) {
+    const GROUPS = { binder: Object.keys(BINDER).concat('dry-laid (none)'), feel: MORTAR_FEEL, agg: MORTAR_AGG, joint: Object.keys(JOINT) };
+    const parts = () => el.value.split(',').map((x) => x.trim().toLowerCase().replace(/ joints$/, ''));
+    const pick = (g) => GROUPS[g].find((x) => parts().includes(x)) || '';
+    const draw = () => row('Binder', GROUPS.binder.map((v) => chip('binder', v, v === pick('binder'),
+        BINDER[v] ? `<i class="dot" style="background:rgb(${BINDER[v].join(',')})"></i>` : '<i class="dot" style="background:none;border-style:dashed"></i>')).join(''))
+      + (pick('binder').startsWith('dry') ? '' : row('Feel', MORTAR_FEEL.map((v) => chip('feel', v, v === pick('feel'))).join(''))
+        + row('Mixed with', MORTAR_AGG.map((v) => chip('agg', v, v === pick('agg'))).join('')))
+      + row('Joints', Object.entries(JOINT).map(([v, d]) => chip('joint', v, v === pick('joint'), icon(d, 'fine'))).join(''))
+      + '<p class="pick-preview muted">Joints are drawn in section: wall face on the left. Scratch the mortar with a trowel to judge its feel.</p>';
+    const tap = (g, v) => {
+      const sel = Object.fromEntries(Object.keys(GROUPS).map((k) => [k, pick(k)]));
+      sel[g] = sel[g] === v ? '' : v;
+      if (sel.binder.startsWith('dry')) { sel.feel = ''; sel.agg = ''; }
+      setValue(el, [sel.binder, sel.feel, sel.agg, sel.joint && `${sel.joint} joints`].filter(Boolean).join(', '));
+    };
+    return { draw, tap, summary: 'Pick from the list' };
   },
 };
 
