@@ -215,6 +215,45 @@ $fn$;
 
 revoke all on function gis.fw_build_linked_views() from public;
 
+-- ---- Extra form tabs on some linked layers --------------------------------------
+-- context_labels_linked and excavated_slots_linked get a first tab, "Context
+-- sheet": the app record laid out like a paper sheet (supabase/context-sheet-form.sql,
+-- built from qgis/context-sheet-form.html). The layer's own form moves to a second
+-- tab, "Survey fields". Applied each time the linked styles are copied.
+create or replace function gis.fw_linked_form(tab text, qml text) returns text
+language plpgsql stable as $fn$
+declare html text; a int; b int; cont text;
+begin
+  if qml is null or tab not in ('context_labels_linked', 'excavated_slots_linked')
+     or to_regprocedure('gis.fw_context_sheet_html()') is null then return qml; end if;
+  execute 'select gis.fw_context_sheet_html()' into html;
+  html := replace(replace(replace(replace(html, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '"', '&quot;');
+  cont := '<attributeEditorContainer name="Context sheet" showLabel="1" groupBox="0" type="Tab" columnCount="1"'
+    || ' visibilityExpressionEnabled="0" visibilityExpression="" collapsed="0" collapsedExpressionEnabled="0" collapsedExpression=""'
+    || ' backgroundColor="" horizontalStretch="0" verticalStretch="0">'
+    || '<attributeEditorHtmlElement name="Context sheet" showLabel="0" horizontalStretch="0" verticalStretch="1">'
+    || html || '</attributeEditorHtmlElement></attributeEditorContainer>';
+  a := strpos(qml, '<attributeEditorForm>');
+  b := strpos(qml, '</attributeEditorForm>');
+  if a > 0 and b > a then
+    qml := substr(qml, 1, a - 1) || '<attributeEditorForm>' || cont
+      || '<attributeEditorContainer name="Survey fields" showLabel="1" groupBox="0" type="Tab" columnCount="1"'
+      || ' visibilityExpressionEnabled="0" visibilityExpression="" collapsed="0" collapsedExpressionEnabled="0" collapsedExpression=""'
+      || ' backgroundColor="" horizontalStretch="0" verticalStretch="0">'
+      || substr(qml, a + 21, b - a - 21) || '</attributeEditorContainer></attributeEditorForm>' || substr(qml, b + 22);
+  else
+    qml := replace(qml, '</qgis>', '<attributeEditorForm>' || cont || '</attributeEditorForm></qgis>');
+  end if;
+  if strpos(qml, '<editorlayout>') > 0 then
+    qml := regexp_replace(qml, '<editorlayout>[^<]*</editorlayout>', '<editorlayout>tablayout</editorlayout>');
+  else
+    qml := replace(qml, '</qgis>', '<editorlayout>tablayout</editorlayout></qgis>');
+  end if;
+  return qml;
+end
+$fn$;
+revoke all on function gis.fw_linked_form(text, text) from public;
+
 -- ---- Linked layers look like their base layers --------------------------------
 -- Copies the default QGIS style of gis.<layer> to gis.<layer>_linked (symbols,
 -- labels, form). Runs after every rebuild, and whenever a base layer's style is
@@ -232,7 +271,8 @@ begin
     delete from public.layer_styles where f_table_schema = 'gis' and f_table_name = b.f_table_name || '_linked';
     insert into public.layer_styles (f_table_catalog, f_table_schema, f_table_name, f_geometry_column, stylename, styleqml,
       stylesld, useasdefault, description, owner, ui, update_time, type, r_raster_column)
-    values (b.f_table_catalog, 'gis', b.f_table_name || '_linked', b.f_geometry_column, b.stylename || ' (linked)', b.styleqml,
+    values (b.f_table_catalog, 'gis', b.f_table_name || '_linked', b.f_geometry_column, b.stylename || ' (linked)',
+      gis.fw_linked_form(b.f_table_name || '_linked', b.styleqml::text)::xml,
       b.stylesld, true, 'Copied from ' || b.f_table_name || ' (follows it automatically)', b.owner, b.ui, now(), b.type, b.r_raster_column);
     n := n + 1;
   end loop;
