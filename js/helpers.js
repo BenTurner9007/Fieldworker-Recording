@@ -133,6 +133,48 @@ const BINDER = { 'lime mortar': [228, 222, 204], 'cement mortar': [150, 150, 146
 const MORTAR_FEEL = ['soft', 'friable', 'firm', 'hard'];
 const MORTAR_AGG = ['fine sand', 'coarse sand', 'gravel', 'chalk', 'charcoal', 'shell', 'lime lumps', 'brick dust'];
 
+// ---------- Skeleton: tap the bones present (front view, lying face up) ----------
+// Each bone is drawn once for the right side; the left is the mirror image.
+// The skeleton's right is on the viewer's left, as it lies in the grave.
+const cap = (x1, y1, x2, y2, w) => {
+  const len = Math.hypot(x2 - x1, y2 - y1), a = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+  return `<rect x="${x1}" y="${y1 - w / 2}" width="${len.toFixed(1)}" height="${w}" rx="${w / 2}" transform="rotate(${a.toFixed(1)} ${x1} ${y1})"/>`;
+};
+const MID = [
+  ['skull', '<ellipse cx="100" cy="34" rx="21" ry="25"/>'],
+  ['mandible', '<path d="M84 54Q86 72 100 72Q114 72 116 54Q108 62 100 62Q92 62 84 54Z"/>'],
+  ['cervical vertebrae', '<rect x="95.5" y="75" width="9" height="17" rx="3"/>'],
+  ['thoracic vertebrae', '<rect x="94" y="94" width="12" height="84" rx="3"/>'],
+  ['sternum', cap(100, 104, 100, 136, 9)],
+  ['lumbar vertebrae', '<rect x="94.5" y="180" width="11" height="36" rx="3"/>'],
+  ['sacrum', '<path d="M91 219H109L100 248Z"/>'],
+];
+const SIDE = [
+  ['clavicle', cap(96, 97, 66, 92, 6)],
+  ['scapula', '<path d="M58 98L74 100 71 138Z"/>'],
+  ['ribs', '<path d="M93 100C70 100 64 142 72 180L82 176C76 144 80 112 93 110Z"/>'],
+  ['humerus', cap(62, 104, 52, 190, 9)],
+  ['radius', cap(50, 197, 43, 276, 5)],
+  ['ulna', cap(57, 197, 52, 278, 5)],
+  ['hand', '<ellipse cx="47" cy="298" rx="9" ry="16"/>'],
+  ['os coxa', '<path d="M92 218C72 204 60 230 70 250 76 260 90 258 93 246Z"/>'],
+  ['femur', cap(80, 258, 77, 350, 11)],
+  ['patella', '<circle cx="77" cy="360" r="6"/>'],
+  ['tibia', cap(81, 372, 81, 450, 8)],
+  ['fibula', cap(71, 374, 71, 448, 5)],
+  ['foot', '<ellipse cx="76" cy="466" rx="12" ry="10"/>'],
+];
+export const BONES = [...MID.map(([n]) => n), ...SIDE.flatMap(([n]) => [`R ${n}`, `L ${n}`])];
+const bone = (name, shape, on, tag = 'g') => `<${tag} class="bn${on ? ' on' : ''}" data-g="bone" data-v="${name}" role="button" tabindex="0" aria-pressed="${on}" aria-label="${name}"><title>${name}</title>${shape}</${tag}>`;
+/** The skeleton picture; `has(name)` says which bones to show as present. */
+export function skeletonSVG(has) {
+  return `<svg class="skel" viewBox="0 0 200 484" role="group" aria-label="Skeleton: tap the bones present">
+    <text x="4" y="14" class="skel-t">its R</text><text x="196" y="14" class="skel-t" text-anchor="end">its L</text>
+    ${MID.map(([n, d]) => bone(n, d, has(n))).join('')}
+    ${SIDE.map(([n, d]) => bone(`R ${n}`, d, has(`R ${n}`))).join('')}
+    <g transform="translate(200 0) scale(-1 1)">${SIDE.map(([n, d]) => bone(`L ${n}`, d, has(`L ${n}`))).join('')}</g></svg>`;
+}
+
 const chip = (group, v, on, inner = '', title = '') =>
   `<button type="button" class="pick${inner ? ' pic' : ''}" data-g="${group}" data-v="${esc(v)}" aria-pressed="${on}"${title ? ` title="${esc(title)}"` : ''}>${inner}<span>${esc(v)}</span></button>`;
 const icon = (d, cls = '') => `<svg viewBox="0 0 48 32"${cls ? ` class="${cls}"` : ''} aria-hidden="true">${d}</svg>`;
@@ -261,6 +303,27 @@ const BUILDERS = {
     };
     return { draw, tap, summary: 'Pick from the list' };
   },
+
+  // Skeleton: tap bones on the picture; the box keeps the list in head-to-toe order
+  bonesPresent(el) {
+    const parts = () => el.value.split(/[,;]\s*/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+    const has = (n) => parts().includes(n.toLowerCase());
+    const draw = () => {
+      const n = BONES.filter(has).length;
+      return `<div class="skel-wrap">${skeletonSVG(has)}<div class="skel-side">
+          <p class="pick-preview"><strong>${n} of ${BONES.length}</strong> parts marked present${n ? ` (about ${Math.round(n / BONES.length * 100)}%)` : ''}. A rough guide for completeness.</p>
+          <div class="picks"><button type="button" class="btn small" data-act="all">All present</button><button type="button" class="btn small" data-act="clear">Clear</button></div>
+          <p class="pick-preview muted">Drawn as it lies face up: its right is on your left. Tap a bone again to unmark it. Hands, feet, ribs and spine count as one part each.</p></div></div>`;
+    };
+    const tap = (g, v) => {
+      if (g === 'act') return setValue(el, v === 'all' ? BONES.join(', ') : '');
+      const on = new Set(BONES.filter(has));
+      if (on.has(v)) on.delete(v); else on.add(v);
+      const extra = parts().filter((x) => !BONES.some((b) => b.toLowerCase() === x));
+      setValue(el, [...BONES.filter((b) => on.has(b)), ...extra].join(', '));
+    };
+    return { draw, tap, summary: 'Tap the bones on the skeleton' };
+  },
 };
 
 /** Add the pickers under the fields this form has (closed until tapped open). */
@@ -278,12 +341,21 @@ export function attachBuilders(form) {
     const draw = () => { body.innerHTML = b.draw(); };
     det.addEventListener('toggle', () => { if (det.open) draw(); });
     el.addEventListener('input', () => { if (det.open) draw(); });
-    body.addEventListener('click', (e) => {
-      const btn = e.target.closest('button');
-      if (!btn) return;
+    const hit = (btn) => {
       if (btn.dataset.act) b.tap('act', btn.dataset.act);
       else b.tap(btn.dataset.g, btn.dataset.v);
       draw();
+      // Keep keyboard focus on the same control after redrawing
+      const again = [...body.querySelectorAll('[data-v],[data-act]')].find((x) => x.dataset.v === btn.dataset.v && x.dataset.act === btn.dataset.act);
+      if (again && document.activeElement === document.body) again.focus();
+    };
+    body.addEventListener('click', (e) => {
+      const btn = e.target.closest('button, [role="button"][data-v]');
+      if (btn) hit(btn);
+    });
+    body.addEventListener('keydown', (e) => {
+      const btn = e.target.closest('[role="button"][data-v]');
+      if (btn && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); hit(btn); }
     });
   }
 }

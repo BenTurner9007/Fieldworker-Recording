@@ -531,6 +531,17 @@ input.ro { background: transparent; border-style: dashed; color: var(--muted); }
 .dot { display: inline-block; width: .9rem; height: .9rem; border-radius: 50%; border: 1px solid rgba(0,0,0,.25); flex: none; }
 .dot.big { width: 1.6rem; height: 1.6rem; vertical-align: middle; margin-right: .3rem; }
 .pick-preview { font-size: .85rem; margin: .3rem 0 0; }
+/* Skeleton bone picker */
+.skel-wrap { display: flex; flex-wrap: wrap; gap: .8rem 1.2rem; align-items: flex-start; }
+.skel-side { flex: 1 1 12rem; }
+.skel { width: 190px; max-width: 100%; height: auto; flex: none; }
+.skel .bn { fill: var(--surface, #fff); stroke: var(--muted); stroke-width: 1.4; cursor: pointer; }
+.skel .bn > * { pointer-events: all; }
+.skel .bn.on { fill: var(--brand); stroke: var(--brand); }
+.skel .bn:hover { stroke: var(--accent); stroke-width: 2.2; }
+.skel .bn:focus { outline: none; }
+.skel .bn:focus-visible { stroke: var(--accent); stroke-width: 3; }
+.skel-t { font: 600 11px system-ui, sans-serif; fill: var(--muted); }
 .pick-add { margin-top: .3rem; }
 /* Munsell chart picker (js/munsell.js): value rows × chroma columns, like a chart page */
 .mun-grid { display: grid; grid-template-columns: 2.2rem repeat(var(--cols), minmax(0, 1fr)); gap: .3rem; margin: .4rem 0; max-width: 34rem; }

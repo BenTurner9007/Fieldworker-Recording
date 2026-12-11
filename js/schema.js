@@ -24,6 +24,7 @@ export const CONTEXT_TYPES = ['Cut', 'Fill', 'Layer', 'Deposit', 'Masonry', 'Tim
 const isDeposit = (r) => ['Fill', 'Layer', 'Deposit'].includes(r.contextType);
 const isCut = (r) => r.contextType === 'Cut';
 const isMasonry = (r) => r.contextType === 'Masonry';
+const isSkeleton = (r) => r.contextType === 'Skeleton';
 
 // Worded to read as a sentence: "Context 1001 is ABOVE context 1002"
 export const RELATIONSHIPS = {
@@ -137,6 +138,7 @@ export const TYPES = {
       isDeposit(r) && !r.colour && !r.munsell && 'No colour recorded',
       isDeposit(r) && !r.inclusions && 'No inclusions recorded (write “none” if there are none)',
       isCut(r) && !(r.shapePlan && r.sides && r.base) && 'Cut not fully described (shape in plan, sides, base)',
+      isSkeleton(r) && !r.bonesPresent && 'No bones marked as present (skeleton)',
       String(r.description || '').trim().length < 25 && 'Description is very short',
       !r.interpretation && 'No interpretation yet (even a provisional one helps)',
       r.interpretation && !r.confidence && 'How sure are you of the interpretation? (confidence)',
@@ -174,6 +176,18 @@ export const TYPES = {
       { key: 'materials', label: 'Materials', type: 'text', showIf: isMasonry },
       { key: 'bond', label: 'Bond / Coursing', type: 'text', showIf: isMasonry },
       { key: 'bonding', label: 'Bonding material', type: 'text', showIf: isMasonry },
+
+      // Skeleton (bones picked on a diagram: js/helpers.js)
+      { key: 'bodyPosition', label: 'Body position', type: 'select', showIf: isSkeleton,
+        options: ['Supine extended', 'Prone extended', 'Crouched on left side', 'Crouched on right side', 'Flexed', 'Semi-flexed', 'Seated', 'Disarticulated', 'Other'] },
+      { key: 'headAt', label: 'Head at', type: 'select', showIf: isSkeleton, options: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] },
+      { key: 'arms', label: 'Arms', type: 'text', wide: true, showIf: isSkeleton, hint: 'e.g. both by sides; right hand over pelvis' },
+      { key: 'legs', label: 'Legs', type: 'text', wide: true, showIf: isSkeleton, hint: 'e.g. extended, ankles crossed' },
+      { key: 'bonesPresent', label: 'Bones present', type: 'textarea', wide: true, showIf: isSkeleton, hint: 'Tap the bones on the skeleton below' },
+      { key: 'skelCompleteness', label: 'Completeness', type: 'select', showIf: isSkeleton, options: ['<25%', '25–50%', '50–75%', '>75%'] },
+      { key: 'skelPreservation', label: 'Bone preservation', type: 'select', showIf: isSkeleton, options: ['Excellent', 'Good', 'Moderate', 'Poor', 'Very poor'] },
+      { key: 'ageGroup', label: 'Age (field estimate)', type: 'select', showIf: isSkeleton, options: ['Adult', 'Adolescent', 'Juvenile', 'Infant', 'Perinate', 'Unknown'] },
+      { key: 'burialEvidence', label: 'Coffin / shroud evidence', type: 'text', wide: true, showIf: isSkeleton, hint: 'e.g. coffin nails, wood stain, shroud pin' },
 
       { key: 'length', label: 'Length (m)', type: 'number', section: 'Dimensions' },
       { key: 'width', label: 'Width / Diam. (m)', type: 'number' },
