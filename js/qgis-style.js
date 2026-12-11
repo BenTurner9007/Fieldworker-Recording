@@ -1,4 +1,4 @@
-// Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+// OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 // Draw features with the QGIS style saved in the database (public.layer_styles),
 // as summarised by the fw_site_styles() function. Supports single-symbol,
 // categorised and graduated renderers; simple fills, lines and markers; dashes;

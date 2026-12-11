@@ -1,4 +1,4 @@
-// Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+// OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 // Number blocks: ranges of register numbers issued to each person (e.g. SB has
 // contexts 1100–1199), like handing a supervisor a block of the paper register.
 // Each phone gives out the next free number from its own person's block, so

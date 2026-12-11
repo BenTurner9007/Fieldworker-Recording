@@ -1,4 +1,4 @@
-// Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+// OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 // Stratigraphic checks and a Harris matrix: missing contexts, loops (A above B
 // above A), "same as" groups drawn as one deposit, and a layout of contexts into
 // rows from latest (top) to earliest (bottom) with only the direct links drawn.

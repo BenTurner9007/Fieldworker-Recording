@@ -1,4 +1,4 @@
--- Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+-- OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 -- ============================================================================
 -- qfield-login.sql: a restricted database login for QGIS / QField / QFieldCloud.
 --

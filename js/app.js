@@ -1,4 +1,4 @@
-// Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+// OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 import { db, uid, numericSort } from './db.js';
 import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
 import { shapeFields, recordToShapes, measure } from './shape-fields.js';
@@ -35,7 +35,7 @@ function toast(msg, kind = 'ok') {
 
 function setHeader(title, backHref) {
   $title.textContent = title;
-  document.title = title === 'Fieldworker' ? 'Fieldworker Recording' : `${title} · Fieldworker`;
+  document.title = title === 'OpenTrowel' ? 'OpenTrowel' : `${title} · OpenTrowel`;
   $back.hidden = !backHref;
   $back.onclick = () => (location.hash = backHref);
 }
@@ -195,7 +195,7 @@ function pickDialog({ title, intro, items, checked, ok }) {
 // ---------- views ----------
 
 async function viewProjects() {
-  setHeader('Fieldworker');
+  setHeader('OpenTrowel');
   const projects = (await db.projects()).sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')));
   $app.innerHTML = `
     <section class="stack">
@@ -389,7 +389,7 @@ function renderMore($el, project, counts, records = []) {
     <div class="panel" id="blocks"></div>
     <h2 class="sect-title">Export</h2>
     <div id="export"></div>
-    <p class="muted copyright">Fieldworker Recording · © 2026 Ben Turner. All rights reserved.</p>`;
+    <p class="muted copyright">OpenTrowel · © 2026 Ben Turner. All rights reserved.</p>`;
   document.getElementById('sun-mode').onchange = (e) => setSunMode(e.target.checked);
   document.getElementById('cvd-mode').onchange = (e) => setCvdMode(e.target.value);
   renderBlocks(document.getElementById('blocks'), project);

@@ -1,4 +1,4 @@
-// Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+// OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 // Tiny IndexedDB wrapper. The phone's own copy of the data — everything works
 // offline against this, and sync.js copies changes to and from the shared database.
 //
@@ -14,7 +14,7 @@
 //   dirty      true = changed on this phone and not yet uploaded
 //   deleted    true = deleted, waiting to tell the database (when sharing is on)
 
-const DB_NAME = 'fieldworker-recording';
+const DB_NAME = 'fieldworker-recording'; // the app's original name: never change it, or phones lose their records
 const DB_VERSION = 2;
 
 /** Set by the app: who's signed in, and whether deletes need to be synced. */

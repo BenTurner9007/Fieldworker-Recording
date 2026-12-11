@@ -1,4 +1,6 @@
-# Fieldworker Recording
+# OpenTrowel
+
+*Formerly Fieldworker Recording.*
 
 An offline-first app for recording archaeological fieldwork on a phone or tablet. It's built around UK single-context recording.
 

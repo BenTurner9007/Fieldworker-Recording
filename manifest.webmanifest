@@ -1,6 +1,6 @@
 {
-  "name": "Fieldworker Recording",
-  "short_name": "Fieldworker",
+  "name": "OpenTrowel",
+  "short_name": "OpenTrowel",
   "description": "Offline-first archaeological field recording",
   "start_url": "./",
   "scope": "./",

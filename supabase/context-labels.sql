@@ -1,4 +1,4 @@
--- Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+-- OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 -- context-labels.sql: a point layer for placing context numbers on the plan.
 -- Drop a point where the number should sit and type the context number: QGIS and
 -- QField show it as a bold label with a white halo (a small grey dot marks the point
@@ -20,7 +20,7 @@ create table if not exists gis.context_labels (
 );
 create index if not exists context_labels_site_code_idx on gis.context_labels (site_code);
 create index if not exists context_labels_geom_idx on gis.context_labels using gist (geom);
-comment on table gis.context_labels is 'Context number label points for the plan. Fieldworker Recording.';
+comment on table gis.context_labels is 'Context number label points for the plan. OpenTrowel.';
 
 drop trigger if exists fw_fill_fid on gis.context_labels;
 create trigger fw_fill_fid before insert on gis.context_labels for each row execute function gis.fw_fill_fid();

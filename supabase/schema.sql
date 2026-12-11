@@ -1,5 +1,5 @@
--- Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
--- Fieldworker Recording: database setup
+-- OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+-- OpenTrowel: database setup
 -- ======================================
 -- Paste this whole file into Supabase > SQL Editor and click Run.
 -- Then change the email address at the bottom to yours (you become the first admin).

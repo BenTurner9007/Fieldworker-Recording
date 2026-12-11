@@ -1,4 +1,4 @@
-// Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+// OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 // Site plan: every QGIS layer in the gis schema (slots, levels, trenches, section
 // lines…) plus the app's own GPS-tagged records, drawn in British National Grid
 // on a plain background. Works offline from the copy saved at the last sync.

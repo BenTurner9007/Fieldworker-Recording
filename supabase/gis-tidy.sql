@@ -1,7 +1,7 @@
--- Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+-- OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 -- ============================================================================
 -- gis-tidy.sql: tidy the QGIS survey layers in the gis schema and link them
--- to the Fieldworker app records.
+-- to the OpenTrowel app records.
 --
 -- What it does (all in one transaction: if any step fails, nothing changes):
 --   1. Renames tables and columns to lower_case names with no spaces.

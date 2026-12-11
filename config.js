@@ -1,4 +1,4 @@
-// Fieldworker Recording settings. Edit, then commit.
+// OpenTrowel settings. Edit, then commit.
 //
 // To share records between phones, paste in your Supabase project's details
 // (Supabase > Project Settings > API): the Project URL and the "anon public"

@@ -1,4 +1,4 @@
-// Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+// OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 // Recording helpers for site staff: tap-to-build descriptions (colour, inclusions,
 // cut profile pictures) and the photo board (what to write on the whiteboard).
 // Each picker fills the normal text box, so the recorder can always type over it.

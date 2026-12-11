@@ -1,4 +1,6 @@
-# Fieldworker Recording: project overview and technical reference
+# OpenTrowel: project overview and technical reference
+
+*OpenTrowel was called Fieldworker Recording until December 2026. The repository, the GitHub Pages address, the on-phone storage (`fieldworker-recording`) and the backup-file marker keep the old name, so installed apps and old backups carry on working.*
 
 > Copyright © 2026 Ben Turner. All rights reserved (see `LICENSE`).
 > This document describes the system as of service-worker release **v46** (December 2026).
@@ -34,7 +36,7 @@
 
 ## 1. What it is
 
-**Fieldworker Recording** is an offline-first Progressive Web App (PWA) for recording archaeological excavations on a phone or tablet. It is built around **UK single-context recording** and replaces the paper context sheet, the registers (contexts, interventions, small finds, bulk finds, samples, photos, drawings, trenches), the site diary and the staff timesheet.
+**OpenTrowel** is an offline-first Progressive Web App (PWA) for recording archaeological excavations on a phone or tablet. It is built around **UK single-context recording** and replaces the paper context sheet, the registers (contexts, interventions, small finds, bulk finds, samples, photos, drawings, trenches), the site diary and the staff timesheet.
 
 It is joined to a **PostGIS database on Supabase**. That database also holds the **survey layers** that the surveyor draws in **QGIS** and **QField**. The result is one system where:
 

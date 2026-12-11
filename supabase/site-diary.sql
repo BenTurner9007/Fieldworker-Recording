@@ -1,4 +1,4 @@
--- Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+-- OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 -- Site diary and staff log (forms only: no map data). Run after schema.sql.
 -- Adds a Supervisor role; only supervisors and admins can read or write staff logs.
 

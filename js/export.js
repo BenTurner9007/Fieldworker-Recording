@@ -1,4 +1,4 @@
-// Fieldworker Recording · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+// OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
 // Exports: CSV registers, photos ZIP and full JSON backups.
 import { db } from './db.js';
 import { TYPES, RELATIONSHIPS, staffHours } from './schema.js';
@@ -169,12 +169,13 @@ export async function projectBackup(project, { includePhotos = true } = {}) {
       }
     }
   }
+  // "fieldworker-recording" is the app's original name: kept so every version can read every backup
   return JSON.stringify({ app: 'fieldworker-recording', version: 1, exported: new Date().toISOString(), project, records, files });
 }
 
 export async function importBackup(text) {
   const data = JSON.parse(text);
-  if (data.app !== 'fieldworker-recording' || !data.project) throw new Error('This is not a Fieldworker Recording backup file.');
+  if (!['fieldworker-recording', 'opentrowel'].includes(data.app) || !data.project) throw new Error('This is not an OpenTrowel backup file.');
   const existing = await db.get('projects', data.project.id);
   if (existing && !confirm(`Project ${existing.siteCode} already exists on this device. Overwrite it with the backup?`)) return null;
   // Imported items are marked "dirty" so they upload to the shared database (when sharing is on).
