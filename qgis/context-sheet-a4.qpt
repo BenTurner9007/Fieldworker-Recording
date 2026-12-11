@@ -1,8 +1,8 @@
 <Layout units="mm" printResolution="300" name="Context sheets (A4)" worldFileMap="">
- <Snapper snapToItems="1" snapToGuides="1" tolerance="5" snapToGrid="0"/>
- <Grid resUnits="mm" offsetY="0" resolution="10" offsetX="0" offsetUnits="mm"/>
+ <Snapper tolerance="5" snapToGuides="1" snapToItems="1" snapToGrid="0"/>
+ <Grid resUnits="mm" offsetUnits="mm" offsetX="0" resolution="10" offsetY="0"/>
  <PageCollection>
-  <symbol frame_rate="10" is_animated="0" type="fill" clip_to_extent="1" name="" force_rhr="0" alpha="1">
+  <symbol frame_rate="10" type="fill" force_rhr="0" alpha="1" name="" clip_to_extent="1" is_animated="0">
    <data_defined_properties>
     <Option type="Map">
      <Option value="" type="QString" name="name"/>
@@ -10,7 +10,7 @@
      <Option value="collection" type="QString" name="type"/>
     </Option>
    </data_defined_properties>
-   <layer locked="0" enabled="1" id="{b64978fe-dcdd-4279-a57d-18a185ae0dd8}" class="SimpleFill" pass="0">
+   <layer class="SimpleFill" enabled="1" locked="0" id="{ec83cdf9-5304-4a49-9469-a3ba142a27c9}" pass="0">
     <Option type="Map">
      <Option value="3x:0,0,0,0,0,0" type="QString" name="border_width_map_unit_scale"/>
      <Option value="255,255,255,255" type="QString" name="color"/>
@@ -33,9 +33,9 @@
     </data_defined_properties>
    </layer>
   </symbol>
-  <LayoutItem opacity="1" itemRotation="0" size="210,297,mm" outlineWidthM="0.3,mm" visibility="1" background="true" positionOnPage="0,0,mm" templateUuid="{1bff1a28-2f0b-4712-a3c3-4de4f05a2b72}" excludeFromExports="0" frameJoinStyle="miter" positionLock="false" uuid="{1bff1a28-2f0b-4712-a3c3-4de4f05a2b72}" groupUuid="" blendMode="0" frame="false" zValue="0" id="" referencePoint="0" position="0,0,mm" type="65638">
-   <FrameColor red="0" green="0" blue="0" alpha="255"/>
-   <BackgroundColor red="255" green="255" blue="255" alpha="255"/>
+  <LayoutItem background="true" excludeFromExports="0" uuid="{cab5f858-5219-4791-b652-65d6c6d0d7d8}" zValue="0" referencePoint="0" groupUuid="" size="210,297,mm" opacity="1" visibility="1" outlineWidthM="0.3,mm" position="0,0,mm" frameJoinStyle="miter" positionLock="false" templateUuid="{cab5f858-5219-4791-b652-65d6c6d0d7d8}" itemRotation="0" positionOnPage="0,0,mm" frame="false" id="" type="65638" blendMode="0">
+   <FrameColor blue="0" alpha="255" green="0" red="0"/>
+   <BackgroundColor blue="255" alpha="255" green="255" red="255"/>
    <LayoutObject>
     <dataDefinedProperties>
      <Option type="Map">
@@ -48,7 +48,7 @@
      <Option/>
     </customproperties>
    </LayoutObject>
-   <symbol frame_rate="10" is_animated="0" type="fill" clip_to_extent="1" name="" force_rhr="0" alpha="1">
+   <symbol frame_rate="10" type="fill" force_rhr="0" alpha="1" name="" clip_to_extent="1" is_animated="0">
     <data_defined_properties>
      <Option type="Map">
       <Option value="" type="QString" name="name"/>
@@ -56,7 +56,7 @@
       <Option value="collection" type="QString" name="type"/>
      </Option>
     </data_defined_properties>
-    <layer locked="0" enabled="1" id="{98650f5c-caf3-4bac-9818-3ea0e6812ef2}" class="SimpleFill" pass="0">
+    <layer class="SimpleFill" enabled="1" locked="0" id="{f0f3c6c2-6d13-4c0e-9e71-360735aa16d6}" pass="0">
      <Option type="Map">
       <Option value="3x:0,0,0,0,0,0" type="QString" name="border_width_map_unit_scale"/>
       <Option value="255,255,255,255" type="QString" name="color"/>
@@ -82,9 +82,431 @@
   </LayoutItem>
   <GuideCollection visible="1"/>
  </PageCollection>
- <LayoutItem multiFrameTemplateUuid="{8d849016-4675-4f46-95a5-f629388ea7a2}" opacity="1" itemRotation="0" sectionWidth="190" size="190,277,mm" sectionX="0" sectionHeight="277" outlineWidthM="0.3,mm" visibility="1" background="false" positionOnPage="10,10,mm" templateUuid="{1cb5cc08-ddd3-481f-89bc-ad286b4f2ca1}" hidePageIfEmpty="0" excludeFromExports="0" frameJoinStyle="miter" positionLock="false" hideBackgroundIfEmpty="0" uuid="{1cb5cc08-ddd3-481f-89bc-ad286b4f2ca1}" groupUuid="" blendMode="0" multiFrame="{8d849016-4675-4f46-95a5-f629388ea7a2}" sectionY="0" frame="false" zValue="1" id="" referencePoint="0" position="10,10,mm" type="65647">
-  <FrameColor red="0" green="0" blue="0" alpha="255"/>
-  <BackgroundColor red="255" green="255" blue="255" alpha="255"/>
+ <LayoutItem resizeMode="0" background="false" excludeFromExports="0" uuid="{f39d0ad6-fd29-4580-ae6e-31acdfee5e6b}" zValue="5" northOffset="0" referencePoint="0" northMode="0" svgBorderColor="0,0,0,255" pictureWidth="7.54639" groupUuid="" size="9,12,mm" opacity="1" visibility="1" outlineWidthM="0.3,mm" mapUuid="{decfc8ae-dd00-4658-8048-123407085162}" anchorPoint="0" position="188,228,mm" frameJoinStyle="miter" pictureHeight="12" positionLock="false" pictureRotation="0" templateUuid="{f39d0ad6-fd29-4580-ae6e-31acdfee5e6b}" itemRotation="0" positionOnPage="188,228,mm" svgFillColor="255,255,255,255" file="arrows/NorthArrow_02.svg" frame="false" svgBorderWidth="0.2" mode="2" id="" type="65640" blendMode="0">
+  <FrameColor blue="0" alpha="255" green="0" red="0"/>
+  <BackgroundColor blue="255" alpha="255" green="255" red="255"/>
+  <LayoutObject>
+   <dataDefinedProperties>
+    <Option type="Map">
+     <Option value="" type="QString" name="name"/>
+     <Option type="Map" name="properties">
+      <Option type="Map" name="dataDefinedExcludeExports">
+       <Option value="true" type="bool" name="active"/>
+       <Option value="coalesce(geom_to_wkt(@atlas_geometry), '') = ''" type="QString" name="expression"/>
+       <Option value="3" type="int" name="type"/>
+      </Option>
+     </Option>
+     <Option value="collection" type="QString" name="type"/>
+    </Option>
+   </dataDefinedProperties>
+   <customproperties>
+    <Option/>
+   </customproperties>
+  </LayoutObject>
+ </LayoutItem>
+ <LayoutItem numMapUnitsPerScaleBarUnit="1" id="" background="true" numSegments="2" mapUuid="{decfc8ae-dd00-4658-8048-123407085162}" uuid="{d6af0738-63a1-484c-9c98-300696952f8c}" templateUuid="{d6af0738-63a1-484c-9c98-300696952f8c}" frame="false" style="Single Box" excludeFromExports="0" position="13,275,mm" frameJoinStyle="miter" labelVerticalPlacement="0" itemRotation="0" minBarWidth="18" opacity="1" groupUuid="" height="1.5" unitLabel="m" labelBarSpace="3" numUnitsPerSegment="10" outlineWidthM="0.3,mm" segmentSizeMode="1" referencePoint="0" maxBarWidth="36" blendMode="0" outlineWidth="0.3" alignment="0" positionOnPage="13,275,mm" subdivisionsHeight="1.5" segmentMillimeters="10" lineCapStyle="square" positionLock="false" zValue="4" numSegmentsLeft="0" labelHorizontalPlacement="0" unitType="meters" visibility="1" boxContentSpace="1" lineJoinStyle="miter" numSubdivisions="1" type="65646" size="28.7673,13.4841,mm">
+  <FrameColor blue="0" alpha="255" green="0" red="0"/>
+  <BackgroundColor blue="255" alpha="220" green="255" red="255"/>
+  <LayoutObject>
+   <dataDefinedProperties>
+    <Option type="Map">
+     <Option value="" type="QString" name="name"/>
+     <Option type="Map" name="properties">
+      <Option type="Map" name="dataDefinedExcludeExports">
+       <Option value="true" type="bool" name="active"/>
+       <Option value="coalesce(geom_to_wkt(@atlas_geometry), '') = ''" type="QString" name="expression"/>
+       <Option value="3" type="int" name="type"/>
+      </Option>
+     </Option>
+     <Option value="collection" type="QString" name="type"/>
+    </Option>
+   </dataDefinedProperties>
+   <customproperties>
+    <Option/>
+   </customproperties>
+  </LayoutObject>
+  <text-style fontSize="9" allowHtml="0" capitalization="0" fontLetterSpacing="0" textColor="0,0,0,255" namedStyle="" fontKerning="1" fontSizeMapUnitScale="3x:0,0,0,0,0,0" textOrientation="horizontal" forcedBold="0" forcedItalic="0" fontStrikeout="0" multilineHeightUnit="Percentage" fontWordSpacing="0" fontUnderline="0" fontFamily="Arial" fontSizeUnit="Point" textOpacity="1" fontWeight="50" multilineHeight="1" fontItalic="0" previewBkgrdColor="255,255,255,255" blendMode="0">
+   <families/>
+   <text-buffer bufferSize="1" bufferBlendMode="0" bufferColor="255,255,255,255" bufferOpacity="1" bufferJoinStyle="128" bufferDraw="0" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferSizeUnits="MM" bufferNoFill="1"/>
+   <text-mask maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskedSymbolLayers="" maskType="0" maskEnabled="0" maskSize="1.5" maskJoinStyle="128" maskSizeUnits="MM" maskOpacity="1"/>
+   <background shapeOffsetY="0" shapeSizeType="0" shapeRotationType="0" shapeRadiiY="0" shapeFillColor="255,255,255,255" shapeSizeX="0" shapeBorderColor="128,128,128,255" shapeType="0" shapeRadiiX="0" shapeRotation="0" shapeSizeY="0" shapeBorderWidthMapUnitScale="3x:0,0,0,0,0,0" shapeBlendMode="0" shapeRadiiMapUnitScale="3x:0,0,0,0,0,0" shapeBorderWidthUnit="MM" shapeOpacity="1" shapeDraw="0" shapeOffsetUnit="MM" shapeOffsetMapUnitScale="3x:0,0,0,0,0,0" shapeJoinStyle="64" shapeOffsetX="0" shapeRadiiUnit="MM" shapeSizeUnit="MM" shapeSizeMapUnitScale="3x:0,0,0,0,0,0" shapeSVGFile="" shapeBorderWidth="0">
+    <symbol frame_rate="10" type="fill" force_rhr="0" alpha="1" name="fillSymbol" clip_to_extent="1" is_animated="0">
+     <data_defined_properties>
+      <Option type="Map">
+       <Option value="" type="QString" name="name"/>
+       <Option name="properties"/>
+       <Option value="collection" type="QString" name="type"/>
+      </Option>
+     </data_defined_properties>
+     <layer class="SimpleFill" enabled="1" locked="0" id="" pass="0">
+      <Option type="Map">
+       <Option value="3x:0,0,0,0,0,0" type="QString" name="border_width_map_unit_scale"/>
+       <Option value="255,255,255,255" type="QString" name="color"/>
+       <Option value="bevel" type="QString" name="joinstyle"/>
+       <Option value="0,0" type="QString" name="offset"/>
+       <Option value="3x:0,0,0,0,0,0" type="QString" name="offset_map_unit_scale"/>
+       <Option value="MM" type="QString" name="offset_unit"/>
+       <Option value="128,128,128,255" type="QString" name="outline_color"/>
+       <Option value="no" type="QString" name="outline_style"/>
+       <Option value="0" type="QString" name="outline_width"/>
+       <Option value="MM" type="QString" name="outline_width_unit"/>
+       <Option value="solid" type="QString" name="style"/>
+      </Option>
+      <data_defined_properties>
+       <Option type="Map">
+        <Option value="" type="QString" name="name"/>
+        <Option name="properties"/>
+        <Option value="collection" type="QString" name="type"/>
+       </Option>
+      </data_defined_properties>
+     </layer>
+    </symbol>
+   </background>
+   <shadow shadowDraw="0" shadowOffsetDist="1" shadowRadiusMapUnitScale="3x:0,0,0,0,0,0" shadowOpacity="0.69999999999999996" shadowScale="100" shadowOffsetMapUnitScale="3x:0,0,0,0,0,0" shadowUnder="0" shadowOffsetAngle="135" shadowRadius="1.5" shadowOffsetUnit="MM" shadowColor="0,0,0,255" shadowBlendMode="6" shadowRadiusUnit="MM" shadowRadiusAlphaOnly="0" shadowOffsetGlobal="1"/>
+   <dd_properties>
+    <Option type="Map">
+     <Option value="" type="QString" name="name"/>
+     <Option name="properties"/>
+     <Option value="collection" type="QString" name="type"/>
+    </Option>
+   </dd_properties>
+  </text-style>
+  <strokeColor blue="0" alpha="255" green="0" red="0"/>
+  <numericFormat id="basic">
+   <Option type="Map">
+    <Option type="invalid" name="decimal_separator"/>
+    <Option value="6" type="int" name="decimals"/>
+    <Option value="0" type="int" name="rounding_type"/>
+    <Option value="false" type="bool" name="show_plus"/>
+    <Option value="true" type="bool" name="show_thousand_separator"/>
+    <Option value="false" type="bool" name="show_trailing_zeros"/>
+    <Option type="invalid" name="thousand_separator"/>
+   </Option>
+  </numericFormat>
+  <fillColor blue="0" alpha="255" green="0" red="0"/>
+  <fillColor2 blue="255" alpha="255" green="255" red="255"/>
+  <lineSymbol>
+   <symbol frame_rate="10" type="line" force_rhr="0" alpha="1" name="" clip_to_extent="1" is_animated="0">
+    <data_defined_properties>
+     <Option type="Map">
+      <Option value="" type="QString" name="name"/>
+      <Option name="properties"/>
+      <Option value="collection" type="QString" name="type"/>
+     </Option>
+    </data_defined_properties>
+    <layer class="SimpleLine" enabled="1" locked="0" id="{f87a1951-dab0-4420-9519-5907171cf8d7}" pass="0">
+     <Option type="Map">
+      <Option value="0" type="QString" name="align_dash_pattern"/>
+      <Option value="square" type="QString" name="capstyle"/>
+      <Option value="5;2" type="QString" name="customdash"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="customdash_map_unit_scale"/>
+      <Option value="MM" type="QString" name="customdash_unit"/>
+      <Option value="0" type="QString" name="dash_pattern_offset"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="dash_pattern_offset_map_unit_scale"/>
+      <Option value="MM" type="QString" name="dash_pattern_offset_unit"/>
+      <Option value="0" type="QString" name="draw_inside_polygon"/>
+      <Option value="miter" type="QString" name="joinstyle"/>
+      <Option value="0,0,0,255" type="QString" name="line_color"/>
+      <Option value="solid" type="QString" name="line_style"/>
+      <Option value="0.3" type="QString" name="line_width"/>
+      <Option value="MM" type="QString" name="line_width_unit"/>
+      <Option value="0" type="QString" name="offset"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="offset_map_unit_scale"/>
+      <Option value="MM" type="QString" name="offset_unit"/>
+      <Option value="0" type="QString" name="ring_filter"/>
+      <Option value="0" type="QString" name="trim_distance_end"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="trim_distance_end_map_unit_scale"/>
+      <Option value="MM" type="QString" name="trim_distance_end_unit"/>
+      <Option value="0" type="QString" name="trim_distance_start"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="trim_distance_start_map_unit_scale"/>
+      <Option value="MM" type="QString" name="trim_distance_start_unit"/>
+      <Option value="0" type="QString" name="tweak_dash_pattern_on_corners"/>
+      <Option value="0" type="QString" name="use_custom_dash"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="width_map_unit_scale"/>
+     </Option>
+     <data_defined_properties>
+      <Option type="Map">
+       <Option value="" type="QString" name="name"/>
+       <Option name="properties"/>
+       <Option value="collection" type="QString" name="type"/>
+      </Option>
+     </data_defined_properties>
+    </layer>
+   </symbol>
+  </lineSymbol>
+  <divisionLineSymbol>
+   <symbol frame_rate="10" type="line" force_rhr="0" alpha="1" name="" clip_to_extent="1" is_animated="0">
+    <data_defined_properties>
+     <Option type="Map">
+      <Option value="" type="QString" name="name"/>
+      <Option name="properties"/>
+      <Option value="collection" type="QString" name="type"/>
+     </Option>
+    </data_defined_properties>
+    <layer class="SimpleLine" enabled="1" locked="0" id="{f87a1951-dab0-4420-9519-5907171cf8d7}" pass="0">
+     <Option type="Map">
+      <Option value="0" type="QString" name="align_dash_pattern"/>
+      <Option value="square" type="QString" name="capstyle"/>
+      <Option value="5;2" type="QString" name="customdash"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="customdash_map_unit_scale"/>
+      <Option value="MM" type="QString" name="customdash_unit"/>
+      <Option value="0" type="QString" name="dash_pattern_offset"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="dash_pattern_offset_map_unit_scale"/>
+      <Option value="MM" type="QString" name="dash_pattern_offset_unit"/>
+      <Option value="0" type="QString" name="draw_inside_polygon"/>
+      <Option value="miter" type="QString" name="joinstyle"/>
+      <Option value="0,0,0,255" type="QString" name="line_color"/>
+      <Option value="solid" type="QString" name="line_style"/>
+      <Option value="0.3" type="QString" name="line_width"/>
+      <Option value="MM" type="QString" name="line_width_unit"/>
+      <Option value="0" type="QString" name="offset"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="offset_map_unit_scale"/>
+      <Option value="MM" type="QString" name="offset_unit"/>
+      <Option value="0" type="QString" name="ring_filter"/>
+      <Option value="0" type="QString" name="trim_distance_end"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="trim_distance_end_map_unit_scale"/>
+      <Option value="MM" type="QString" name="trim_distance_end_unit"/>
+      <Option value="0" type="QString" name="trim_distance_start"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="trim_distance_start_map_unit_scale"/>
+      <Option value="MM" type="QString" name="trim_distance_start_unit"/>
+      <Option value="0" type="QString" name="tweak_dash_pattern_on_corners"/>
+      <Option value="0" type="QString" name="use_custom_dash"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="width_map_unit_scale"/>
+     </Option>
+     <data_defined_properties>
+      <Option type="Map">
+       <Option value="" type="QString" name="name"/>
+       <Option name="properties"/>
+       <Option value="collection" type="QString" name="type"/>
+      </Option>
+     </data_defined_properties>
+    </layer>
+   </symbol>
+  </divisionLineSymbol>
+  <subdivisionLineSymbol>
+   <symbol frame_rate="10" type="line" force_rhr="0" alpha="1" name="" clip_to_extent="1" is_animated="0">
+    <data_defined_properties>
+     <Option type="Map">
+      <Option value="" type="QString" name="name"/>
+      <Option name="properties"/>
+      <Option value="collection" type="QString" name="type"/>
+     </Option>
+    </data_defined_properties>
+    <layer class="SimpleLine" enabled="1" locked="0" id="{f87a1951-dab0-4420-9519-5907171cf8d7}" pass="0">
+     <Option type="Map">
+      <Option value="0" type="QString" name="align_dash_pattern"/>
+      <Option value="square" type="QString" name="capstyle"/>
+      <Option value="5;2" type="QString" name="customdash"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="customdash_map_unit_scale"/>
+      <Option value="MM" type="QString" name="customdash_unit"/>
+      <Option value="0" type="QString" name="dash_pattern_offset"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="dash_pattern_offset_map_unit_scale"/>
+      <Option value="MM" type="QString" name="dash_pattern_offset_unit"/>
+      <Option value="0" type="QString" name="draw_inside_polygon"/>
+      <Option value="miter" type="QString" name="joinstyle"/>
+      <Option value="0,0,0,255" type="QString" name="line_color"/>
+      <Option value="solid" type="QString" name="line_style"/>
+      <Option value="0.3" type="QString" name="line_width"/>
+      <Option value="MM" type="QString" name="line_width_unit"/>
+      <Option value="0" type="QString" name="offset"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="offset_map_unit_scale"/>
+      <Option value="MM" type="QString" name="offset_unit"/>
+      <Option value="0" type="QString" name="ring_filter"/>
+      <Option value="0" type="QString" name="trim_distance_end"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="trim_distance_end_map_unit_scale"/>
+      <Option value="MM" type="QString" name="trim_distance_end_unit"/>
+      <Option value="0" type="QString" name="trim_distance_start"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="trim_distance_start_map_unit_scale"/>
+      <Option value="MM" type="QString" name="trim_distance_start_unit"/>
+      <Option value="0" type="QString" name="tweak_dash_pattern_on_corners"/>
+      <Option value="0" type="QString" name="use_custom_dash"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="width_map_unit_scale"/>
+     </Option>
+     <data_defined_properties>
+      <Option type="Map">
+       <Option value="" type="QString" name="name"/>
+       <Option name="properties"/>
+       <Option value="collection" type="QString" name="type"/>
+      </Option>
+     </data_defined_properties>
+    </layer>
+   </symbol>
+  </subdivisionLineSymbol>
+  <fillSymbol1>
+   <symbol frame_rate="10" type="fill" force_rhr="0" alpha="1" name="" clip_to_extent="1" is_animated="0">
+    <data_defined_properties>
+     <Option type="Map">
+      <Option value="" type="QString" name="name"/>
+      <Option name="properties"/>
+      <Option value="collection" type="QString" name="type"/>
+     </Option>
+    </data_defined_properties>
+    <layer class="SimpleFill" enabled="1" locked="0" id="{559407c9-fcaf-4deb-a792-3f3dc377124e}" pass="0">
+     <Option type="Map">
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="border_width_map_unit_scale"/>
+      <Option value="0,0,0,255" type="QString" name="color"/>
+      <Option value="bevel" type="QString" name="joinstyle"/>
+      <Option value="0,0" type="QString" name="offset"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="offset_map_unit_scale"/>
+      <Option value="MM" type="QString" name="offset_unit"/>
+      <Option value="35,35,35,255" type="QString" name="outline_color"/>
+      <Option value="no" type="QString" name="outline_style"/>
+      <Option value="0.26" type="QString" name="outline_width"/>
+      <Option value="MM" type="QString" name="outline_width_unit"/>
+      <Option value="solid" type="QString" name="style"/>
+     </Option>
+     <data_defined_properties>
+      <Option type="Map">
+       <Option value="" type="QString" name="name"/>
+       <Option name="properties"/>
+       <Option value="collection" type="QString" name="type"/>
+      </Option>
+     </data_defined_properties>
+    </layer>
+   </symbol>
+  </fillSymbol1>
+  <fillSymbol2>
+   <symbol frame_rate="10" type="fill" force_rhr="0" alpha="1" name="" clip_to_extent="1" is_animated="0">
+    <data_defined_properties>
+     <Option type="Map">
+      <Option value="" type="QString" name="name"/>
+      <Option name="properties"/>
+      <Option value="collection" type="QString" name="type"/>
+     </Option>
+    </data_defined_properties>
+    <layer class="SimpleFill" enabled="1" locked="0" id="{36721f3b-01bc-411d-b1ff-77a429dc95a4}" pass="0">
+     <Option type="Map">
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="border_width_map_unit_scale"/>
+      <Option value="255,255,255,255" type="QString" name="color"/>
+      <Option value="bevel" type="QString" name="joinstyle"/>
+      <Option value="0,0" type="QString" name="offset"/>
+      <Option value="3x:0,0,0,0,0,0" type="QString" name="offset_map_unit_scale"/>
+      <Option value="MM" type="QString" name="offset_unit"/>
+      <Option value="35,35,35,255" type="QString" name="outline_color"/>
+      <Option value="no" type="QString" name="outline_style"/>
+      <Option value="0.26" type="QString" name="outline_width"/>
+      <Option value="MM" type="QString" name="outline_width_unit"/>
+      <Option value="solid" type="QString" name="style"/>
+     </Option>
+     <data_defined_properties>
+      <Option type="Map">
+       <Option value="" type="QString" name="name"/>
+       <Option name="properties"/>
+       <Option value="collection" type="QString" name="type"/>
+      </Option>
+     </data_defined_properties>
+    </layer>
+   </symbol>
+  </fillSymbol2>
+ </LayoutItem>
+ <LayoutItem background="true" excludeFromExports="0" uuid="{decfc8ae-dd00-4658-8048-123407085162}" zValue="3" followPresetName="" referencePoint="0" followPreset="false" keepLayerSet="false" isTemporal="0" groupUuid="" size="190,61,mm" opacity="1" mapFlags="0" visibility="1" outlineWidthM="0.35,mm" mapRotation="0" position="10,226,mm" frameJoinStyle="miter" positionLock="false" templateUuid="{decfc8ae-dd00-4658-8048-123407085162}" itemRotation="0" labelMargin="0,mm" positionOnPage="10,226,mm" drawCanvasItems="true" frame="true" id="Location plan" type="65639" blendMode="0">
+  <FrameColor blue="0" alpha="255" green="0" red="0"/>
+  <BackgroundColor blue="255" alpha="255" green="255" red="255"/>
+  <LayoutObject>
+   <dataDefinedProperties>
+    <Option type="Map">
+     <Option value="" type="QString" name="name"/>
+     <Option type="Map" name="properties">
+      <Option type="Map" name="dataDefinedMapLayers">
+       <Option value="true" type="bool" name="active"/>
+       <Option value="CASE WHEN coalesce(geom_to_wkt(@atlas_geometry), '') = '' THEN '-' END" type="QString" name="expression"/>
+       <Option value="3" type="int" name="type"/>
+      </Option>
+     </Option>
+     <Option value="collection" type="QString" name="type"/>
+    </Option>
+   </dataDefinedProperties>
+   <customproperties>
+    <Option/>
+   </customproperties>
+  </LayoutObject>
+  <Extent xmax="400190" ymin="300000" xmin="400000" ymax="300061"/>
+  <crs>
+   <spatialrefsys nativeFormat="Wkt">
+    <wkt>PROJCRS["OSGB36 / British National Grid",BASEGEOGCRS["OSGB36",DATUM["Ordnance Survey of Great Britain 1936",ELLIPSOID["Airy 1830",6377563.396,299.3249646,LENGTHUNIT["metre",1]]],PRIMEM["Greenwich",0,ANGLEUNIT["degree",0.0174532925199433]],ID["EPSG",4277]],CONVERSION["British National Grid",METHOD["Transverse Mercator",ID["EPSG",9807]],PARAMETER["Latitude of natural origin",49,ANGLEUNIT["degree",0.0174532925199433],ID["EPSG",8801]],PARAMETER["Longitude of natural origin",-2,ANGLEUNIT["degree",0.0174532925199433],ID["EPSG",8802]],PARAMETER["Scale factor at natural origin",0.9996012717,SCALEUNIT["unity",1],ID["EPSG",8805]],PARAMETER["False easting",400000,LENGTHUNIT["metre",1],ID["EPSG",8806]],PARAMETER["False northing",-100000,LENGTHUNIT["metre",1],ID["EPSG",8807]]],CS[Cartesian,2],AXIS["(E)",east,ORDER[1],LENGTHUNIT["metre",1]],AXIS["(N)",north,ORDER[2],LENGTHUNIT["metre",1]],USAGE[SCOPE["Engineering survey, topographic mapping."],AREA["United Kingdom (UK) - offshore to boundary of UKCS within 49°45'N to 61°N and 9°W to 2°E; onshore Great Britain (England, Wales and Scotland). Isle of Man onshore."],BBOX[49.75,-9.01,61.01,2.01]],ID["EPSG",27700]]</wkt>
+    <proj4>+proj=tmerc +lat_0=49 +lon_0=-2 +k=0.9996012717 +x_0=400000 +y_0=-100000 +ellps=airy +units=m +no_defs</proj4>
+    <srsid>2437</srsid>
+    <srid>27700</srid>
+    <authid>EPSG:27700</authid>
+    <description>OSGB36 / British National Grid</description>
+    <projectionacronym>tmerc</projectionacronym>
+    <ellipsoidacronym>EPSG:7001</ellipsoidacronym>
+    <geographicflag>false</geographicflag>
+   </spatialrefsys>
+  </crs>
+  <LayerSet/>
+  <AtlasMap atlasDriven="1" scalingMode="2" margin="3"/>
+  <labelBlockingItems/>
+  <atlasClippingSettings clippingType="1" enabled="0" forceLabelsInside="0" restrictLayers="0">
+   <layersToClip/>
+  </atlasClippingSettings>
+  <itemClippingSettings clipSource="" clippingType="1" enabled="0" forceLabelsInside="0"/>
+ </LayoutItem>
+ <LayoutItem htmlState="0" background="false" excludeFromExports="0" uuid="{65b4f57d-5e20-48f2-9af1-59197481be6c}" zValue="2" referencePoint="0" marginX="0" marginY="0" valign="32" groupUuid="" size="190,5,mm" opacity="1" visibility="1" outlineWidthM="0.3,mm" position="10,220.5,mm" halign="1" frameJoinStyle="miter" positionLock="false" labelText="[% 'LOCATION PLAN' || CASE WHEN coalesce(geom_to_wkt(@atlas_geometry), '') = '' THEN '  —  no surveyed shape, label or GPS point yet' ELSE '  —  centre E ' || round(x(centroid(@atlas_geometry))) || '  N ' || round(y(centroid(@atlas_geometry))) || '  (OSGB36 / BNG)' END %]" templateUuid="{65b4f57d-5e20-48f2-9af1-59197481be6c}" itemRotation="0" positionOnPage="10,220.5,mm" frame="false" id="" type="65641" blendMode="0">
+  <FrameColor blue="0" alpha="255" green="0" red="0"/>
+  <BackgroundColor blue="255" alpha="255" green="255" red="255"/>
+  <LayoutObject>
+   <dataDefinedProperties>
+    <Option type="Map">
+     <Option value="" type="QString" name="name"/>
+     <Option name="properties"/>
+     <Option value="collection" type="QString" name="type"/>
+    </Option>
+   </dataDefinedProperties>
+   <customproperties>
+    <Option/>
+   </customproperties>
+  </LayoutObject>
+  <text-style fontSize="9" allowHtml="0" capitalization="0" fontLetterSpacing="0" textColor="0,0,0,255" namedStyle="" fontKerning="1" fontSizeMapUnitScale="3x:0,0,0,0,0,0" textOrientation="horizontal" forcedBold="0" forcedItalic="0" fontStrikeout="0" multilineHeightUnit="Percentage" fontWordSpacing="0" fontUnderline="0" fontFamily="Arial" fontSizeUnit="Point" textOpacity="1" fontWeight="50" multilineHeight="1" fontItalic="0" previewBkgrdColor="255,255,255,255" blendMode="0">
+   <families/>
+   <text-buffer bufferSize="1" bufferBlendMode="0" bufferColor="255,255,255,255" bufferOpacity="1" bufferJoinStyle="128" bufferDraw="0" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferSizeUnits="MM" bufferNoFill="1"/>
+   <text-mask maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskedSymbolLayers="" maskType="0" maskEnabled="0" maskSize="1.5" maskJoinStyle="128" maskSizeUnits="MM" maskOpacity="1"/>
+   <background shapeOffsetY="0" shapeSizeType="0" shapeRotationType="0" shapeRadiiY="0" shapeFillColor="255,255,255,255" shapeSizeX="0" shapeBorderColor="128,128,128,255" shapeType="0" shapeRadiiX="0" shapeRotation="0" shapeSizeY="0" shapeBorderWidthMapUnitScale="3x:0,0,0,0,0,0" shapeBlendMode="0" shapeRadiiMapUnitScale="3x:0,0,0,0,0,0" shapeBorderWidthUnit="MM" shapeOpacity="1" shapeDraw="0" shapeOffsetUnit="MM" shapeOffsetMapUnitScale="3x:0,0,0,0,0,0" shapeJoinStyle="64" shapeOffsetX="0" shapeRadiiUnit="MM" shapeSizeUnit="MM" shapeSizeMapUnitScale="3x:0,0,0,0,0,0" shapeSVGFile="" shapeBorderWidth="0">
+    <symbol frame_rate="10" type="fill" force_rhr="0" alpha="1" name="fillSymbol" clip_to_extent="1" is_animated="0">
+     <data_defined_properties>
+      <Option type="Map">
+       <Option value="" type="QString" name="name"/>
+       <Option name="properties"/>
+       <Option value="collection" type="QString" name="type"/>
+      </Option>
+     </data_defined_properties>
+     <layer class="SimpleFill" enabled="1" locked="0" id="" pass="0">
+      <Option type="Map">
+       <Option value="3x:0,0,0,0,0,0" type="QString" name="border_width_map_unit_scale"/>
+       <Option value="255,255,255,255" type="QString" name="color"/>
+       <Option value="bevel" type="QString" name="joinstyle"/>
+       <Option value="0,0" type="QString" name="offset"/>
+       <Option value="3x:0,0,0,0,0,0" type="QString" name="offset_map_unit_scale"/>
+       <Option value="MM" type="QString" name="offset_unit"/>
+       <Option value="128,128,128,255" type="QString" name="outline_color"/>
+       <Option value="no" type="QString" name="outline_style"/>
+       <Option value="0" type="QString" name="outline_width"/>
+       <Option value="MM" type="QString" name="outline_width_unit"/>
+       <Option value="solid" type="QString" name="style"/>
+      </Option>
+      <data_defined_properties>
+       <Option type="Map">
+        <Option value="" type="QString" name="name"/>
+        <Option name="properties"/>
+        <Option value="collection" type="QString" name="type"/>
+       </Option>
+      </data_defined_properties>
+     </layer>
+    </symbol>
+   </background>
+   <shadow shadowDraw="0" shadowOffsetDist="1" shadowRadiusMapUnitScale="3x:0,0,0,0,0,0" shadowOpacity="0.69999999999999996" shadowScale="100" shadowOffsetMapUnitScale="3x:0,0,0,0,0,0" shadowUnder="0" shadowOffsetAngle="135" shadowRadius="1.5" shadowOffsetUnit="MM" shadowColor="0,0,0,255" shadowBlendMode="6" shadowRadiusUnit="MM" shadowRadiusAlphaOnly="0" shadowOffsetGlobal="1"/>
+   <dd_properties>
+    <Option type="Map">
+     <Option value="" type="QString" name="name"/>
+     <Option name="properties"/>
+     <Option value="collection" type="QString" name="type"/>
+    </Option>
+   </dd_properties>
+  </text-style>
+ </LayoutItem>
+ <LayoutItem background="false" excludeFromExports="0" uuid="{6e448ba2-9c89-4f64-aa63-a07f8ff4f39f}" zValue="1" sectionX="0" referencePoint="0" sectionHeight="0" sectionY="0" groupUuid="" size="190,210,mm" opacity="1" visibility="1" outlineWidthM="0.3,mm" multiFrameTemplateUuid="{14668cfe-4613-4317-bf63-fb39c99ed3dc}" position="10,10,mm" frameJoinStyle="miter" sectionWidth="0" positionLock="false" templateUuid="{6e448ba2-9c89-4f64-aa63-a07f8ff4f39f}" hideBackgroundIfEmpty="0" itemRotation="0" positionOnPage="10,10,mm" frame="false" multiFrame="{14668cfe-4613-4317-bf63-fb39c99ed3dc}" id="" hidePageIfEmpty="0" type="65647" blendMode="0">
+  <FrameColor blue="0" alpha="255" green="0" red="0"/>
+  <BackgroundColor blue="255" alpha="255" green="255" red="255"/>
   <LayoutObject>
    <dataDefinedProperties>
     <Option type="Map">
@@ -98,8 +520,8 @@
    </customproperties>
   </LayoutObject>
  </LayoutItem>
- <LayoutMultiFrame templateUuid="{8d849016-4675-4f46-95a5-f629388ea7a2}" url="" resizeMode="1" uuid="{8d849016-4675-4f46-95a5-f629388ea7a2}" stylesheet="" maxBreakDistance="10" type="65648" html="&lt;!doctype html>&lt;html>&lt;head>&lt;meta charset=&quot;utf-8&quot;>&lt;style> html, body { margin: 0; padding: 0; background: #fff; } body { zoom: 1.26; } .sheet { max-width: none; width: 79%; } .sheet td { padding: 4px 6px 7px; } .v { min-height: 20px; } .v.long { min-height: 66px; } .rel { line-height: 20px; } &lt;/style>&lt;/head>&lt;body>&lt;style> body { margin: 0; background: #fff; } .sheet { font: 12px Arial, Helvetica, sans-serif; color: #111; background: #fff; border: 2px solid #111; width: 100%; max-width: 720px; } .sheet table { width: 100%; border-collapse: collapse; table-layout: fixed; } .sheet td { border: 1px solid #111; vertical-align: top; padding: 3px 5px 5px; } .k { display: block; font-size: 9px; font-weight: bold; letter-spacing: .06em; text-transform: uppercase; color: #555; } .v { display: block; min-height: 16px; color: #14306e; font-size: 13px; padding-top: 1px; word-wrap: break-word; } .v.big { font-size: 26px; font-weight: bold; color: #111; text-align: center; padding-top: 2px; } .v.long { min-height: 52px; line-height: 18px; background-image: -webkit-repeating-linear-gradient(top, transparent 0, transparent 17px, #d6dbe4 17px, #d6dbe4 18px); background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 17px, #d6dbe4 17px, #d6dbe4 18px); } .blank { color: #b0b4bb; } .title { background: #111; color: #fff; font-weight: bold; font-size: 15px; letter-spacing: .08em; padding: 8px 10px; } .title small { font-size: 10px; letter-spacing: .04em; font-weight: normal; color: #ccc; display: block; } .sec { background: #e9ebef; font-weight: bold; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; padding: 3px 6px; } .tick { display: inline-block; border: 1px solid #111; padding: 0 5px; margin: 0 3px 3px 0; font-size: 11px; color: #555; } .tick.on { background: #14306e; border-color: #14306e; color: #fff; } .sw { display: inline-block; width: 22px; height: 14px; border: 1px solid #555; vertical-align: middle; margin-right: 6px; } .rel { font-size: 12px; color: #14306e; line-height: 18px; } .warn { background: #fff4dc; color: #6b4600; padding: 8px 10px; border-bottom: 1px solid #111; font-size: 12px; } .foot { font-size: 10px; color: #555; padding: 4px 6px; } &lt;/style> &lt;div id=&quot;sheet&quot; class=&quot;sheet&quot;>&lt;/div> &lt;script> function drawSheet() { function ev(x) { try { var r = expression.evaluate(x); return r === null || r === undefined ? '' : String(r); } catch (e) { return ''; } } function v(f) { return ev('coalesce(to_string(&quot;' + f + '&quot;), \'\')'); } function d(f) { return ev('coalesce(format_date(&quot;' + f + '&quot;, \'dd/MM/yyyy\'), \'\')'); } function dt(f) { return ev('coalesce(format_date(&quot;' + f + '&quot;, \'dd/MM/yyyy HH:mm\'), \'\')'); } function h(s) { return String(s).replace(/&amp;/g, '&amp;amp;').replace(/&lt;/g, '&amp;lt;').replace(/>/g, '&amp;gt;').replace(/&quot;/g, '&amp;quot;'); } function cell(label, val, opt) { opt = opt || {}; var cls = 'v' + (opt.big ? ' big' : '') + (opt.long ? ' long' : ''); var body = opt.html ? val : (val === '' ? '&lt;span class=&quot;blank&quot;>&amp;ndash;&lt;/span>' : h(val)); return '&lt;td' + (opt.span ? ' colspan=&quot;' + opt.span + '&quot;' : '') + '>&lt;span class=&quot;k&quot;>' + h(label) + '&lt;/span>&lt;span class=&quot;' + cls + '&quot;>' + body + '&lt;/span>&lt;/td>'; } function row(cells) { return '&lt;tr>' + cells.join('') + '&lt;/tr>'; } function sec(t, n) { return '&lt;tr>&lt;td class=&quot;sec&quot; colspan=&quot;' + (n || 6) + '&quot;>' + h(t) + '&lt;/td>&lt;/tr>'; } function ticks(opts, val) { var out = '', i, low = val.toLowerCase(); for (i = 0; i &lt; opts.length; i++) out += '&lt;span class=&quot;tick' + (low === opts[i].toLowerCase() ? ' on' : '') + '&quot;>' + h(opts[i]) + '&lt;/span>'; return out; } function lines(s) { return s === '' ? '&lt;span class=&quot;blank&quot;>&amp;ndash;&lt;/span>' : h(s).split(/\s*;\s*/).join('&lt;br>'); } var no = v('context_no'), type = v('context_type'), site = v('site_code'); var recorded = ev('if(&quot;context_recorded&quot;, 1, 0)') === '1'; var bracket = type === 'Cut' ? '[' + no + ']' : '(' + no + ')'; var t = ''; t += '&lt;table>&lt;tr>&lt;td class=&quot;title&quot; colspan=&quot;4&quot;>CONTEXT RECORD SHEET&lt;small>OpenTrowel &amp;middot; from the app record, read only&lt;/small>&lt;/td>' + cell('Site code', site, { span: 1 }) + cell('Context no.', no === '' ? '' : bracket, { big: 1 }) + '&lt;/tr>&lt;/table>'; if (!recorded) t += '&lt;div class=&quot;warn&quot;>No app record for context ' + h(no) + ' yet. Record it in the app and it will appear here after the next sync.&lt;/div>'; t += '&lt;table>'; t += row([cell('Trench', v('context_trench')), cell('Area', v('context_area')), cell('Intervention', v('context_intervention')), cell('Feature', v('context_feature')), cell('Context type', ticks(['Cut', 'Fill', 'Layer', 'Deposit', 'Masonry', 'Timber', 'Skeleton', 'Other'], type), { span: 2, html: 1 })]); if (type === 'Fill' || type === 'Layer' || type === 'Deposit') { var hex = v('context_munsell_hex'); t += sec('Deposit'); t += row([cell('Colour', v('context_colour'), { span: 2 }), cell('Munsell', (hex ? '&lt;span class=&quot;sw&quot; style=&quot;background:' + h(hex) + '&quot;>&lt;/span>' : '') + (v('context_munsell') === '' ? '&lt;span class=&quot;blank&quot;>&amp;ndash;&lt;/span>' : h(v('context_munsell'))), { span: 2, html: 1 }), cell('Second colour / mottles', v('context_munsell_2'), { span: 2 })]); t += row([cell('Composition', v('context_composition'), { span: 3 }), cell('Compaction', v('context_compaction'), { span: 3 })]); t += row([cell('Inclusions', v('context_inclusions'), { span: 6, long: 1 })]); } else if (type === 'Cut') { t += sec('Cut'); t += row([cell('Shape in plan', v('context_shape_plan'), { span: 2 }), cell('Sides', v('context_sides'), { span: 2 }), cell('Base', v('context_base_shape'), { span: 2 })]); t += row([cell('Break of slope (top)', v('context_break_top'), { span: 2 }), cell('Break of slope (base)', v('context_break_base'), { span: 2 }), cell('Orientation', v('context_orientation'), { span: 2 })]); } else if (type === 'Masonry') { t += sec('Masonry'); t += row([cell('Materials', v('context_materials'), { span: 2 }), cell('Bond / coursing', v('context_bond'), { span: 2 }), cell('Bonding material', v('context_bonding'), { span: 2 })]); } else if (type === 'Skeleton') { var n = v('context_bones_count'); t += sec('Skeleton'); t += row([cell('Body position', v('context_body_position'), { span: 2 }), cell('Head at', v('context_head_at')), cell('Age (field estimate)', v('context_age_group')), cell('Completeness', v('context_skel_completeness')), cell('Preservation', v('context_skel_preservation'))]); t += row([cell('Arms', v('context_arms'), { span: 3 }), cell('Legs', v('context_legs'), { span: 3 })]); t += row([cell('Bones present' + (n === '' ? '' : ' (' + n + ' of 33 parts)'), v('context_bones_present'), { span: 6, long: 1 })]); t += row([cell('Coffin / shroud evidence', v('context_burial_evidence'), { span: 6 })]); } t += sec('Dimensions'); t += row([cell('Length (m)', v('context_length_m')), cell('Width / diam. (m)', v('context_width')), cell('Depth / thick. (m)', v('context_depth')), cell('Level top (m OD)', v('context_level_top')), cell('Method', v('context_excavation_method'), { span: 2 })]); t += sec('Stratigraphic relationships'); t += row(['&lt;td colspan=&quot;6&quot;>&lt;span class=&quot;rel&quot;>' + lines(v('context_relationships')) + '&lt;/span>&lt;/td>']); t += sec('Description'); t += row([cell('Description', v('context_description'), { span: 6, long: 1 })]); t += sec('Interpretation'); t += row([cell('Interpretation', v('context_interpretation'), { span: 4 }), cell('Confidence', ticks(['Certain', 'Probable', 'Possible'], v('context_confidence')), { span: 2, html: 1 })]); t += row([cell('Why? (the evidence)', v('context_confidence_basis'), { span: 3 }), cell('What would change it?', v('context_reflection'), { span: 3 })]); t += row([cell('Dating evidence', v('context_dating_evidence'), { span: 6 })]); if (v('context_interpretation_history') !== '') t += row([cell('Earlier interpretations', lines(v('context_interpretation_history')), { span: 6, html: 1 })]); t += sec('Finds &amp; samples'); t += row([cell('Small finds', lines(v('context_small_finds')), { span: 2, html: 1 }), cell('Bulk finds', lines(v('context_bulk_finds')), { span: 2, html: 1 }), cell('Samples', lines(v('context_samples')), { span: 2, html: 1 })]); t += row([cell('Notes', v('context_notes'), { span: 6, long: 1 })]); t += row([cell('Recorded by', v('context_recorder'), { span: 3 }), cell('Date recorded', d('context_record_date'), { span: 3 })]); t += '&lt;/table>'; var upd = v('context_updated_by'), at = dt('context_updated_at'); if (upd !== '' || at !== '') t += '&lt;div class=&quot;foot&quot;>Last edited in the app' + (upd ? ' by ' + h(upd) : '') + (at ? ' on ' + h(at) : '') + '. Edit the record in the app, not here.&lt;/div>'; document.getElementById('sheet').innerHTML = t; } &lt;/script> &lt;script> function setFeature(f) { var p = (f &amp;&amp; f.properties) || {}; window.expression = { evaluate: function (x) { var m = x.match(/&quot;([A-Za-z0-9_]+)&quot;/), k = m ? m[1] : '', val = p[k]; if (/^if\(/.test(x)) return val ? 1 : 0; if (val === null || val === undefined) return ''; if (/^coalesce\(format_date/.test(x)) { var d = String(val).match(/^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d))?/); if (d) return d[3] + '/' + d[2] + '/' + d[1] + (/HH:mm/.test(x) &amp;&amp; d[4] ? ' ' + d[4] + ':' + d[5] : ''); } return String(val); } }; drawSheet(); } &lt;/script>&lt;/body>&lt;/html>&#xa;" contentMode="1" useSmartBreaks="true" stylesheetEnabled="false" evaluateExpressions="false">
-  <childFrame templateUuid="{1cb5cc08-ddd3-481f-89bc-ad286b4f2ca1}" uuid="{1cb5cc08-ddd3-481f-89bc-ad286b4f2ca1}"/>
+ <LayoutMultiFrame html="&lt;!doctype html>&lt;html>&lt;head>&lt;meta charset=&quot;utf-8&quot;>&lt;style> html, body { margin: 0; padding: 0; background: #fff; } body { zoom: 1.0; } body .sheet { max-width: none; width: 100%; } .sheet td { padding: 2px 6px 4px; } .v { min-height: 18px; } .v.long { min-height: 24px; } .rel { line-height: 18px; } &lt;/style>&lt;/head>&lt;body>&lt;style> body { margin: 0; background: #fff; } .sheet { font: 12px Arial, Helvetica, sans-serif; color: #111; background: #fff; border: 2px solid #111; width: 100%; max-width: 720px; } .sheet table { width: 100%; border-collapse: collapse; table-layout: fixed; } .sheet td { border: 1px solid #111; vertical-align: top; padding: 3px 5px 5px; } .k { display: block; font-size: 9px; font-weight: bold; letter-spacing: .06em; text-transform: uppercase; color: #555; } .v { display: block; min-height: 16px; color: #14306e; font-size: 13px; padding-top: 1px; word-wrap: break-word; } .v.big { font-size: 26px; font-weight: bold; color: #111; text-align: center; padding-top: 2px; } .v.long { min-height: 52px; line-height: 18px; background-image: -webkit-repeating-linear-gradient(top, transparent 0, transparent 17px, #d6dbe4 17px, #d6dbe4 18px); background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 17px, #d6dbe4 17px, #d6dbe4 18px); } .blank { color: #b0b4bb; } .title { background: #111; color: #fff; font-weight: bold; font-size: 15px; letter-spacing: .08em; padding: 8px 10px; } .title small { font-size: 10px; letter-spacing: .04em; font-weight: normal; color: #ccc; display: block; } .sec { background: #e9ebef; font-weight: bold; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; padding: 3px 6px; } .tick { display: inline-block; border: 1px solid #111; padding: 0 5px; margin: 0 3px 3px 0; font-size: 11px; color: #555; } .tick.on { background: #14306e; border-color: #14306e; color: #fff; } .sw { display: inline-block; width: 22px; height: 14px; border: 1px solid #555; vertical-align: middle; margin-right: 6px; } .rel { font-size: 12px; color: #14306e; line-height: 18px; } .warn { background: #fff4dc; color: #6b4600; padding: 8px 10px; border-bottom: 1px solid #111; font-size: 12px; } .foot { font-size: 10px; color: #555; padding: 4px 6px; } &lt;/style> &lt;div id=&quot;sheet&quot; class=&quot;sheet&quot;>&lt;/div> &lt;script> function drawSheet() { function ev(x) { try { var r = expression.evaluate(x); return r === null || r === undefined ? '' : String(r); } catch (e) { return ''; } } function v(f) { return ev('coalesce(to_string(&quot;' + f + '&quot;), \'\')'); } function d(f) { return ev('coalesce(format_date(&quot;' + f + '&quot;, \'dd/MM/yyyy\'), \'\')'); } function dt(f) { return ev('coalesce(format_date(&quot;' + f + '&quot;, \'dd/MM/yyyy HH:mm\'), \'\')'); } function h(s) { return String(s).replace(/&amp;/g, '&amp;amp;').replace(/&lt;/g, '&amp;lt;').replace(/>/g, '&amp;gt;').replace(/&quot;/g, '&amp;quot;'); } function cell(label, val, opt) { opt = opt || {}; var cls = 'v' + (opt.big ? ' big' : '') + (opt.long ? ' long' : ''); var body = opt.html ? val : (val === '' ? '&lt;span class=&quot;blank&quot;>&amp;ndash;&lt;/span>' : h(val)); return '&lt;td' + (opt.span ? ' colspan=&quot;' + opt.span + '&quot;' : '') + '>&lt;span class=&quot;k&quot;>' + h(label) + '&lt;/span>&lt;span class=&quot;' + cls + '&quot;>' + body + '&lt;/span>&lt;/td>'; } function row(cells) { return '&lt;tr>' + cells.join('') + '&lt;/tr>'; } function sec(t, n) { return '&lt;tr>&lt;td class=&quot;sec&quot; colspan=&quot;' + (n || 6) + '&quot;>' + h(t) + '&lt;/td>&lt;/tr>'; } function ticks(opts, val) { var out = '', i, low = val.toLowerCase(); for (i = 0; i &lt; opts.length; i++) out += '&lt;span class=&quot;tick' + (low === opts[i].toLowerCase() ? ' on' : '') + '&quot;>' + h(opts[i]) + '&lt;/span>'; return out; } function lines(s) { return s === '' ? '&lt;span class=&quot;blank&quot;>&amp;ndash;&lt;/span>' : h(s).split(/\s*;\s*/).join('&lt;br>'); } var no = v('context_no'), type = v('context_type'), site = v('site_code'); var recorded = ev('if(&quot;context_recorded&quot;, 1, 0)') === '1'; var bracket = type === 'Cut' ? '[' + no + ']' : '(' + no + ')'; var t = ''; t += '&lt;table>&lt;tr>&lt;td class=&quot;title&quot; colspan=&quot;4&quot;>CONTEXT RECORD SHEET&lt;small>OpenTrowel &amp;middot; from the app record, read only&lt;/small>&lt;/td>' + cell('Site code', site, { span: 1 }) + cell('Context no.', no === '' ? '' : bracket, { big: 1 }) + '&lt;/tr>&lt;/table>'; if (!recorded) t += '&lt;div class=&quot;warn&quot;>No app record for context ' + h(no) + ' yet. Record it in the app and it will appear here after the next sync.&lt;/div>'; t += '&lt;table>'; t += row([cell('Trench', v('context_trench')), cell('Area', v('context_area')), cell('Intervention', v('context_intervention')), cell('Feature', v('context_feature')), cell('Context type', ticks(['Cut', 'Fill', 'Layer', 'Deposit', 'Masonry', 'Timber', 'Skeleton', 'Other'], type), { span: 2, html: 1 })]); if (type === 'Fill' || type === 'Layer' || type === 'Deposit') { var hex = v('context_munsell_hex'); t += sec('Deposit'); t += row([cell('Colour', v('context_colour'), { span: 2 }), cell('Munsell', (hex ? '&lt;span class=&quot;sw&quot; style=&quot;background:' + h(hex) + '&quot;>&lt;/span>' : '') + (v('context_munsell') === '' ? '&lt;span class=&quot;blank&quot;>&amp;ndash;&lt;/span>' : h(v('context_munsell'))), { span: 2, html: 1 }), cell('Second colour / mottles', v('context_munsell_2'), { span: 2 })]); t += row([cell('Composition', v('context_composition'), { span: 3 }), cell('Compaction', v('context_compaction'), { span: 3 })]); t += row([cell('Inclusions', v('context_inclusions'), { span: 6, long: 1 })]); } else if (type === 'Cut') { t += sec('Cut'); t += row([cell('Shape in plan', v('context_shape_plan'), { span: 2 }), cell('Sides', v('context_sides'), { span: 2 }), cell('Base', v('context_base_shape'), { span: 2 })]); t += row([cell('Break of slope (top)', v('context_break_top'), { span: 2 }), cell('Break of slope (base)', v('context_break_base'), { span: 2 }), cell('Orientation', v('context_orientation'), { span: 2 })]); } else if (type === 'Masonry') { t += sec('Masonry'); t += row([cell('Materials', v('context_materials'), { span: 2 }), cell('Bond / coursing', v('context_bond'), { span: 2 }), cell('Bonding material', v('context_bonding'), { span: 2 })]); } else if (type === 'Skeleton') { var n = v('context_bones_count'); t += sec('Skeleton'); t += row([cell('Body position', v('context_body_position'), { span: 2 }), cell('Head at', v('context_head_at')), cell('Age (field estimate)', v('context_age_group')), cell('Completeness', v('context_skel_completeness')), cell('Preservation', v('context_skel_preservation'))]); t += row([cell('Arms', v('context_arms'), { span: 3 }), cell('Legs', v('context_legs'), { span: 3 })]); t += row([cell('Bones present' + (n === '' ? '' : ' (' + n + ' of 33 parts)'), v('context_bones_present'), { span: 6, long: 1 })]); t += row([cell('Coffin / shroud evidence', v('context_burial_evidence'), { span: 6 })]); } t += sec('Dimensions'); t += row([cell('Length (m)', v('context_length_m')), cell('Width / diam. (m)', v('context_width')), cell('Depth / thick. (m)', v('context_depth')), cell('Level top (m OD)', v('context_level_top')), cell('Method', v('context_excavation_method'), { span: 2 })]); t += sec('Stratigraphic relationships'); t += row(['&lt;td colspan=&quot;6&quot;>&lt;span class=&quot;rel&quot;>' + lines(v('context_relationships')) + '&lt;/span>&lt;/td>']); t += sec('Description'); t += row([cell('Description', v('context_description'), { span: 6, long: 1 })]); t += sec('Interpretation'); t += row([cell('Interpretation', v('context_interpretation'), { span: 4 }), cell('Confidence', ticks(['Certain', 'Probable', 'Possible'], v('context_confidence')), { span: 2, html: 1 })]); t += row([cell('Why? (the evidence)', v('context_confidence_basis'), { span: 3 }), cell('What would change it?', v('context_reflection'), { span: 3 })]); t += row([cell('Dating evidence', v('context_dating_evidence'), { span: 6 })]); if (v('context_interpretation_history') !== '') t += row([cell('Earlier interpretations', lines(v('context_interpretation_history')), { span: 6, html: 1 })]); t += sec('Finds &amp; samples'); t += row([cell('Small finds', lines(v('context_small_finds')), { span: 2, html: 1 }), cell('Bulk finds', lines(v('context_bulk_finds')), { span: 2, html: 1 }), cell('Samples', lines(v('context_samples')), { span: 2, html: 1 })]); t += row([cell('Notes', v('context_notes'), { span: 6, long: 1 })]); t += row([cell('Recorded by', v('context_recorder'), { span: 3 }), cell('Date recorded', d('context_record_date'), { span: 3 })]); t += '&lt;/table>'; var upd = v('context_updated_by'), at = dt('context_updated_at'); if (upd !== '' || at !== '') t += '&lt;div class=&quot;foot&quot;>Last edited in the app' + (upd ? ' by ' + h(upd) : '') + (at ? ' on ' + h(at) : '') + '. Edit the record in the app, not here.&lt;/div>'; document.getElementById('sheet').innerHTML = t; } &lt;/script> &lt;script> function setFeature(f) { var p = (f &amp;&amp; f.properties) || {}; window.expression = { evaluate: function (x) { var m = x.match(/&quot;([A-Za-z0-9_]+)&quot;/), k = m ? m[1] : '', val = p[k]; if (/^if\(/.test(x)) return val ? 1 : 0; if (val === null || val === undefined) return ''; if (/^coalesce\(format_date/.test(x)) { var d = String(val).match(/^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d))?/); if (d) return d[3] + '/' + d[2] + '/' + d[1] + (/HH:mm/.test(x) &amp;&amp; d[4] ? ' ' + d[4] + ':' + d[5] : ''); } return String(val); } }; drawSheet(); } &lt;/script>&lt;/body>&lt;/html>&#xa;" stylesheet="" templateUuid="{14668cfe-4613-4317-bf63-fb39c99ed3dc}" maxBreakDistance="10" type="65648" evaluateExpressions="false" uuid="{14668cfe-4613-4317-bf63-fb39c99ed3dc}" resizeMode="1" stylesheetEnabled="false" useSmartBreaks="true" contentMode="1" url="">
+  <childFrame templateUuid="{6e448ba2-9c89-4f64-aa63-a07f8ff4f39f}" uuid="{6e448ba2-9c89-4f64-aa63-a07f8ff4f39f}"/>
   <LayoutObject>
    <dataDefinedProperties>
     <Option type="Map">
@@ -118,5 +540,5 @@
    <Option value="true" type="bool" name="singleFile"/>
   </Option>
  </customproperties>
- <Atlas coverageLayerSource="" hideCoverage="1" pageNameExpression="&quot;site_code&quot; || ' ' || &quot;context_no&quot;" sortKey="&quot;site_code&quot; || lpad(&quot;context_no&quot;, 10, '0')" filterFeatures="0" sortFeatures="1" enabled="1" coverageLayerName="context_sheets" coverageLayerProvider="postgres" filenamePattern="'context_sheet_' || &quot;site_code&quot; || '_' || &quot;context_no&quot;" sortAscending="1" coverageLayer=""/>
+ <Atlas coverageLayerProvider="postgres" sortKey="&quot;site_code&quot; || lpad(&quot;context_no&quot;, 10, '0')" sortAscending="1" sortFeatures="1" enabled="1" coverageLayer="" pageNameExpression="&quot;site_code&quot; || ' ' || &quot;context_no&quot;" coverageLayerName="context_sheets" hideCoverage="0" filenamePattern="'context_sheet_' || &quot;site_code&quot; || '_' || &quot;context_no&quot;" filterFeatures="0" coverageLayerSource=""/>
 </Layout>

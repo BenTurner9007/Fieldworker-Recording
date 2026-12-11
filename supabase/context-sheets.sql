@@ -3,11 +3,15 @@
 -- (with or without a surveyed shape), for printing paper-style A4 context
 -- sheets from QGIS with qgis/context-sheet-a4.qpt.
 --
--- No geometry: add it in QGIS as a table and use it as the atlas coverage layer.
+-- geom (MultiPolygon, EPSG:27700) places each sheet's location plan, best first:
+--   1. its excavated slot(s): context_no matches, or else the slot of its intervention
+--   2. else a 1 m square round its context label point
+--   3. else a 1 m square round the app's GPS point
+-- Contexts with none of these still print, with an empty plan.
 -- Columns carry the same names as on the *_linked layers (context_type,
 -- context_colour…), so the printed sheet and the form sheet share one design.
 -- Rebuilt by gis.fw_build_linked_views() (linked-views.sql), so new app fields
--- appear here too. Run after linked-views.sql.
+-- appear here too. Run after linked-views.sql, then context-sheets-style.sql.
 
 create or replace function gis.fw_build_context_sheets() returns void
 language plpgsql as $fn$
@@ -23,7 +27,19 @@ begin
     from information_schema.columns
     where table_schema = 'fw_private' and table_name = 'fw_contexts' and column_name not in ('id', 'geom');
   drop view if exists gis.context_sheets;
-  execute format('create view gis.context_sheets as select row_number() over (order by c.site_code, length(c.number::text), c.number::text)::bigint as fid, %s, true as context_recorded from fw_private.fw_contexts c', cols);
+  execute format($q$create view gis.context_sheets as
+    select row_number() over (order by c.site_code, length(c.number::text), c.number::text)::bigint as fid, %s,
+      true as context_recorded,
+      extensions.st_multi(extensions.st_force2d(extensions.st_collectionextract(coalesce(
+        (select extensions.st_union(e.geom) from gis.excavated_slots e
+          where e.site_code = c.site_code and gis.fw_bare(e.context_no::text) = gis.fw_bare(c.number::text)),
+        (select extensions.st_union(e.geom) from gis.excavated_slots e
+          where e.site_code = c.site_code and nullif(trim(c.intervention), '') is not null
+            and gis.fw_bare(e.intervention_no::text) = gis.fw_bare(c.intervention)),
+        (select extensions.st_expand(extensions.st_centroid(extensions.st_collect(l.geom)), 0.5) from gis.context_labels l
+          where l.site_code = c.site_code and gis.fw_bare(l.context_no::text) = gis.fw_bare(c.number::text)),
+        extensions.st_expand(c.geom, 0.5)), 3)))::extensions.geometry(MultiPolygon, 27700) as geom
+    from fw_private.fw_contexts c$q$, cols);
   comment on view gis.context_sheets is 'Every app context, for printing A4 context sheets (qgis/context-sheet-a4.qpt). Rebuilt by gis.fw_build_linked_views().';
   if exists (select 1 from pg_roles where rolname = 'qfield_editor') then
     grant select on gis.context_sheets to qfield_editor;

@@ -35,9 +35,9 @@ function setFeature(f) {
 </script>`;
 // On paper: bigger type, roomier boxes and more ruled lines, so the sheet fills the A4 page
 // (the sheet's width is 1 / zoom, or the zoom pushes it past the right edge of the frame)
-const printCss = '<style> html, body { margin: 0; padding: 0; background: #fff; } body { zoom: 1.26; } '
-  + '.sheet { max-width: none; width: 79%; } .sheet td { padding: 4px 6px 7px; } .v { min-height: 20px; } '
-  + '.v.long { min-height: 66px; } .rel { line-height: 20px; } </style>';
+const printCss = '<style> html, body { margin: 0; padding: 0; background: #fff; } body { zoom: 1.0; } '
+  + 'body .sheet { max-width: none; width: 100%; } .sheet td { padding: 2px 6px 4px; } .v { min-height: 18px; } '
+  + '.v.long { min-height: 24px; } .rel { line-height: 18px; } </style>';
 const printHtml = '<!doctype html><html><head><meta charset="utf-8">' + printCss + '</head><body>' + html + ' ' + printShim.split('\n').map((l) => l.trim()).join(' ') + '</body></html>';
 if (/\/\/ /.test(html.replace(/https?:\/\//g, ''))) throw new Error('No // comments in the sheet: it is joined onto one line');
 if (html.includes('$sheet$')) throw new Error('The sheet may not contain $sheet$');

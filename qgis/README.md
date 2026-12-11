@@ -10,8 +10,9 @@ If you don't see it, re-add the layer or use Layer Properties → Style → Load
 
 ## 2. Printed A4 sheets (one page per context)
 
-1. In QGIS, add the table **gis.context_sheets** from the Supabase connection. It has no
-   geometry and lists every context recorded in the app. When asked for a key, choose `fid`.
+1. In QGIS, add the layer **gis.context_sheets** from the Supabase connection. It lists every
+   context recorded in the app. When asked for a key, choose `fid`. It loads with a style that
+   shows nothing on the main map, only the current context in red on each sheet's plan.
 2. Project → Layout Manager → *Create from template* → **Specific** → pick
    `qgis/context-sheet-a4.qpt` → Create. Name it e.g. "Context sheets (A4)".
 3. In the layout's **Atlas** panel, check the coverage layer is `context_sheets`
@@ -23,6 +24,22 @@ If you don't see it, re-add the layer or use Layer Properties → Style → Load
 
 A long record carries on onto a second page.
 
+### The location plan
+
+The foot of each sheet has a small plan, zoomed to that context, with a scale bar, north arrow
+and the British National Grid easting and northing of its centre. The context is outlined in red. It is placed by,
+in order:
+
+1. its excavated slot (matched on context number, or else on its intervention number)
+2. else its context label point
+3. else the GPS point taken in the app
+
+If it has none of these, the plan is left blank and says so.
+
+The plan shows the layers that are switched on in the project, so turn on what you want
+behind it: `excavated_slots`, `trench_location`, `limit_of_excavation`, a basemap. Keep
+`context_sheets` above them.
+
 ## Changing the design
 
 Both use one design, `context-sheet-form.html`. After editing it:
@@ -32,10 +49,11 @@ node tools/make-sheet-form.mjs
 ```
 
 Then run `supabase/context-sheet-form.sql` in Supabase for the form tab, and rebuild the
-A4 template with PyQGIS (`xvfb-run -a` on a machine with no screen):
+A4 template with PyQGIS. That also rewrites `supabase/context-sheets-style.sql`, the red-outline style, so
+run that in Supabase too if you changed the style (`xvfb-run -a` on a machine with no screen):
 
 ```bash
 python3 tools/make-sheet-layout.py --test /tmp/sheets
 ```
 
-`--test` also exports a three-page sample PDF to check the layout.
+`--test` also exports a four-page sample PDF to check the layout. The sample uses made-up shapes, and its fourth sheet has no location.
