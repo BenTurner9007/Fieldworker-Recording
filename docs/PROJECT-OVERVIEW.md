@@ -251,6 +251,7 @@ Pictures show exactly how to label each container:
   - Saving the walk form keeps the tracker's latest `track` and `active`. The `track` field type has no `name`, so `readForm` skips it.
 - **Area detection:** `fieldwalkAreaAt()` does a point-in-polygon test on the cached `layers.fieldwalking_areas` (the smallest containing area). It fills `area` when the find's GPS changes, and on a new conditions form (from the walk's last fix, or one `getCurrentPosition`), unless the recorder has typed in it. `areaOptions()` lists the fieldwalking areas too.
 - **Site plan:** `state.walks` holds every walk record. They are drawn as strips in one `<g opacity>` group, `stroke-width = 2 × lookWidth × k` with butt caps, so overlaps don't darken and gaps show. A centre line sits on top (dashed while live). Tapping a line opens the walk. The live track comes from `walk.onWalk()`. Walks have a "Walked routes" chip; `fieldwalking_areas` has a LOOK entry.
+- **Bag label (v57):** `fieldwalk` is in `BAG_TYPES`. The strips are: site code | area; the FW number (full width, `.bag-strip.one`); `E … N …` from `location`, rounded to the metre. Missing values show in red.
 - **GPS field:** transient errors (no fix / timeout) no longer stop the watch; only "blocked" does.
 - **CSV:** walks export `walk, length_m, sections, look_width_m`; finds export `walk` (the walk number) instead of the id. Walks can't be imported.
 - **Database (same generator / `supabase/fieldwalking.sql`):**

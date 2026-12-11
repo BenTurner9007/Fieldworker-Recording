@@ -1315,6 +1315,17 @@ async function viewRecord(pid, type, rid) {
       const frags = v('count') ? `x${v('count')}` : '';
       const day = /^\d{4}-\d{2}-\d{2}$/.test(v('date')) ? v('date').split('-').reverse().join('/') : v('date');
       if (type === 'bulk') rows.push([[cno, 'context'], [v('material'), 'finds type']], [[frags, 'count'], [day, 'date']]);
+      if (type === 'fieldwalk') {
+        // Site code and field; the find number; the grid position (backup if the record and bag get parted)
+        let pos = null;
+        try { pos = JSON.parse(v('location') || 'null'); } catch {}
+        const grid = Number.isFinite(pos?.easting) ? `E ${Math.round(pos.easting)} N ${Math.round(pos.northing)}` : '';
+        const one = (val, what) => `<div class="bag-strip one">${cell([val, what])}</div>`;
+        $bag.innerHTML = '<div class="bag-seal"></div>'
+          + `<div class="bag-strip">${cell([project.siteCode, 'site code'])}${cell([v('area'), 'field'])}</div>`
+          + one(own, 'find no.') + one(grid, 'GPS position');
+        return;
+      }
       if (type === 'find') rows.push([[cno, 'context'], [v('number') ? tri(v('number')) : '', 'find no.']], [[v('material'), 'find type'], [frags, 'count']]);
       if (type === 'sample') {
         // Tyvek labels, one per bucket: site code; (context) and the sample number in a diamond; 1/4, 2/4…
@@ -1655,7 +1666,7 @@ async function viewRecord(pid, type, rid) {
 }
 
 // Record types that go in a labelled finds bag or sample tub
-const BAG_TYPES = ['bulk', 'find', 'sample'];
+const BAG_TYPES = ['bulk', 'find', 'sample', 'fieldwalk'];
 const bareNo = (v) => String(v ?? '').trim().replace(/^[A-Za-z]+\s*/, '').toLowerCase();
 
 /** Records in other registers that point at this one (e.g. contexts in a feature). */

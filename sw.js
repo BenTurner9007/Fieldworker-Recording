@@ -1,7 +1,7 @@
 // OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 // Service worker: caches the app so it opens with no signal.
 // Bump VERSION whenever app files change so devices pick up the update.
-const VERSION = 'v56';
+const VERSION = 'v57';
 const CACHE = `fieldworker-${VERSION}`;
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/styles.css', './config.js', './js/vendor/supabase.js', './js/sync.js', './js/plan.js', './js/qgis-style.js', './js/shape-fields.js',
