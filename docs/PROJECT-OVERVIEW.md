@@ -2,7 +2,7 @@
 
 *OpenTrowel was called Fieldworker Recording until December 2026. The repository, the GitHub Pages address, the on-phone storage (`fieldworker-recording`) and the backup-file marker keep the old name, so installed apps and old backups carry on working.*
 
-> Copyright © 2026 Ben Turner. All rights reserved (see `LICENSE`).
+> Copyright © 2026 Ben Turner. Free and open-source software under the GNU GPL v3.0 or later (see `LICENSE` and `NOTICE`).
 > This document describes the system as of service-worker release **v46** (December 2026).
 > For day-to-day setup steps, see `README.md`. This file explains **what the system is, how it fits together and why it is built the way it is**.
 

@@ -1,4 +1,4 @@
--- OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+-- OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 -- Auto-number the fid of every gis layer, so new shapes from QGIS / QField /
 -- QFieldCloud get an id. Tables imported from GeoPackage had a plain bigint fid
 -- with no default, so inserts failed with "null value in column fid".

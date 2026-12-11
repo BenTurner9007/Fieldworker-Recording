@@ -1,4 +1,4 @@
--- OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+-- OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 -- ============================================================================
 -- qfield-login.sql: a restricted database login for QGIS / QField / QFieldCloud.
 --

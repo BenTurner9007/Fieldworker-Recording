@@ -1,4 +1,4 @@
-// OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+// OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 // Builds supabase/views.sql from js/schema.js, so the database views always
 // match the app's fields. Run after changing js/schema.js:
 //

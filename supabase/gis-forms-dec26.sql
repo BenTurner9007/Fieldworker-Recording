@@ -1,4 +1,4 @@
--- OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+-- OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 -- gis-forms-dec26.sql: layer fixes from field testing. Safe to run again.
 --   * excavated_slots: form shows intervention_no / context_no / excavated_date
 --     (it named old shapefile fields), labelled by intervention number.

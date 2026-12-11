@@ -1,4 +1,4 @@
-// OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+// OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 // WGS84 (GPS) -> OSGB36 British National Grid (EPSG:27700).
 //
 // Uses the Ordnance Survey 7-parameter Helmert transformation, which is

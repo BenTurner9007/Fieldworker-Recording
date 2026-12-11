@@ -1,4 +1,4 @@
--- OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+-- OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 -- keep-alive.sql: a do-nothing function the daily GitHub Action calls
 -- (.github/workflows/keep-alive.yml) so the free-plan project never pauses.
 -- It reads no tables and returns only true, so it is safe to let signed-out

@@ -1,4 +1,4 @@
-// OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+// OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 // Record types and their fields. Edit this file to change what gets recorded —
 // the forms, lists and exports are all generated from it.
 //

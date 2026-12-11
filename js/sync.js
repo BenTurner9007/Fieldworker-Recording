@@ -1,4 +1,4 @@
-// OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+// OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 // Sharing: sign-in, and two-way sync between this phone and the Supabase database.
 //
 // How it works:

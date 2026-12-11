@@ -242,4 +242,6 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 
 ## Copyright and licence
 
-Copyright © 2026 Ben Turner. All rights reserved. This is proprietary software: no licence to use, copy, modify or distribute it is granted without written permission. See [LICENSE](LICENSE). Third-party components (supabase-js, MIT) keep their own licences.
+Copyright © 2026 Ben Turner.
+
+OpenTrowel is **free and open-source software** under the [GNU General Public License v3.0 or later](LICENSE) (`GPL-3.0-or-later`), the same family of licence as QGIS and QField. You may use, study, share and change it. If you distribute a changed version, you must share its source code under the same licence. It comes with no warranty. See [`NOTICE`](NOTICE) for the copyright notice and third-party components (supabase-js, MIT; FISH vocabularies).

@@ -1,4 +1,4 @@
-// OpenTrowel · Copyright (c) 2026 Ben Turner. All rights reserved. See LICENSE.
+// OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 import { db, uid, numericSort } from './db.js';
 import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
 import { shapeFields, recordToShapes, measure } from './shape-fields.js';
@@ -389,7 +389,7 @@ function renderMore($el, project, counts, records = []) {
     <div class="panel" id="blocks"></div>
     <h2 class="sect-title">Export</h2>
     <div id="export"></div>
-    <p class="muted copyright">OpenTrowel · © 2026 Ben Turner. All rights reserved.</p>`;
+    <p class="muted copyright">OpenTrowel · © 2026 Ben Turner · Free software under the <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GNU GPL v3</a> or later · <a href="https://github.com/BenTurner9007/Fieldworker-Recording" target="_blank" rel="noopener">Source code</a></p>`;
   document.getElementById('sun-mode').onchange = (e) => setSunMode(e.target.checked);
   document.getElementById('cvd-mode').onchange = (e) => setCvdMode(e.target.value);
   renderBlocks(document.getElementById('blocks'), project);
