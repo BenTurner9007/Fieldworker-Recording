@@ -523,6 +523,15 @@ input.ro { background: transparent; border-style: dashed; color: var(--muted); }
 .dot.big { width: 1.6rem; height: 1.6rem; vertical-align: middle; margin-right: .3rem; }
 .pick-preview { font-size: .85rem; margin: .3rem 0 0; }
 .pick-add { margin-top: .3rem; }
+/* Munsell chart picker (js/munsell.js): value rows × chroma columns, like a chart page */
+.mun-grid { display: grid; grid-template-columns: 2.2rem repeat(var(--cols), minmax(0, 1fr)); gap: .3rem; margin: .4rem 0; max-width: 34rem; }
+.mun-grid b { font-size: .78rem; color: var(--muted); font-weight: 600; align-self: center; text-align: center; }
+.mun-chip { min-height: 2.6rem; border-radius: 6px; border: 1px solid rgba(0,0,0,.2); background: var(--c); cursor: pointer; padding: 0;
+  font: inherit; font-size: .72rem; display: flex; align-items: flex-end; justify-content: center; }
+.mun-chip span { background: rgba(255,255,255,.85); color: #111; border-radius: 3px; padding: 0 .2rem; margin-bottom: .15rem; }
+.mun-chip[aria-pressed="true"] { outline: 3px solid var(--brand); outline-offset: 2px; }
+.mun-chip:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.mun-none { min-height: 2.6rem; }
 @media (max-width: 420px) { .pick-row { grid-template-columns: 1fr; gap: .2rem; } .pick-label { padding-top: 0; } }
 
 /* ---- Photo board: the whiteboard as it should be written ---- */

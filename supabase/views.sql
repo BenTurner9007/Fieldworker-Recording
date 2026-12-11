@@ -108,7 +108,11 @@ select
   nullif(r.data ->> 'reflection', '') as reflection,
   (select string_agg(left(h ->> 'at', 10) || ': ' || coalesce(nullif(h ->> 'interpretation', ''), '—')
        || coalesce(' (' || lower(nullif(h ->> 'confidence', '')) || ')', ''), '; ')
-     from jsonb_array_elements(coalesce(r.data -> 'interpretationHistory', '[]'::jsonb)) h) as interpretation_history
+     from jsonb_array_elements(coalesce(r.data -> 'interpretationHistory', '[]'::jsonb)) h) as interpretation_history,
+  -- optional Munsell readings, and an approximate screen colour for shading plans in QGIS (supabase/munsell.sql)
+  nullif(r.data ->> 'munsell', '') as munsell,
+  nullif(r.data ->> 'munsell2', '') as munsell_2,
+  public.fw_munsell_hex(r.data ->> 'munsell') as munsell_hex
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
 where r.type = 'context' and not r.deleted and not p.deleted;

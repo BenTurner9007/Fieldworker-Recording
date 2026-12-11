@@ -212,6 +212,19 @@ Pictures show exactly how to label each container:
 - **Bulk finds bags:** the context in round brackets, e.g. `(1000)`; fragment count as `X1, X2…`; and the date.
 - **Sample tubs:** Tyvek bucket labels with the sample type (Bulk (environmental) shown as "Bulk").
 
+### Munsell soil colours (v53, `js/munsell.js`, `supabase/munsell.sql`)
+
+- **Optional fields:** on deposits (Fill, Layer, Deposit), `munsell` and `munsell2` sit alongside the free-text `colour`. They are plain text fields, so CSV export and import, backups and sync need no special handling.
+- **The picker:** "Pick from the chart" shows the soil pages (10R, 2.5YR, 5YR, 7.5YR, 10YR, 2.5Y, 5Y) as value (8 to 2) × chroma (/1 to /8) grids, and the two gley pages as value × hue.
+  - Tapping a chip writes e.g. `10YR 4/3 (moist)`. A moist/dry toggle changes the suffix.
+  - Typed codes are parsed (`parseMunsell`) and tidied on blur when the box holds only a code.
+- **Screen colours:** 387 chips, computed with the `colour-science` Python package from the Munsell renotation data (illuminant C → sRGB, Bradford adaptation). Chips outside sRGB are left out.
+  - Codes only: the chart books' colour names are not used.
+  - The same table is in `fw_munsell_hex()` in the database, a jsonb literal in an immutable SQL function, so there is no table or RLS to manage.
+- **Views:** `fw_contexts` adds `munsell`, `munsell_2` and `munsell_hex`, which reach the linked layers as `context_munsell*`.
+- **Quality prompt:** "No colour recorded" is satisfied by either `colour` or `munsell`.
+- **To remove it:** revert the commit (app side). In the database, re-run `views.sql` without the three munsell columns (this needs `drop view … cascade` and a rebuild of the linked views, since columns can't be dropped with `create or replace`), then drop `fw_munsell_hex` and `fw_munsell_key`. Saved readings stay in the records' `data` and are simply no longer shown.
+
 ### Hand-drawn sketches (v51–v52, `js/sketch.js`, `supabase/sketches.sql`)
 
 - Interventions have a **plan sketch** and a **section sketch** (field type `sketch`). The pad is full-screen with pens, labels, eraser and undo.
@@ -651,6 +664,7 @@ Other points:
 | `supabase/schema.sql` | Tables, team, RLS and storage policies |
 | `supabase/views.sql` | Generated export views |
 | `supabase/sketches.sql` | Sketch → SVG picture and file-name functions for QGIS (run before views.sql) |
+| `supabase/munsell.sql` | Munsell code → approximate hex colour for QGIS (run before views.sql) |
 | `supabase/site-diary.sql` | Diary/staff-log views and supervisor policy |
 | `supabase/site-plan.sql` | `fw_site_layers`, `fw_site_styles`, `fw_qgis_symbol` |
 | `supabase/gis-edit.sql` | Edit stamps, `fw_gis_forms`, `fw_update_gis_feature` |

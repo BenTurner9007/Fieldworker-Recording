@@ -111,7 +111,7 @@ export const TYPES = {
     history: HISTORY,
     // Prompts, not rules: asked once per set of issues, then the recorder decides
     check: (r) => [
-      isDeposit(r) && !r.colour && 'No colour recorded',
+      isDeposit(r) && !r.colour && !r.munsell && 'No colour recorded',
       isDeposit(r) && !r.inclusions && 'No inclusions recorded (write “none” if there are none)',
       isCut(r) && !(r.shapePlan && r.sides && r.base) && 'Cut not fully described (shape in plan, sides, base)',
       String(r.description || '').trim().length < 25 && 'Description is very short',
@@ -129,6 +129,9 @@ export const TYPES = {
 
       // Deposit description
       { key: 'colour', label: 'Colour', type: 'text', wide: true, hint: 'e.g. mid greyish brown', showIf: isDeposit, section: 'Description' },
+      // Optional Munsell readings alongside the words (picker: js/munsell.js)
+      { key: 'munsell', label: 'Munsell (optional)', type: 'text', wide: true, hint: 'e.g. 10YR 4/3 (moist)', showIf: isDeposit },
+      { key: 'munsell2', label: 'Munsell, second colour or mottles (optional)', type: 'text', wide: true, hint: 'e.g. 7.5YR 5/6 (moist)', showIf: isDeposit },
       { key: 'composition', label: 'Composition', type: 'select', showIf: isDeposit,
         options: ['Clay', 'Silty clay', 'Clayey silt', 'Silt', 'Sandy silt', 'Silty sand', 'Sand', 'Gravel', 'Loam', 'Peat', 'Other'] },
       { key: 'compaction', label: 'Compaction', type: 'select', showIf: isDeposit,

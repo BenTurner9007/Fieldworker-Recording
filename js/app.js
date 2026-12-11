@@ -4,6 +4,7 @@ import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, re
 import { shapeFields, recordToShapes, measure } from './shape-fields.js';
 import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
 import { sketchFieldHTML, attachSketches } from './sketch.js';
+import { attachMunsell } from './munsell.js';
 import { registerCSV, projectBackup, importBackup, download, photosZip, sketchesZip } from './export.js';
 import { checkMatrix } from './matrix.js';
 import { IMPORTABLE, csvTemplate, planImport, mergeRow } from './import.js';
@@ -1148,7 +1149,7 @@ async function viewRecord(pid, type, rid) {
   applyShowIf();
 
   // Tap-to-build descriptions: colour, inclusions, cut profile pictures
-  if (type === 'context') attachBuilders(form);
+  if (type === 'context') { attachBuilders(form); attachMunsell(form); }
   // Photos and drawings: tick contexts off the register, shown as [cut] / (fill)
   if (type === 'photo' || type === 'drawing') contextPicker(form, contexts);
   // Hand-drawn plan and section sketches (interventions)
