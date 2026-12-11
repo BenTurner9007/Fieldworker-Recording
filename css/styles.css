@@ -1,7 +1,7 @@
 /* OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 /* High-contrast, big-target styling for use outdoors with gloves on. */
 :root {
-  /* Greys and oranges: charcoal header, burnt-orange actions, bright orange focus */
+  /* Greys and blues: charcoal header, deep-blue actions, bright blue focus */
   --bg: #f3f3f2;
   --surface: #ffffff;
   --text: #1c1d1f;
@@ -9,9 +9,9 @@
   --line: #c9cacd;
   --head: #2b2e33;
   --head-text: #ffffff;
-  --brand: #b84a0c;
+  --brand: #1f56c4;
   --brand-text: #ffffff;
-  --accent: #f28c28;
+  --accent: #4a90e2;
   --danger: #a3261c;
   --warn: #8a5a00;
   --warn-bg: #fff4dc;
@@ -34,8 +34,8 @@
     --muted: #a7a9ad;
     --line: #3a3c40;
     --head: #2b2e33;
-    --brand: #ff9a4d;
-    --brand-text: #1a0d02;
+    --brand: #7fb0ff;
+    --brand-text: #08152b;
     --danger: #ff8a80;
     --warn: #ffc85c;
     --warn-bg: #3a2f14;
@@ -378,7 +378,7 @@ body.fullmap .plan-wrap.full .plan { border: 0; border-radius: 0; }
 /* Sun mode: maximum contrast for bright daylight */
 :root[data-sun] {
   --bg: #ffffff; --surface: #ffffff; --text: #000000; --muted: #1f1f1f; --line: #4a4a4a;
-  --brand: #8a3200; --brand-text: #ffffff; --accent: #c45a00; --warn: #6b4200; --danger: #a00000;
+  --brand: #0b3a8a; --brand-text: #ffffff; --accent: #1f56c4; --warn: #6b4200; --danger: #a00000;
   color-scheme: light;
 }
 :root[data-sun] body { font-weight: 500; }
@@ -612,7 +612,7 @@ body.sketching { overflow: hidden; }
 .walk-bar {
   position: sticky; top: calc(56px + env(safe-area-inset-top)); z-index: 9;
   display: flex; align-items: center; gap: .6rem; padding: .4rem 16px; min-height: 44px;
-  background: #fff1e6; color: #2b2e33; border-bottom: 1px solid #f2c9a6; font-size: .92rem;
+  background: #e8f0fc; color: #2b2e33; border-bottom: 1px solid #b6cbef; font-size: .92rem;
 }
 .walk-bar .walk-text { flex: 1; min-width: 0; line-height: 1.25; }
 .walk-bar .walk-text small { display: block; color: #4d5056; }
