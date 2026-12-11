@@ -174,7 +174,10 @@ select
   r.geom,
   r.updated_by,
   r.updated_at,
-  r.synced_at
+  r.synced_at,
+  -- hand-drawn sketches are kept in the record (drawn lines, not a picture): just say whether there is one
+  coalesce(jsonb_array_length(r.data -> 'sketchPlan' -> 's'), 0) > 0 as sketch_plan_drawn,
+  coalesce(jsonb_array_length(r.data -> 'sketchSection' -> 's'), 0) > 0 as sketch_section_drawn
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
 where r.type = 'intervention' and not r.deleted and not p.deleted;

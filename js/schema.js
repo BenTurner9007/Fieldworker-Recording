@@ -179,6 +179,10 @@ export const TYPES = {
       { key: 'orientation', label: 'Orientation', type: 'text', hint: 'e.g. NE–SW' },
       { key: 'description', label: 'Description', type: 'textarea', wide: true },
       common.recorder, common.date, common.notes,
+      { key: 'sketchPlan', label: 'Plan sketch', type: 'sketch', aspect: 0.75, section: 'Sketches',
+        hint: 'Not to scale. The slot and the features round it, with context numbers, a north arrow and where the section is.' },
+      { key: 'sketchSection', label: 'Section sketch', type: 'sketch', aspect: 0.5,
+        hint: 'Not to scale. The section face: cut, fills and layers with context numbers, and which way it faces.' },
     ],
   },
 

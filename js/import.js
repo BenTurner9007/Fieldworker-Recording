@@ -35,7 +35,7 @@ export function parseCSV(text) {
 /** The columns a register's CSV has (as the export writes them, minus the read-only ones). */
 export function templateColumns(type) {
   const def = TYPES[type];
-  const cols = [...(def.noNumber ? [] : ['number']), ...def.fields.filter((f) => !f.readonly).map((f) => f.key)];
+  const cols = [...(def.noNumber ? [] : ['number']), ...def.fields.filter((f) => !f.readonly && f.type !== 'sketch').map((f) => f.key)];
   if (type === 'context') cols.push('relationships');
   return cols;
 }
@@ -50,7 +50,7 @@ const squash = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 function headerMap(type) {
   const def = TYPES[type];
   const map = new Map();
-  for (const f of def.fields) { map.set(squash(f.key), f.key); map.set(squash(f.label), f.key); }
+  for (const f of def.fields) { const k = f.type === 'sketch' ? null : f.key; map.set(squash(f.key), k); map.set(squash(f.label), k); }
   if (!def.noNumber) for (const n of ['number', 'no', 'num', def.numberLabel, `${def.label} no`, `${def.label} number`]) if (n) map.set(squash(n), 'number');
   if (type === 'context') { map.set('relationships', 'relationships'); map.set('stratigraphy', 'relationships'); }
   for (const skip of ['updated', 'interpretationhistory']) map.set(skip, null);

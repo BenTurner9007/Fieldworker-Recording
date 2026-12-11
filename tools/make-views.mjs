@@ -19,6 +19,7 @@ function column(f) {
   if (name === 'length_') name = 'length_m';
   if (name === 'base_') name = 'base_shape';
   switch (f.type) {
+    case 'sketch': return `  coalesce(jsonb_array_length(r.data -> '${f.key}' -> 's'), 0) > 0 as ${name}_drawn`;
     case 'number': return `  nullif(${v}, '')::numeric as ${name}`;
     case 'date': return `  nullif(${v}, '')::date as ${name}`;
     case 'checkbox': return `  coalesce((${v})::boolean, false) as ${name}`;

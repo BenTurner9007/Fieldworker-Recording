@@ -556,3 +556,24 @@ input.ro { background: transparent; border-style: dashed; color: var(--muted); }
 
 .fab .tag-ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
 .backup-nudge p { margin: 0 0 .6em; }
+
+/* ---------- Hand-drawn sketches (js/sketch.js) ---------- */
+.sketch-field .row { margin-top: 8px; }
+.sketch-preview { position: relative; display: block; width: 100%; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; cursor: pointer; }
+.sketch-preview canvas { display: block; width: 100%; }
+.sketch-empty { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 600; color: #5b6470; }
+.sketch-preview.has-ink .sketch-empty { display: none; }
+body.sketching { overflow: hidden; }
+.sketch-pad { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: #eceae4; color: #111;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+.sketch-bar { display: flex; flex-direction: column; gap: 8px; }
+.sketch-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sketch-head strong { font-size: 1.1rem; }
+.sketch-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.sketch-tools button { min-width: 44px; height: 44px; padding: 0 10px; border: 1px solid #b9b4a8; border-radius: 10px; background: #fff; color: #111; font: 600 16px/1 system-ui, sans-serif; display: inline-grid; place-items: center; }
+.sketch-tools button[aria-pressed="true"] { border-color: #111; box-shadow: inset 0 0 0 2px #111; background: #fff8e1; }
+.sketch-tools i { display: block; width: 22px; height: 22px; border-radius: 50%; }
+.sketch-tools i.dot { background: #111; }
+.sketch-tip { margin: 6px 2px; font-size: .9rem; color: #4a4f57; }
+.sketch-stage { flex: 1; min-height: 0; display: grid; place-items: center; }
+.sketch-stage canvas { touch-action: none; border: 1px solid #b9b4a8; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.12); }

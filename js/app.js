@@ -3,6 +3,7 @@ import { db, uid, numericSort } from './db.js';
 import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
 import { shapeFields, recordToShapes, measure } from './shape-fields.js';
 import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
+import { sketchFieldHTML, attachSketches } from './sketch.js';
 import { registerCSV, projectBackup, importBackup, download, photosZip } from './export.js';
 import { checkMatrix } from './matrix.js';
 import { IMPORTABLE, csvTemplate, planImport, mergeRow } from './import.js';
@@ -50,6 +51,8 @@ function fieldHTML(f, value) {
     case 'textarea':
       input = `<textarea id="${id}" name="${f.key}" rows="${f.rows || 3}"${hint}${req}>${esc(value)}</textarea>`;
       break;
+    case 'sketch': // hand-drawn plan or section: js/sketch.js
+      return sketchFieldHTML(f, value);
     case 'staff': // list of people on site: drawn and kept in step by staffList()
       return `<fieldset class="field wide staff-field" data-key="${f.key}"><legend>${esc(f.label)}</legend>
         <input type="hidden" id="${id}" name="${f.key}" value="${esc(JSON.stringify(value || []))}">
@@ -122,6 +125,7 @@ function readForm(form, fields, target) {
     const el = field(form, f.key);
     if (!el) continue;
     if (f.type === 'staff') { try { target[f.key] = JSON.parse(el.value || '[]'); } catch { target[f.key] = []; } }
+    else if (f.type === 'sketch') { try { target[f.key] = el.value ? JSON.parse(el.value) : null; } catch { /* keep what was there */ } }
     else if (f.type === 'checkbox') target[f.key] = el.checked;
     else if (f.type === 'number') target[f.key] = el.value === '' ? '' : Number(el.value);
     else target[f.key] = el.value.trim();
@@ -1129,6 +1133,10 @@ async function viewRecord(pid, type, rid) {
   if (type === 'context') attachBuilders(form);
   // Photos and drawings: tick contexts off the register, shown as [cut] / (fill)
   if (type === 'photo' || type === 'drawing') contextPicker(form, contexts);
+  // Hand-drawn plan and section sketches (interventions)
+  if (def.fields.some((f) => f.type === 'sketch')) {
+    attachSketches(form, def.fields, (f) => `${project.siteCode} · ${def.label} ${field(form, 'number')?.value || record.number || ''} · ${f.label}`);
+  }
 
   // Photos: the whiteboard as it should be written, filled in live
   if (type === 'photo') {

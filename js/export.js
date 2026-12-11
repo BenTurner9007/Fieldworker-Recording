@@ -20,7 +20,7 @@ export function relationshipText(r) {
 function flatten(record, type) {
   const def = TYPES[type];
   const row = def.noNumber ? {} : { number: def.prefix + record.number };
-  for (const f of def.fields) row[f.key] = record[f.key];
+  for (const f of def.fields) row[f.key] = f.type === 'sketch' ? (record[f.key]?.s?.length ? 'drawn' : '') : record[f.key];
   if (type === 'context') row.relationships = relationshipText(record);
   if (def.history) row.interpretation_history = (record.interpretationHistory || [])
     .map((h) => `${String(h.at || '').slice(0, 10)}: ${h.interpretation || '—'}${h.confidence ? ` (${h.confidence.toLowerCase()})` : ''}`).join('; ');

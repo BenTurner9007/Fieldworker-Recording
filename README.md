@@ -11,6 +11,7 @@ An offline-first app for recording archaeological fieldwork on a phone or tablet
 - **Stratigraphic relationships** are two-way: record "1001 fills 1000" and 1000 automatically gets "filled by 1001".
 - **Harris matrix** drawn from the relationships (latest at top, only direct links, [cuts] and (deposits), dashed lines for probable/possible). Contexts recorded as **the same as** each other are one box (`[1006] = [1010]`), so relationships on either number place them together. It also flags stratigraphic loops (including "same as" but also above/below) and contexts referenced but not yet recorded. **Drag a box** to rearrange it (the lines follow); the layout is saved with the project and syncs to the team, and **Reset layout** goes back to the automatic one.
 - **Registers** for finds (small finds), samples, photos and drawings.
+- **Sketches on the intervention:** a hand-drawn **plan sketch** (the slot and the features round it, north arrow, where the section is) and a **section sketch** (cut, fills and layers). Tap the box to draw full-screen with a finger or stylus: black, red and blue pens, thin or thick lines, **Aa** labels for context numbers, a rubber that removes a whole line, undo and clear. Sketches are not to scale. They're kept in the record as drawn lines, so they're small, sync with the team, work offline and can be added to later; **⤓ Save as image** makes a PNG (headed with site, intervention and sketch name) for reports. The CSV export says `drawn`, and QGIS gets `intervention_sketch_plan_drawn` / `intervention_sketch_section_drawn` on the linked layers, e.g. to colour slots that still need a sketch.
 - **Recording helpers** on the context sheet, so everyone uses the same terms. Each opens under its box (tap to open) and fills the box, which can still be typed over:
   - **Pick the colour:** shade (light/mid/dark), tone (greyish, reddish…) and colour, with a rough preview swatch → "mid greyish brown".
   - **Inclusions:** how many, size, shape and what, then **＋ Add** for each kind → "occasional sub-angular flint <20 mm, rare charcoal flecks". **None** writes "none".
@@ -236,6 +237,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `js/osgb.js` | WGS84 → British National Grid conversion |
 | `js/matrix.js` | Stratigraphic checks and Harris matrix layout |
 | `js/export.js` | CSV, photos ZIP and backup |
+| `js/sketch.js` | Hand-drawn plan and section sketches: the drawing pad, preview and PNG |
 | `js/import.js` | CSV import: reads a register CSV and works out what each row would add or change |
 | `js/helpers.js` | Recording helpers: colour, inclusions and cut profile pickers; photo board |
 | `sw.js` | Offline caching |
