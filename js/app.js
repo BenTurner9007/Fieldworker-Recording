@@ -572,7 +572,7 @@ const sunMode = () => pref.get('sun') === '1';
 function setSunMode(on) {
   pref.set('sun', on ? '1' : '0');
   document.documentElement.toggleAttribute('data-sun', on);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', on ? '#000000' : '#2f4f3a');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', on ? '#000000' : '#2b2e33');
   toast(on ? 'Sun mode on' : 'Sun mode off');
 }
 if (sunMode()) document.documentElement.setAttribute('data-sun', '');

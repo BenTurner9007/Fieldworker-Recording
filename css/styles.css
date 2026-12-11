@@ -1,14 +1,17 @@
 /* OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
 /* High-contrast, big-target styling for use outdoors with gloves on. */
 :root {
-  --bg: #f6f4ef;
+  /* Greys and oranges: charcoal header, burnt-orange actions, bright orange focus */
+  --bg: #f3f3f2;
   --surface: #ffffff;
-  --text: #1d1f1c;
-  --muted: #4b5048;
-  --line: #cbc6ba;
-  --brand: #2f4f3a;
+  --text: #1c1d1f;
+  --muted: #4d5056;
+  --line: #c9cacd;
+  --head: #2b2e33;
+  --head-text: #ffffff;
+  --brand: #b84a0c;
   --brand-text: #ffffff;
-  --accent: #c9a66b;
+  --accent: #f28c28;
   --danger: #a3261c;
   --warn: #8a5a00;
   --warn-bg: #fff4dc;
@@ -25,13 +28,14 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #151714;
-    --surface: #20231f;
-    --text: #ecebe6;
-    --muted: #a5aa9f;
-    --line: #3a3e37;
-    --brand: #6f9f7c;
-    --brand-text: #0e130f;
+    --bg: #151618;
+    --surface: #202226;
+    --text: #ececec;
+    --muted: #a7a9ad;
+    --line: #3a3c40;
+    --head: #2b2e33;
+    --brand: #ff9a4d;
+    --brand-text: #1a0d02;
     --danger: #ff8a80;
     --warn: #ffc85c;
     --warn-bg: #3a2f14;
@@ -61,7 +65,7 @@ p { margin: .3em 0 .8em; }
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center; gap: .5rem;
   min-height: 56px; padding: env(safe-area-inset-top) 16px 0;
-  background: var(--brand); color: var(--brand-text);
+  background: var(--head); color: var(--head-text); box-shadow: inset 0 -3px 0 var(--accent);
 }
 .bar h1 { font-size: 1.15rem; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .back {
@@ -374,7 +378,7 @@ body.fullmap .plan-wrap.full .plan { border: 0; border-radius: 0; }
 /* Sun mode: maximum contrast for bright daylight */
 :root[data-sun] {
   --bg: #ffffff; --surface: #ffffff; --text: #000000; --muted: #1f1f1f; --line: #4a4a4a;
-  --brand: #0f3d1f; --brand-text: #ffffff; --accent: #c77700; --warn: #6b4200; --danger: #a00000;
+  --brand: #8a3200; --brand-text: #ffffff; --accent: #c45a00; --warn: #6b4200; --danger: #a00000;
   color-scheme: light;
 }
 :root[data-sun] body { font-weight: 500; }
@@ -608,10 +612,10 @@ body.sketching { overflow: hidden; }
 .walk-bar {
   position: sticky; top: calc(56px + env(safe-area-inset-top)); z-index: 9;
   display: flex; align-items: center; gap: .6rem; padding: .4rem 16px; min-height: 44px;
-  background: #e8f5ef; color: #0d3b2c; border-bottom: 1px solid #b7dccb; font-size: .92rem;
+  background: #fff1e6; color: #2b2e33; border-bottom: 1px solid #f2c9a6; font-size: .92rem;
 }
 .walk-bar .walk-text { flex: 1; min-width: 0; line-height: 1.25; }
-.walk-bar .walk-text small { display: block; color: #33584a; }
+.walk-bar .walk-text small { display: block; color: #4d5056; }
 .walk-dot { width: .85rem; height: .85rem; border-radius: 50%; flex: none; background: #1d6fe0; }
 .walk-bar[data-q="good"] .walk-dot { background: #1a7f37; animation: gps-pulse 1.6s ease-in-out infinite; }
 .walk-bar[data-q="fair"] .walk-dot { background: #d29922; }
