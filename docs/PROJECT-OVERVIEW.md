@@ -557,6 +557,31 @@ Other points:
 | Staff hours | Staff log CSV, or `fw_staff_attendance` |
 | Raw | `fw_projects`, `fw_records`, `fw_files` and the `fieldwork-photos` bucket |
 
+### Import (CSV)
+
+`js/import.js`, from **More → Export → Import (CSV)**, reads a register CSV back into the app:
+
+- **Columns:** the same columns as the export, or the form labels (e.g. *Context no.*). Unknown columns are ignored and listed. Read-only columns (`updated`, `interpretation_history`) are skipped. The parser handles quotes, the UTF-8 BOM and Excel's semicolon CSVs.
+- **Matching:**
+  - by number, with the prefix stripped (`SF7` → 7);
+  - photos by camera + JPEG number (0101 = 101);
+  - bulk finds by context + material;
+  - diary entries by date, time, name and notes.
+- **Values:**
+  - yes/no cells (Y, yes, x, 1…);
+  - numbers (thousands commas allowed);
+  - dates (25/03/2026 or ISO);
+  - choices are matched case-insensitively; anything else is kept and flagged.
+- **Preview:** shows new records, existing records that differ, unchanged rows, and skipped rows (no number or a duplicate within the file), with a reason for each. Existing records are only updated if you tick the box. Filled-in cells replace values and blank cells never wipe anything. Relationships are added, not replaced.
+- **Saving:** works like the forms:
+  - `db.save` marks records for sync;
+  - a changed interpretation goes into `interpretationHistory`;
+  - a context's feature is filled from its intervention, and a bulk find's intervention from its context;
+  - stratigraphic relationships get their reciprocals.
+
+  GIS shapes are not changed by an import.
+- **Not supported:** the staff log, whose export has one row per person per day.
+
 ---
 
 ## 17. Accessibility and field usability
@@ -610,6 +635,7 @@ Other points:
 | `js/numbers.js` | Number blocks |
 | `js/helpers.js` | Colour, inclusions and profile helpers; context picker; photo board |
 | `js/export.js` | CSV, ZIP and backup |
+| `js/import.js` | CSV import: parse, match, preview plan |
 | `js/osgb.js` | WGS84 → BNG and grid references |
 | `js/vendor/supabase.js` | supabase-js (MIT) |
 | `supabase/schema.sql` | Tables, team, RLS and storage policies |

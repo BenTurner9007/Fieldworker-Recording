@@ -5,6 +5,7 @@ import { shapeFields, recordToShapes, measure } from './shape-fields.js';
 import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
 import { registerCSV, projectBackup, importBackup, download, photosZip } from './export.js';
 import { checkMatrix } from './matrix.js';
+import { IMPORTABLE, csvTemplate, planImport, mergeRow } from './import.js';
 import * as blocks from './numbers.js';
 import { renderPlan, layerLabel } from './plan.js';
 import * as sync from './sync.js';
@@ -607,6 +608,17 @@ function renderExport($el, project, counts, records = []) {
           <button class="btn" id="backup-lite">Backup without photos</button>
         </div>
       </div>
+      <div class="panel" id="import-panel">
+        <h3>Import (CSV)</h3>
+        <p>Add records from a spreadsheet, e.g. a register typed up in Excel. Use the same columns as the CSV export: get the blank template (or export the register), fill it in, and save it as <strong>CSV</strong>. You’ll see what will change before anything is saved.</p>
+        <div class="row wrap">
+          <select id="imp-type" aria-label="Register to import into">${Object.entries(TYPES).filter(([t]) => canSee(t) && IMPORTABLE(t))
+            .map(([t, d]) => `<option value="${t}">${esc(d.plural)}</option>`).join('')}</select>
+          <button class="btn" id="imp-template">Blank template</button>
+          <label class="btn primary">Choose CSV file<input type="file" accept=".csv,text/csv,text/plain" id="imp-file" hidden></label>
+        </div>
+        <div id="imp-preview"></div>
+      </div>
     </div>`;
   $el.querySelectorAll('[data-csv]').forEach((b) => (b.onclick = async () => {
     const t = b.dataset.csv;
@@ -635,6 +647,109 @@ function renderExport($el, project, counts, records = []) {
   };
   document.getElementById('backup').onclick = () => backup(true);
   document.getElementById('backup-lite').onclick = () => backup(false);
+
+  // ----- Import -----
+  const $type = document.getElementById('imp-type');
+  const $prev = document.getElementById('imp-preview');
+  $type.onchange = () => ($prev.innerHTML = '');
+  document.getElementById('imp-template').onclick = () =>
+    download(`${safe}_${TYPES[$type.value].plural.toLowerCase().replace(/\s+/g, '_')}_template.csv`, '\uFEFF' + csvTemplate($type.value), 'text/csv');
+  document.getElementById('imp-file').onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    const type = $type.value, def = TYPES[type];
+    const plan = planImport(type, await file.text(), await db.records(project.id, type));
+    if (plan.error) { $prev.innerHTML = `<div class="panel bad"><p>${esc(file.name)}: ${esc(plan.error)}</p></div>`; return; }
+    const n = (a) => plan.rows.filter((r) => r.action === a).length;
+    const [nNew, nUpd, nSame, nSkip] = ['new', 'update', 'same', 'skip'].map(n);
+    const flagged = plan.rows.filter((r) => r.problems.length);
+    const what = (r) => (def.noNumber ? recName(type, { ...r.match, ...r.values }) : `${def.prefix}${r.values.number ?? '?'}`);
+    $prev.innerHTML = `
+      <div class="panel ${nSkip || flagged.length ? 'warn' : 'good'}">
+        <h3>${esc(file.name)} → ${esc(def.plural)}</h3>
+        <ul>
+          <li><strong>${plural(nNew, 'new record')}</strong></li>
+          ${nUpd ? `<li>${plural(nUpd, 'existing record')} with different values</li>` : ''}
+          ${nSame ? `<li>${plural(nSame, 'row')} already in the app (no change)</li>` : ''}
+          ${nSkip ? `<li class="warn-text">${plural(nSkip, 'row')} can’t be imported</li>` : ''}
+          ${plan.ignored.length ? `<li class="muted">Columns not used: ${esc(plan.ignored.join(', '))}</li>` : ''}
+        </ul>
+        ${flagged.length ? `<details ${flagged.length <= 8 ? 'open' : ''}><summary>Check ${plural(flagged.length, 'row')}</summary><ul>${flagged.slice(0, 60).map((r) =>
+          `<li>Row ${r.line} (${esc(what(r))}): ${esc(r.problems.join('; '))}${r.action === 'skip' ? ' — <strong>not imported</strong>' : ''}</li>`).join('')}${flagged.length > 60 ? `<li>…and ${flagged.length - 60} more</li>` : ''}</ul></details>` : ''}
+        ${nUpd ? `<label class="field check"><input type="checkbox" id="imp-update"> Also update the ${plural(nUpd, 'existing record')}: filled-in cells replace what’s there; blank cells change nothing</label>` : ''}
+        <div class="row wrap"><button class="btn primary" id="imp-go"></button><button class="btn" id="imp-cancel">Cancel</button></div>
+      </div>`;
+    const $go = document.getElementById('imp-go'), $upd = document.getElementById('imp-update');
+    const label = () => {
+      const u = $upd?.checked ? nUpd : 0;
+      $go.textContent = nNew + u ? `Import: ${[nNew && `add ${nNew}`, u && `update ${u}`].filter(Boolean).join(', ')}` : 'Nothing to import';
+      $go.disabled = !(nNew + u);
+    };
+    label();
+    if ($upd) $upd.onchange = label;
+    document.getElementById('imp-cancel').onclick = () => ($prev.innerHTML = '');
+    $go.onclick = async () => {
+      $go.disabled = true;
+      $go.textContent = 'Importing…';
+      const done = await applyImport(project, type, plan, !!$upd?.checked);
+      sync.syncSoon();
+      toast(`${def.plural}: ${done.added} added${done.updated ? `, ${done.updated} updated` : ''}`);
+      route({ keepScroll: true });
+    };
+  };
+}
+
+/** Save the rows of a checked import plan as records, the same way the forms would. */
+async function applyImport(project, type, plan, doUpdate) {
+  const pid = project.id, def = TYPES[type];
+  const rows = plan.rows.filter((r) => r.action === 'new' || (doUpdate && r.action === 'update'));
+  let next = Math.max(0, ...(await db.records(pid, type)).map((r) => parseInt(r.number, 10) || 0)) + 1;
+  const saved = [];
+  let added = 0, updated = 0;
+  for (const row of rows) {
+    const original = row.match ? JSON.parse(JSON.stringify(row.match)) : null;
+    const base = original ? { ...original } : {
+      id: uid(), projectId: pid, type, relationships: [],
+      number: def.noNumber ? next++ : def.runField ? String(row.values.number) : (/^\d+$/.test(String(row.values.number)) ? Number(row.values.number) : row.values.number),
+      ...(def.fields.some((f) => f.key === 'site') ? { site: [project.siteCode, project.name].filter(Boolean).join(' — ') } : {}),
+    };
+    const rec = mergeRow({ values: { ...row.values, ...(def.noNumber || !original ? { number: base.number } : {}) } }, base);
+    if (original) rec.number = original.number; // matching never renumbers
+    // A changed interpretation keeps the earlier one, as the form does
+    if (def.history && original && def.history.some((k) => original[k])
+      && def.history.some((k) => String(original[k] ?? '') !== String(rec[k] ?? ''))) {
+      rec.interpretationHistory = [...(original.interpretationHistory || []), {
+        ...Object.fromEntries(def.history.map((k) => [k, original[k] ?? ''])),
+        by: original.recorder || original.updatedBy || '', at: original.updated || original.date || '',
+      }];
+    }
+    await db.save('records', rec);
+    saved.push([original, rec]);
+    original ? updated++ : added++;
+  }
+  // Fill-ins the forms do: a context's feature from its intervention, a bulk find's intervention from its context
+  const ints = await db.records(pid, 'intervention'), ctxs = await db.records(pid, 'context');
+  for (const [, rec] of saved) {
+    let changed = false;
+    if (type === 'context' && rec.intervention && !rec.feature) {
+      const i = ints.find((r) => String(r.number) === String(rec.intervention));
+      if (i?.feature) { rec.feature = i.feature; changed = true; }
+    }
+    if (type === 'bulk' && rec.context && !rec.intervention) {
+      const c = ctxs.find((r) => String(r.number) === String(rec.context));
+      if (c?.intervention) { rec.intervention = c.intervention; changed = true; }
+    }
+    if (changed) await db.save('records', rec);
+  }
+  // Two-way stratigraphy: "1001 fills 1000" gives 1000 "filled by 1001"
+  if (type === 'context') {
+    for (const [original, rec] of saved) {
+      if (!(rec.relationships || []).length) continue;
+      await syncReciprocals(pid, original, await db.get('records', rec.id), await db.records(pid, 'context'));
+    }
+  }
+  return { added, updated };
 }
 
 function renderMatrix($el, project, contexts) {

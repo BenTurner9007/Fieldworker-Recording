@@ -22,6 +22,7 @@ An offline-first app for recording archaeological fieldwork on a phone or tablet
 - **Exports**
   - CSV registers for each record type (opens in Excel)
   - A full JSON backup, including photos, to move or archive a project
+- **Import (CSV)** (More → Export → Import): add records from a spreadsheet, e.g. a register typed up in Excel. It reads the same columns as the CSV export, so you can export, edit and import back, or use **Blank template**. Column names can also be the form labels (e.g. *Context no.*, *Type*). A preview lists new records, existing ones with different values (only updated if you tick the box: filled-in cells replace what's there, blank cells change nothing), unchanged rows, and anything to check: no number, the same number twice, a choice that isn't on the list (kept as typed), a date it can't read (UK dates like 25/03/2026 and Excel's semicolon CSVs are fine). Relationships are read in the export's wording (`FILLS 1000; is BELOW 1002 (possible)`) and added two-way. Imported records sync to the team like any other; changed interpretations are kept in the history. Not for the staff log (its CSV is one row per person).
 
 ## Using it
 
@@ -233,6 +234,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `js/osgb.js` | WGS84 → British National Grid conversion |
 | `js/matrix.js` | Stratigraphic checks and Harris matrix layout |
 | `js/export.js` | CSV, photos ZIP and backup |
+| `js/import.js` | CSV import: reads a register CSV and works out what each row would add or change |
 | `js/helpers.js` | Recording helpers: colour, inclusions and cut profile pickers; photo board |
 | `sw.js` | Offline caching |
 
