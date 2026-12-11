@@ -290,17 +290,61 @@ async function viewProject(pid, tab) {
 
   $app.innerHTML = `<section id="tab"></section>`;
   const $tab = document.getElementById('tab');
-  if (tab === 'records') return renderTiles($tab, project, counts);
-  if (tab === 'more') return renderMore($tab, project, counts);
+  if (tab === 'records') return renderTiles($tab, project, counts, all);
+  if (tab === 'more') return renderMore($tab, project, counts, all);
   if (tab === 'matrix') return renderMatrix($tab, project, all.filter((r) => r.type === 'context'));
   if (tab === 'plan') return renderPlan($tab, planCtx(project, all, { full: true }));
   renderList($tab, project, tab, all.filter((r) => r.type === tab));
 }
 
+// ---------- Backup reminder ----------
+// The phone remembers when it last saved a backup file of each project. A backup is
+// due when records have changed since then (new, edited, or synced from the team).
+function backupState(project, records) {
+  const t = Date.parse(pref.get(`backup:${project.id}`, '')) || 0;
+  const changed = records.filter((r) => (Date.parse(r.updated || '') || 0) > t).length;
+  const sameDay = !!t && new Date(t).toDateString() === new Date().toDateString();
+  return {
+    last: t,
+    changed,
+    warn: changed > 0 && !sameDay, // Export panel: not backed up yet today
+    nudge: changed > 0 && (!t || Date.now() - t > 24 * 3600e3), // Records tab: over a day old
+  };
+}
+
+function whenText(t) {
+  if (!t) return 'never on this phone';
+  const d = new Date(t);
+  const days = Math.round((new Date(new Date().toDateString()) - new Date(d.toDateString())) / 864e5);
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (days <= 0) return `today at ${time}`;
+  if (days === 1) return `yesterday at ${time}`;
+  if (days < 7) return `${d.toLocaleDateString([], { weekday: 'long' })} (${days} days ago)`;
+  return `${d.toLocaleDateString()} (${days} days ago)`;
+}
+
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+async function saveBackup(project, includePhotos = true) {
+  const safe = project.siteCode.replace(/[^\w-]+/g, '_');
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+  download(`${safe}_backup_${stamp}.json`, await projectBackup(project, { includePhotos }), 'application/json');
+  pref.set(`backup:${project.id}`, new Date().toISOString());
+  toast('Backup saved: keep the file somewhere safe (not just this phone)');
+}
+
 // Records: one big tile per register, with its count and a quick "+ New"
-function renderTiles($el, project, counts) {
+function renderTiles($el, project, counts, records = []) {
   const pid = project.id;
-  $el.innerHTML = `
+  const bk = backupState(project, records);
+  let snoozed = false;
+  try { snoozed = sessionStorage.getItem(`fw:nobackup:${pid}`) === '1'; } catch {}
+  const nudge = bk.nudge && !snoozed ? `
+    <div class="panel warn backup-nudge" id="backup-nudge">
+      <p><strong>Time for a backup.</strong> ${bk.last ? `Last backup: ${esc(whenText(bk.last))}. ${plural(bk.changed, 'record')} new or changed since.` : `This project hasn’t been backed up on this phone yet (${plural(bk.changed, 'record')}).`}</p>
+      <div class="row wrap"><button class="btn primary" id="nudge-backup">Full backup now</button><button class="btn" id="nudge-later">Later</button></div>
+    </div>` : '';
+  $el.innerHTML = `${nudge}
     <div class="project-head">
       <div><strong>${esc(project.name)}</strong><small>${esc([project.ngr, project.projectType].filter(Boolean).join(' · '))}</small></div>
       <a class="btn" href="#/project/${pid}">Edit</a>
@@ -316,10 +360,17 @@ function renderTiles($el, project, counts) {
       </li>`).join('')}
     </ul>`;
   }
+  if (nudge) {
+    document.getElementById('nudge-backup').onclick = async () => { await saveBackup(project); document.getElementById('backup-nudge')?.remove(); };
+    document.getElementById('nudge-later').onclick = () => {
+      try { sessionStorage.setItem(`fw:nobackup:${pid}`, '1'); } catch {}
+      document.getElementById('backup-nudge')?.remove();
+    };
+  }
 }
 
 // More: project settings, sun mode, team and the exports
-function renderMore($el, project, counts) {
+function renderMore($el, project, counts, records = []) {
   $el.innerHTML = `
     <div class="panel more-list">
       <a class="btn" href="#/project/${project.id}">✎ Edit project details</a>
@@ -341,7 +392,7 @@ function renderMore($el, project, counts) {
   document.getElementById('sun-mode').onchange = (e) => setSunMode(e.target.checked);
   document.getElementById('cvd-mode').onchange = (e) => setCvdMode(e.target.value);
   renderBlocks(document.getElementById('blocks'), project);
-  renderExport(document.getElementById('export'), project, counts);
+  renderExport(document.getElementById('export'), project, counts, records);
 }
 
 // Number blocks: issue each person a range of register numbers (like handing a
@@ -532,7 +583,7 @@ function renderList($el, project, type, records) {
   };
 }
 
-function renderExport($el, project, counts) {
+function renderExport($el, project, counts, records = []) {
   const safe = project.siteCode.replace(/[^\w-]+/g, '_');
   $el.innerHTML = `
     <div class="stack">
@@ -547,9 +598,10 @@ function renderExport($el, project, counts) {
         <p>Every photo image, named like <code>${esc(safe)}_P12_3f9a1c2e.jpg</code>, plus the photo register. Unzip into a folder and QGIS can show each photo when you click its point (see the README).${cloud.enabled ? ' Photos taken on other phones are downloaded, so you need signal.' : ''}</p>
         <button class="btn" id="photos-zip" ${counts.photo ? '' : 'disabled'}>Download photos</button>
       </div>
-      <div class="panel">
+      <div class="panel" id="backup-panel">
         <h3>Backup</h3>
-        <p>A single file containing the whole project, including photos. Use it to move a project between devices or to archive it. <strong>Back up at the end of every day.</strong></p>
+        <p>A single file containing the whole project, including photos. Use it to move a project between devices or to archive it. <strong>Back up at the end of every day</strong>, and copy the file off the phone (email it to yourself, or save it to OneDrive or Google Drive).</p>
+        <p id="backup-status"></p>
         <div class="row wrap">
           <button class="btn primary" id="backup">Full backup</button>
           <button class="btn" id="backup-lite">Backup without photos</button>
@@ -560,11 +612,15 @@ function renderExport($el, project, counts) {
     const t = b.dataset.csv;
     download(`${safe}_${TYPES[t].plural.toLowerCase()}.csv`, '﻿' + (await registerCSV(project, t)), 'text/csv');
   }));
-  const backup = async (includePhotos) => {
-    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
-    download(`${safe}_backup_${stamp}.json`, await projectBackup(project, { includePhotos }), 'application/json');
-    pref.set(`backup:${project.id}`, new Date().toISOString());
+  const showStatus = () => {
+    const bk = backupState(project, records);
+    const $s = document.getElementById('backup-status');
+    $s.className = bk.warn ? 'warn-text' : 'muted';
+    $s.textContent = `Last backup: ${whenText(bk.last)}.` + (bk.changed ? ` ${plural(bk.changed, 'record')} new or changed since.` : ' Nothing has changed since.');
+    document.getElementById('backup-panel').classList.toggle('warn', bk.warn);
   };
+  showStatus();
+  const backup = async (includePhotos) => { await saveBackup(project, includePhotos); showStatus(); };
   document.getElementById('photos-zip').onclick = async (e) => {
     const btn = e.target;
     btn.disabled = true;

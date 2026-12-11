@@ -28,7 +28,7 @@ An offline-first app for recording archaeological fieldwork on a phone or tablet
 1. Open the hosted app in Chrome (Android) or Safari (iPhone/iPad).
 2. Use **Add to Home screen** so it works offline as an app.
 3. Create a project, then record contexts, finds and so on.
-4. **Export → Full backup at the end of every day.** Browser storage can be cleared by the device, so the backup file is your safety net.
+4. **Export → Full backup at the end of every day.** Browser storage can be cleared by the device, so the backup file is your safety net: copy it off the phone (email, OneDrive, Google Drive). The app reminds you: **More → Export** shows when this phone last backed up and how many records have changed since, and the Records screen shows a **Time for a backup** banner once the last backup is over a day old and something has changed (**Later** hides it until the app is next opened).
 
 ### The context sheet
 
