@@ -214,7 +214,7 @@ Pictures show exactly how to label each container:
 
 ### Fieldwalking (v54, `js/gps.js`, `supabase/fieldwalking.sql`)
 
-- **Register:** `fieldwalk` (prefix FW, sequential, block size 100). The type option `projectTypes: ['Fieldwalking']` hides it unless the project's type is Fieldwalking. `canSee()` checks the current project, so the tiles, CSV, import and direct links all follow.
+- **Register:** `fieldwalk` (prefix FW, sequential, block size 100). The type option `projectTypes: ['Fieldwalking']` hides it unless the project's type is Fieldwalking. In the other direction, `PROJECT_REGISTERS` limits a Fieldwalking project to `fieldwalk`, `diary` and `staff`, and hides the Matrix tab (`hasMatrix()`). `canSee()` checks the current project, so the tiles, CSV, import and direct links all follow.
 - **Fields:**
   - `findType`: a select with optgroups. The new `groups` select option lists the controlled FISH terms in `FIELDWALK_GROUPS`; each group has a colour and a marker shape.
   - `quantity` and `description`.

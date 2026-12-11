@@ -280,7 +280,7 @@ textarea { resize: vertical; }
 /* Bottom navigation on the project pages */
 .bottom-nav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
   background: var(--surface); border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -2px 10px rgb(0 0 0 / .08);
 }

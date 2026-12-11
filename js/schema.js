@@ -429,6 +429,12 @@ export function staffTotals(r) {
   return { people: staff.length, hours: Math.round(hours * 4) / 4 };
 }
 
+// Project types that only use some registers: everything else is hidden on those
+// projects (records already made stay in the project and its exports' backup).
+export const PROJECT_REGISTERS = {
+  Fieldwalking: ['fieldwalk', 'diary', 'staff'],
+};
+
 export const PROJECT_FIELDS = [
   { key: 'siteCode', label: 'Site code', type: 'text', required: true, hint: 'e.g. ABC26' },
   { key: 'name', label: 'Site name', type: 'text', required: true, wide: true },

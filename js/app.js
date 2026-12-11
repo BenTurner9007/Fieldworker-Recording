@@ -1,6 +1,6 @@
 // OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 import { db, uid, numericSort } from './db.js';
-import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
+import { TYPES, PROJECT_FIELDS, PROJECT_REGISTERS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
 import { shapeFields, recordToShapes, measure } from './shape-fields.js';
 import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
 import { sketchFieldHTML, attachSketches } from './sketch.js';
@@ -144,7 +144,11 @@ function readForm(form, fields, target) {
 const isSupervisor = () => !cloud.enabled || ['supervisor', 'admin'].includes(cloud.member?.role);
 // The project being viewed: some registers only appear for some project types (e.g. fieldwalking)
 let curProject = null;
-const forProject = (type, project = curProject) => !TYPES[type]?.projectTypes || TYPES[type].projectTypes.includes(project?.projectType);
+const forProject = (type, project = curProject) =>
+  (!TYPES[type]?.projectTypes || TYPES[type].projectTypes.includes(project?.projectType))
+  && (!PROJECT_REGISTERS[project?.projectType] || PROJECT_REGISTERS[project.projectType].includes(type));
+// The Harris matrix is for excavated contexts: not on projects that don't record them
+const hasMatrix = (project = curProject) => forProject('context', project);
 const canSee = (type) => !!TYPES[type] && (!TYPES[type].supervisorOnly || isSupervisor()) && forProject(type);
 
 // Who is using this phone (initials): number blocks are issued to initials
@@ -286,6 +290,7 @@ async function viewProject(pid, tab) {
   tab = TYPES[tab] || ['records', 'more', 'matrix', 'plan'].includes(tab) ? tab : pref.get('tab', 'records');
   if (TYPES[tab] && !canSee(tab)) tab = 'records';
   if (!TYPES[tab] && !['records', 'more', 'matrix', 'plan'].includes(tab)) tab = 'records';
+  if (tab === 'matrix' && !hasMatrix()) tab = 'records';
   pref.set('tab', tab);
   // A register list goes back to the record tiles; the tiles go back to the projects
   setHeader(TYPES[tab] ? `${project.siteCode} · ${TYPES[tab].plural}` : project.siteCode, TYPES[tab] ? `#/p/${pid}/records` : '#/');
@@ -296,7 +301,8 @@ async function viewProject(pid, tab) {
 
   // Bottom navigation: four big thumb-reach buttons
   const section = TYPES[tab] ? 'records' : tab;
-  const nav = [['records', '▦', 'Records'], ['plan', '◩', 'Site plan'], ['matrix', '⋮⋮', 'Matrix'], ['more', '•••', 'More']];
+  const nav = [['records', '▦', 'Records'], ['plan', '◩', 'Site plan'], ['matrix', '⋮⋮', 'Matrix'], ['more', '•••', 'More']]
+    .filter(([t]) => t !== 'matrix' || hasMatrix());
   document.body.classList.add('has-nav');
   document.body.classList.toggle('fullmap', tab === 'plan');
   document.getElementById('bottom-nav')?.remove();
@@ -953,7 +959,9 @@ async function viewRecord(pid, type, rid) {
   if (!project || project.deleted || !def) return notFound();
   curProject = project;
   if (!canSee(type)) {
-    toast(forProject(type) ? `The ${def.label.toLowerCase()} is for supervisors only` : `${def.plural} are for ${def.projectTypes.join(' / ').toLowerCase()} projects (set the project type)`, 'err');
+    toast(forProject(type) ? `The ${def.label.toLowerCase()} is for supervisors only`
+      : def.projectTypes && !def.projectTypes.includes(project.projectType) ? `${def.plural} are for ${def.projectTypes.join(' / ').toLowerCase()} projects (set the project type)`
+      : `${def.plural} aren't used on ${String(project.projectType).toLowerCase()} projects`, 'err');
     location.hash = `#/p/${pid}/records`; return;
   }
   const isNew = rid === 'new';
