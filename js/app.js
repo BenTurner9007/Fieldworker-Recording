@@ -4,7 +4,7 @@ import { TYPES, PROJECT_FIELDS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, re
 import { shapeFields, recordToShapes, measure } from './shape-fields.js';
 import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
 import { sketchFieldHTML, attachSketches } from './sketch.js';
-import { registerCSV, projectBackup, importBackup, download, photosZip } from './export.js';
+import { registerCSV, projectBackup, importBackup, download, photosZip, sketchesZip } from './export.js';
 import { checkMatrix } from './matrix.js';
 import { IMPORTABLE, csvTemplate, planImport, mergeRow } from './import.js';
 import * as blocks from './numbers.js';
@@ -603,6 +603,11 @@ function renderExport($el, project, counts, records = []) {
         <p>Every photo image, named like <code>${esc(safe)}_P12_3f9a1c2e.jpg</code>, plus the photo register. Unzip into a folder and QGIS can show each photo when you click its point (see the README).${cloud.enabled ? ' Photos taken on other phones are downloaded, so you need signal.' : ''}</p>
         <button class="btn" id="photos-zip" ${counts.photo ? '' : 'disabled'}>Download photos</button>
       </div>
+      <div class="panel">
+        <h3>Sketches (ZIP)</h3>
+        <p>Every plan and section sketch as a picture, named like <code>${esc(safe)}_I3_plan.png</code>. Unzip into a folder next to your QGIS project and the sketch shows when you click the slot (see the README).</p>
+        <button class="btn" id="sketches-zip" ${counts.intervention ? '' : 'disabled'}>Download sketches</button>
+      </div>
       <div class="panel" id="backup-panel">
         <h3>Backup</h3>
         <p>A single file containing the whole project, including photos. Use it to move a project between devices or to archive it. <strong>Back up at the end of every day</strong>, and copy the file off the phone (email it to yourself, or save it to OneDrive or Google Drive).</p>
@@ -647,6 +652,19 @@ function renderExport($el, project, counts, records = []) {
     } finally {
       btn.disabled = false;
       btn.textContent = 'Download photos';
+    }
+  };
+  document.getElementById('sketches-zip').onclick = async (e) => {
+    const btn = e.target;
+    btn.disabled = true;
+    try {
+      const { blob, count } = await sketchesZip(project, (i, n) => (btn.textContent = `Drawing ${i} of ${n}…`));
+      if (!count) { toast('No sketches drawn yet — add them on the intervention records', 'err'); return; }
+      download(`${safe}_sketches.zip`, blob);
+      toast(`${count} sketch${count === 1 ? '' : 'es'} saved`, 'ok');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Download sketches';
     }
   };
   document.getElementById('backup').onclick = () => backup(true);

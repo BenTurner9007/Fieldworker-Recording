@@ -30,8 +30,7 @@ export function sketchFieldHTML(f, value) {
 }
 
 /** Draw a sketch onto a canvas, scaled to fit width × height (CSS pixels). */
-function paint(cv, data, cssW, cssH, { grid = true, bg = '#ffffff' } = {}) {
-  const dpr = window.devicePixelRatio || 1;
+function paint(cv, data, cssW, cssH, { grid = true, bg = '#ffffff', dpr = window.devicePixelRatio || 1 } = {}) {
   cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
   cv.style.width = `${cssW}px`; cv.style.height = `${cssH}px`;
   const g = cv.getContext('2d');
@@ -101,27 +100,42 @@ export function attachSketches(form, fields, title = (f) => f.label) {
   }
 }
 
-function savePNG(data, heading) {
+/** File name used for a sketch in the "Download sketches" ZIP, e.g. LEI26_I3_plan.png.
+ *  Keep in step with public.fw_sketch_file() in supabase/sketches.sql, which QGIS uses to find the file. */
+export function sketchFileName(siteCode, number, kind) {
+  const safe = (v) => String(v ?? '').replace(/[^A-Za-z0-9_-]+/g, '_');
+  return `${safe(siteCode)}_I${safe(number)}_${kind}.png`;
+}
+
+/** A sketch's stored value (object or JSON text) as drawing data, or null when nothing is drawn. */
+export function sketchData(v) {
+  try { const d = typeof v === 'string' ? JSON.parse(v) : v; return d && Array.isArray(d.s) && d.s.length ? d : null; } catch { return null; }
+}
+
+/** Render a sketch as a PNG (1600 px wide, with a heading strip). Same size on every phone. */
+export function sketchPNGBlob(data, heading) {
   const cssW = 1600, pad = 90;
   const cv = document.createElement('canvas');
-  paint(cv, data, cssW, Math.round(cssW * data.h / data.w), { grid: true });
+  paint(cv, data, cssW, Math.round(cssW * data.h / data.w), { grid: true, dpr: 1 });
   const out = document.createElement('canvas');
-  out.width = cv.width; out.height = cv.height + pad * (window.devicePixelRatio || 1);
+  out.width = cv.width; out.height = cv.height + pad;
   const g = out.getContext('2d');
   g.fillStyle = '#fff'; g.fillRect(0, 0, out.width, out.height);
-  const k = window.devicePixelRatio || 1;
-  g.fillStyle = '#111'; g.font = `600 ${34 * k}px system-ui, sans-serif`; g.textBaseline = 'middle';
-  g.fillText(heading, 24 * k, (pad / 2) * k);
-  g.fillStyle = '#666'; g.font = `${24 * k}px system-ui, sans-serif`; g.textAlign = 'right';
-  g.fillText('Sketch, not to scale', out.width - 24 * k, (pad / 2) * k);
-  g.drawImage(cv, 0, pad * k);
-  out.toBlob((blob) => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `${heading.replace(/[^\w-]+/g, '_').replace(/_+/g, '_')}.png`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  }, 'image/png');
+  g.fillStyle = '#111'; g.font = '600 34px system-ui, sans-serif'; g.textBaseline = 'middle';
+  g.fillText(heading, 24, pad / 2);
+  g.fillStyle = '#666'; g.font = '24px system-ui, sans-serif'; g.textAlign = 'right';
+  g.fillText('Sketch, not to scale', out.width - 24, pad / 2);
+  g.drawImage(cv, 0, pad);
+  return new Promise((res) => out.toBlob(res, 'image/png'));
+}
+
+async function savePNG(data, heading) {
+  const blob = await sketchPNGBlob(data, heading);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${heading.replace(/[^\w-]+/g, '_').replace(/_+/g, '_')}.png`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 /** The full-screen drawing pad. Changes go back into the form's hidden input on Done. */

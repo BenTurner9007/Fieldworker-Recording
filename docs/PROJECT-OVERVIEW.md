@@ -212,6 +212,14 @@ Pictures show exactly how to label each container:
 - **Bulk finds bags:** the context in round brackets, e.g. `(1000)`; fragment count as `X1, X2…`; and the date.
 - **Sample tubs:** Tyvek bucket labels with the sample type (Bulk (environmental) shown as "Bulk").
 
+### Hand-drawn sketches (v51–v52, `js/sketch.js`, `supabase/sketches.sql`)
+
+- Interventions have a **plan sketch** and a **section sketch** (field type `sketch`). The pad is full-screen with pens, labels, eraser and undo.
+- Stored in the record as drawn lines, not pixels: `{v:1, w:1000, h:750|500, s:[{c, w, p:[x0,y0,…]} | {c, t, x, y, z}]}`. Typically 1–5 KB, so it syncs and backs up like any other field.
+- **⤓ Save as image** and **Export → Download sketches** render PNGs (1600 px wide, with a heading). The ZIP names are `SITE_I<number>_plan.png` / `_section.png`, plus `sketch_files.csv`.
+- In the database, `fw_sketch_svg()` / `fw_sketch_image()` draw the same lines as an SVG `data:` URL. `fw_sketch_file()` gives the matching ZIP file name. `fw_interventions` exposes `sketch_plan_drawn`, `sketch_plan_image`, `sketch_plan_file` (and the section equivalents). They reach every `gis.*_linked` view as `intervention_sketch_*`.
+- **In QGIS:** use the image column in an HTML map tip or form widget (live; depends on the QGIS/QField build showing SVG data URLs). Or use the file column with an Attachment widget pointing at the unzipped folder (works in QField too).
+
 ### Site diary and staff log
 
 - **Diary.** Open to everyone, several entries a day. The **⚑ follow-up** flag is for the project manager.
@@ -642,6 +650,7 @@ Other points:
 | `js/vendor/supabase.js` | supabase-js (MIT) |
 | `supabase/schema.sql` | Tables, team, RLS and storage policies |
 | `supabase/views.sql` | Generated export views |
+| `supabase/sketches.sql` | Sketch → SVG picture and file-name functions for QGIS (run before views.sql) |
 | `supabase/site-diary.sql` | Diary/staff-log views and supervisor policy |
 | `supabase/site-plan.sql` | `fw_site_layers`, `fw_site_styles`, `fw_qgis_symbol` |
 | `supabase/gis-edit.sql` | Edit stamps, `fw_gis_forms`, `fw_update_gis_feature` |

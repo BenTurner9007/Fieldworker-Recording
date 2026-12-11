@@ -177,7 +177,12 @@ select
   r.synced_at,
   -- hand-drawn sketches are kept in the record (drawn lines, not a picture): just say whether there is one
   coalesce(jsonb_array_length(r.data -> 'sketchPlan' -> 's'), 0) > 0 as sketch_plan_drawn,
-  coalesce(jsonb_array_length(r.data -> 'sketchSection' -> 's'), 0) > 0 as sketch_section_drawn
+  coalesce(jsonb_array_length(r.data -> 'sketchSection' -> 's'), 0) > 0 as sketch_section_drawn,
+  -- the sketches as pictures for QGIS (supabase/sketches.sql): a map tip / HTML widget image, and the ZIP file name
+  public.fw_sketch_image(r.data -> 'sketchPlan') as sketch_plan_image,
+  public.fw_sketch_image(r.data -> 'sketchSection') as sketch_section_image,
+  public.fw_sketch_file(p.site_code, r.number::text, 'plan', r.data -> 'sketchPlan') as sketch_plan_file,
+  public.fw_sketch_file(p.site_code, r.number::text, 'section', r.data -> 'sketchSection') as sketch_section_file
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
 where r.type = 'intervention' and not r.deleted and not p.deleted;

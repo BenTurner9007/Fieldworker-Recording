@@ -3,6 +3,7 @@
 import { db } from './db.js';
 import { TYPES, RELATIONSHIPS, staffHours } from './schema.js';
 import { downloadFile } from './sync.js';
+import { sketchData, sketchFileName, sketchPNGBlob } from './sketch.js';
 
 function csvCell(v) {
   if (v === undefined || v === null) return '';
@@ -98,6 +99,28 @@ export async function photosZip(project, onProgress = () => {}) {
     [it.name, 'P' + it.photo.number, it.photo.subject, it.photo.facing, it.photo.contexts].map(csvCell).join(','))];
   entries.push({ name: 'photo_files.csv', data: enc.encode('\ufeff' + list.join('\r\n')) });
   return { blob: makeZip(entries), count: items.length - missing, missing };
+}
+
+/** ZIP of every intervention sketch as a PNG (e.g. LEI26_I3_plan.png) plus sketch_files.csv.
+ *  The names match the sketch_plan_file / sketch_section_file columns on the QGIS linked layers. */
+export async function sketchesZip(project, onProgress = () => {}) {
+  const items = [];
+  for (const r of await db.records(project.id, 'intervention')) {
+    for (const [key, kind, label] of [['sketchPlan', 'plan', 'Plan sketch'], ['sketchSection', 'section', 'Section sketch']]) {
+      const data = sketchData(r[key]);
+      if (data) items.push({ r, kind, label, data, name: sketchFileName(project.siteCode, r.number, kind) });
+    }
+  }
+  const entries = [];
+  for (const [i, it] of items.entries()) {
+    onProgress(i + 1, items.length);
+    const blob = await sketchPNGBlob(it.data, `${project.siteCode} · Intervention ${it.r.number} · ${it.label}`);
+    entries.push({ name: it.name, data: new Uint8Array(await blob.arrayBuffer()) });
+  }
+  const list = ['file_name,intervention,sketch,feature', ...items.map((it) =>
+    [it.name, it.r.number, it.kind, it.r.feature].map(csvCell).join(','))];
+  entries.push({ name: 'sketch_files.csv', data: new TextEncoder().encode('\ufeff' + list.join('\r\n')) });
+  return { blob: makeZip(entries), count: items.length };
 }
 
 // Minimal ZIP writer (no compression — JPEGs don't compress anyway).

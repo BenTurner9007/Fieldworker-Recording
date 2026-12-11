@@ -11,7 +11,7 @@ An offline-first app for recording archaeological fieldwork on a phone or tablet
 - **Stratigraphic relationships** are two-way: record "1001 fills 1000" and 1000 automatically gets "filled by 1001".
 - **Harris matrix** drawn from the relationships (latest at top, only direct links, [cuts] and (deposits), dashed lines for probable/possible). Contexts recorded as **the same as** each other are one box (`[1006] = [1010]`), so relationships on either number place them together. It also flags stratigraphic loops (including "same as" but also above/below) and contexts referenced but not yet recorded. **Drag a box** to rearrange it (the lines follow); the layout is saved with the project and syncs to the team, and **Reset layout** goes back to the automatic one.
 - **Registers** for finds (small finds), samples, photos and drawings.
-- **Sketches on the intervention:** a hand-drawn **plan sketch** (the slot and the features round it, north arrow, where the section is) and a **section sketch** (cut, fills and layers). Tap the box to draw full-screen with a finger or stylus: black, red and blue pens, thin or thick lines, **Aa** labels for context numbers, a rubber that removes a whole line, undo and clear. Sketches are not to scale. They're kept in the record as drawn lines, so they're small, sync with the team, work offline and can be added to later; **⤓ Save as image** makes a PNG (headed with site, intervention and sketch name) for reports. The CSV export says `drawn`, and QGIS gets `intervention_sketch_plan_drawn` / `intervention_sketch_section_drawn` on the linked layers, e.g. to colour slots that still need a sketch.
+- **Sketches on the intervention:** a hand-drawn **plan sketch** (the slot and the features round it, north arrow, where the section is) and a **section sketch** (cut, fills and layers). Tap the box to draw full-screen with a finger or stylus: black, red and blue pens, thin or thick lines, **Aa** labels for context numbers, a rubber that removes a whole line, undo and clear. Sketches are not to scale. They're kept in the record as drawn lines, so they're small, sync with the team, work offline and can be added to later; **⤓ Save as image** makes a PNG (headed with site, intervention and sketch name) for reports. The CSV export says `drawn`, and QGIS gets `intervention_sketch_plan_drawn` / `intervention_sketch_section_drawn` on the linked layers, e.g. to colour slots that still need a sketch. You can also **see the sketches in QGIS and QField** (see [Seeing sketches in QGIS](#seeing-sketches-in-qgis)).
 - **Recording helpers** on the context sheet, so everyone uses the same terms. Each opens under its box (tap to open) and fills the box, which can still be typed over:
   - **Pick the colour:** shade (light/mid/dark), tone (greyish, reddish…) and colour, with a rough preview swatch → "mid greyish brown".
   - **Inclusions:** how many, size, shape and what, then **＋ Add** for each kind → "occasional sub-angular flint <20 mm, rare charcoal flecks". **None** writes "none".
@@ -61,7 +61,7 @@ This uses the same free Supabase setup as the Harcourt Kanban. It takes about 15
 
 1. At [supabase.com](https://supabase.com), click **New project** and choose the **London** region. You can also reuse the kanban's project: all the tables here start with `fw_`, so nothing clashes.
 2. Open **SQL Editor**. Paste in all of [`supabase/schema.sql`](supabase/schema.sql), **change the email at the bottom to yours**, then click **Run**. That makes you the first admin.
-3. Open a new query, paste in [`supabase/views.sql`](supabase/views.sql) and click **Run**. This adds the tidy export tables.
+3. Open a new query, paste in [`supabase/sketches.sql`](supabase/sketches.sql) and click **Run** (it turns sketches into pictures for QGIS). Then do the same with [`supabase/views.sql`](supabase/views.sql). This adds the tidy export tables.
 
 ### 2. Create your login
 
@@ -111,6 +111,29 @@ Photo images are stored privately, so QGIS can't fetch them directly. Download t
 Optional map tip: in Layer **Properties → Display**, set HTML map tip to `<img src="file:///C:/Sites/LEI26/photos/[% "file_name" %]" width="300">` and turn on **View → Show Map Tips**.
 
 Re-download the ZIP after new photos are taken.
+
+### Seeing sketches in QGIS
+
+Two ways. Try **A** first; **B** works everywhere, including QField.
+
+**A. Live, straight from the database (no files).** Each linked layer (e.g. `gis.excavated_slots_linked`) has `intervention_sketch_plan_image` and `intervention_sketch_section_image`: the sketch drawn as a picture by the database, always up to date once the phone has synced.
+
+- **Map tip:** Layer **Properties → Display** → HTML map tip:
+  `<img src="[% "intervention_sketch_plan_image" %]" width="400"><br><img src="[% "intervention_sketch_section_image" %]" width="400">`
+  Then turn on **View → Show Map Tips** and hover over a slot.
+- **In the form:** Layer **Properties → Attributes Form** → *Drag and drop designer* → add an **HTML widget** with the same `<img>` line.
+- If you see a blank box or the text `data:image/svg…`, your QGIS (or QField) build doesn't show this kind of picture: use **B**.
+
+**B. As image files (works in QGIS and QField).**
+
+1. In the app: **Export → Download sketches**. Unzip into a folder next to your QGIS project, e.g. `C:\Sites\LEI26\sketches`. Each sketch is named like `LEI26_I3_plan.png` / `LEI26_I3_section.png` (site code, intervention number, plan or section). `sketch_files.csv` lists them.
+2. On a linked layer, Layer **Properties → Attributes Form** → click **`intervention_sketch_plan_file`** (and `intervention_sketch_section_file`) → Widget type **Attachment**:
+   - **Default path:** your sketches folder (use a path relative to the project, e.g. `sketches`, so it travels with the project to QField)
+   - **Store path as:** *Relative to default path*
+   - **Integrated document viewer:** *Image*
+3. Use **Identify** (or tap the shape in QField) to see the sketch. For QField / QFieldCloud, keep the `sketches` folder inside the project folder so it's packaged with it.
+
+The file columns are empty until a sketch is drawn. Re-download the ZIP after new sketches are drawn or changed.
 
 ### Site plan (your QGIS layers)
 
@@ -224,6 +247,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `js/sync.js` | Sign-in and syncing with the shared database |
 | `supabase/schema.sql` | Database tables, team list and access rules |
 | `supabase/views.sql` | Export views (generated by `tools/make-views.mjs`) |
+| `supabase/sketches.sql` | Turns intervention sketches into pictures (and file names) for QGIS: run before `views.sql` |
 | `supabase/site-plan.sql` | Lets the app read the QGIS layers for the Site plan |
 | `js/plan.js` | The Site plan tab |
 | `supabase/qfield-login.sql` | Restricted `qfield_editor` login for QGIS / QField / QFieldCloud |
