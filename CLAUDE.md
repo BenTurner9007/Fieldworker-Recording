@@ -3,7 +3,8 @@
 ## Cost estimate doc
 
 Every new feature or significant change to OpenTrowel goes in the Claude Doc
-"OpenTrowel: cost estimate for a traditional build". Ask for its link if you don't have it.
+"OpenTrowel: cost estimate for a traditional build":
+https://claude.ai/artifact/VUEJmiaphjArfzycNQjspe
 
 - Add a row at the top of the table in the "Changes since this estimate" section, with:
   the date, what changed, whether it is a new feature or upkeep, the developer-days a
