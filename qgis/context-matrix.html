@@ -1,0 +1,246 @@
+<!-- OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) -->
+<!-- Harris matrix box for the printed A4 context sheet (qgis/context-sheet-a4.qpt).
+     Draws the contexts of the sheet's intervention from the context_matrix column of
+     gis.context_sheets: [[number, type, relationships], ...]. The same rules as the app's
+     matrix (js/matrix.js): same-as contexts share a box, only direct links are drawn, latest at top.
+     QGIS's HTML item runs an old browser engine: ES5 only, and /* */ comments only.
+     tools/make-sheet-form.mjs wraps this into qgis/context-matrix-print.html. -->
+<style>
+  html, body { margin: 0; padding: 0; background: #fff; font-family: Arial, Helvetica, sans-serif; }
+  #mx { width: 100%; }
+  .note { font-size: 11px; color: #555; padding: 4px 2px; }
+</style>
+<div id="mx"></div>
+<script>
+var MX_LATER = { above: 1, cuts: 1, fills: 1 };
+var MX_RECIP = { above: 'below', below: 'above', cuts: 'cutBy', cutBy: 'cuts', fills: 'filledBy', filledBy: 'fills', abuts: 'abuttedBy', abuttedBy: 'abuts', sameAs: 'sameAs' };
+function mxNum(a, b) {
+  var na = parseFloat(a), nb = parseFloat(b);
+  if (!isNaN(na) && !isNaN(nb) && na !== nb) { return na - nb; }
+  return a < b ? -1 : (a > b ? 1 : 0);
+}
+function mxKeys(o) { var k = [], p; for (p in o) { if (o.hasOwnProperty(p)) { k.push(p); } } return k; }
+function mxEsc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+/* Contexts in, rows of boxes and the lines between them out (null when the relationships loop) */
+function mxLayout(ctxs) {
+  var parent = {}, known = {}, types = {}, referenced = {}, graph = {}, certain = {};
+  var i, j, k, n, c, r, t, a, b, later, earlier;
+  function find(x) { var y = x; while (parent[y] !== undefined && parent[y] !== y) { y = parent[y]; } return y; }
+  function union(x, y) {
+    var rx = find(x), ry = find(y), keep, drop;
+    if (rx === ry) { return; }
+    keep = mxNum(rx, ry) <= 0 ? rx : ry; drop = keep === rx ? ry : rx;
+    parent[drop] = keep; parent[keep] = keep;
+  }
+  function node(x) { if (!graph[x]) { graph[x] = {}; } return x; }
+  for (i = 0; i < ctxs.length; i++) { known[String(ctxs[i][0])] = 1; types[String(ctxs[i][0])] = ctxs[i][1]; }
+  for (i = 0; i < ctxs.length; i++) {
+    c = ctxs[i]; r = c[2] || [];
+    for (j = 0; j < r.length; j++) {
+      t = String(r[j].target == null ? '' : r[j].target).replace(/^\s+|\s+$/g, '');
+      if (r[j].rel === 'sameAs' && t) { union(String(c[0]), t); }
+    }
+  }
+  for (i = 0; i < ctxs.length; i++) { node(find(String(ctxs[i][0]))); }
+  for (i = 0; i < ctxs.length; i++) {
+    c = ctxs[i]; r = c[2] || [];
+    for (j = 0; j < r.length; j++) {
+      t = String(r[j].target == null ? '' : r[j].target).replace(/^\s+|\s+$/g, '');
+      if (!t) { continue; }
+      referenced[t] = 1;
+      if (MX_LATER[r[j].rel]) { later = String(c[0]); earlier = t; }
+      else if (MX_LATER[MX_RECIP[r[j].rel]]) { later = t; earlier = String(c[0]); }
+      else { node(find(t)); continue; }
+      a = node(find(later)); b = node(find(earlier));
+      if (a === b) { continue; }
+      graph[a][b] = 1;
+      if (!r[j].certainty) { certain[a + '|' + b] = 1; }
+    }
+  }
+  var groups = {}, all = mxKeys(known).concat(mxKeys(referenced));
+  for (i = 0; i < all.length; i++) {
+    k = find(all[i]);
+    if (!groups[k]) { groups[k] = []; }
+    if (groups[k].indexOf(all[i]) < 0) { groups[k].push(all[i]); }
+  }
+  for (k in groups) { if (groups.hasOwnProperty(k)) { groups[k].sort(mxNum); } }
+  var nodes = mxKeys(graph);
+
+  /* Loops make a matrix impossible */
+  var state = {}, loop = false;
+  function visit(x) {
+    var kids = mxKeys(graph[x]), q;
+    state[x] = 1;
+    for (q = 0; q < kids.length; q++) {
+      if (state[kids[q]] === 1) { loop = true; } else if (!state[kids[q]]) { visit(kids[q]); }
+    }
+    state[x] = 2;
+  }
+  for (i = 0; i < nodes.length; i++) { if (!state[nodes[i]]) { visit(nodes[i]); } }
+  if (loop) { return null; }
+
+  var hasEdge = {}, parents = {};
+  for (i = 0; i < nodes.length; i++) { parents[nodes[i]] = []; }
+  for (i = 0; i < nodes.length; i++) {
+    var ks = mxKeys(graph[nodes[i]]);
+    for (j = 0; j < ks.length; j++) { hasEdge[nodes[i]] = 1; hasEdge[ks[j]] = 1; parents[ks[j]].push(nodes[i]); }
+  }
+  var linked = mxKeys(hasEdge), isolated = [];
+  for (i = 0; i < nodes.length; i++) { if (!hasEdge[nodes[i]] && known[nodes[i]]) { isolated.push(nodes[i]); } }
+  isolated.sort(mxNum);
+
+  var depth = {};
+  function d(x) {
+    var v = 0, q;
+    if (depth[x] !== undefined) { return depth[x]; }
+    depth[x] = 0;
+    for (q = 0; q < parents[x].length; q++) { v = Math.max(v, d(parents[x][q]) + 1); }
+    depth[x] = v;
+    return v;
+  }
+  for (i = 0; i < linked.length; i++) { d(linked[i]); }
+
+  /* Only direct links */
+  function reach(from, to, skip) {
+    var seen = {}, todo = [], x, q, ks2 = mxKeys(graph[from]);
+    for (q = 0; q < ks2.length; q++) { if (ks2[q] !== skip) { todo.push(ks2[q]); } }
+    while (todo.length) {
+      x = todo.pop();
+      if (x === to) { return true; }
+      if (seen[x]) { continue; }
+      seen[x] = 1;
+      todo = todo.concat(mxKeys(graph[x]));
+    }
+    return false;
+  }
+  var lines = [];
+  for (i = 0; i < nodes.length; i++) {
+    var kk = mxKeys(graph[nodes[i]]);
+    for (j = 0; j < kk.length; j++) {
+      if (!reach(nodes[i], kk[j], kk[j])) { lines.push({ from: nodes[i], to: kk[j], unsure: !certain[nodes[i] + '|' + kk[j]] }); }
+    }
+  }
+
+  /* Sit each context just above the highest thing it seals */
+  var kids = {};
+  for (i = 0; i < linked.length; i++) { kids[linked[i]] = []; }
+  for (i = 0; i < lines.length; i++) { kids[lines[i].from].push(lines[i].to); }
+  var bydepth = linked.slice().sort(function (x, y) { return depth[y] - depth[x]; });
+  for (i = 0; i < bydepth.length; i++) {
+    n = bydepth[i];
+    if (kids[n].length) {
+      var m = Infinity;
+      for (j = 0; j < kids[n].length; j++) { m = Math.min(m, depth[kids[n][j]]); }
+      depth[n] = m - 1;
+    }
+  }
+  var used = [];
+  for (i = 0; i < linked.length; i++) { if (used.indexOf(depth[linked[i]]) < 0) { used.push(depth[linked[i]]); } }
+  used.sort(function (x, y) { return x - y; });
+  var levels = [];
+  for (i = 0; i < linked.length; i++) {
+    depth[linked[i]] = used.indexOf(depth[linked[i]]);
+    (levels[depth[linked[i]]] = levels[depth[linked[i]]] || []).push(linked[i]);
+  }
+  for (i = 0; i < levels.length; i++) { levels[i] = (levels[i] || []).sort(mxNum); }
+
+  /* Long lines get a waypoint in each row they pass, ordered with the boxes */
+  var down = {}, up = {};
+  function link(x, y) { (down[x] = down[x] || []).push(y); (up[y] = up[y] || []).push(x); }
+  for (i = 0; i < lines.length; i++) {
+    var l = lines[i], prev = l.from, row;
+    l.via = [];
+    for (row = depth[l.from] + 1; row < depth[l.to]; row++) {
+      var w = '~' + i + '~' + row;
+      levels[row].push(w); l.via.push(w); link(prev, w); prev = w;
+    }
+    link(prev, l.to);
+  }
+  var pos = {};
+  function setPos() {
+    var p, q;
+    for (p = 0; p < levels.length; p++) { for (q = 0; q < levels[p].length; q++) { pos[levels[p][q]] = (q + 0.5) / levels[p].length; } }
+  }
+  function avg(ns, own) {
+    var s = 0, q;
+    if (!ns || !ns.length) { return pos[own]; }
+    for (q = 0; q < ns.length; q++) { s += pos[ns[q]]; }
+    return s / ns.length;
+  }
+  setPos();
+  for (var pass = 0; pass < 8; pass++) {
+    var goingDown = pass % 2 === 0, order = [], nb = goingDown ? up : down;
+    for (i = 1; i < levels.length; i++) { order.push(goingDown ? i : levels.length - 1 - i); }
+    for (i = 0; i < order.length; i++) {
+      levels[order[i]].sort(function (x, y) { return (avg(nb[x], x) - avg(nb[y], y)) || mxNum(x, y); });
+      setPos();
+    }
+  }
+  return { levels: levels, lines: lines, groups: groups, isolated: isolated, known: known, types: types };
+}
+
+/* SVG: boxes in rows, Harris-style square lines; this sheet's context in black */
+function mxDraw(ctxs, me) {
+  var el = document.getElementById('mx');
+  if (!ctxs || !ctxs.length) { el.innerHTML = '<div class="note">No context to draw.</div>'; return; }
+  var L = mxLayout(ctxs);
+  if (!L) { el.innerHTML = '<div class="note">The relationships loop (A above B above A), so no matrix can be drawn. Check them in the app.</div>'; return; }
+  if (!L.levels.length) { el.innerHTML = '<div class="note">No stratigraphic relationships recorded yet.</div>'; return; }
+  var CH = 8.4, PAD = 9, BH = 26, GAPX = 14, GAPY = 18, M = 6, box = {}, i, j, n;
+  function label(x) { var t = L.types[x]; return t === 'Cut' ? '[' + x + ']' : '(' + x + ')'; }
+  for (i = 0; i < L.levels.length; i++) {
+    for (j = 0; j < L.levels[i].length; j++) {
+      n = L.levels[i][j];
+      if (n.charAt(0) === '~') { box[n] = { via: true, w: 4 }; continue; }
+      var parts = L.groups[n] || [n], w = PAD * 2, q;
+      for (q = 0; q < parts.length; q++) { w += label(parts[q]).length * CH + (q ? 3 * CH : 0); }
+      box[n] = { parts: parts, w: w };
+    }
+  }
+  var rowW = [], maxW = 0;
+  for (i = 0; i < L.levels.length; i++) {
+    var rw = (L.levels[i].length - 1) * GAPX;
+    for (j = 0; j < L.levels[i].length; j++) { rw += box[L.levels[i][j]].w; }
+    rowW.push(rw); maxW = Math.max(maxW, rw);
+  }
+  for (i = 0; i < L.levels.length; i++) {
+    var x = M + (maxW - rowW[i]) / 2;
+    for (j = 0; j < L.levels[i].length; j++) {
+      var bx = box[L.levels[i][j]]; bx.x = x; bx.y = M + i * (BH + GAPY); x += bx.w + GAPX;
+    }
+  }
+  var W = maxW + M * 2, H = M * 2 + L.levels.length * BH + (L.levels.length - 1) * GAPY;
+  var s = '';
+  function f(v) { return v.toFixed(1); }
+  for (i = 0; i < L.lines.length; i++) {
+    var ln = L.lines[i], a = box[ln.from], b = box[ln.to], y = a.y + BH, dd = 'M' + f(a.x + a.w / 2) + ' ' + f(y);
+    var stops = [];
+    for (j = 0; j < ln.via.length; j++) { var v = box[ln.via[j]]; stops.push({ x: v.x + v.w / 2, top: v.y, bot: v.y + BH }); }
+    stops.push({ x: b.x + b.w / 2, top: b.y, bot: null });
+    for (j = 0; j < stops.length; j++) {
+      var ym = (y + stops[j].top) / 2;
+      dd += 'V' + f(ym) + 'H' + f(stops[j].x) + 'V' + f(stops[j].top);
+      if (stops[j].bot !== null) { dd += 'V' + f(stops[j].bot); y = stops[j].bot; }
+    }
+    s += '<path d="' + dd + '" fill="none" stroke="#111" stroke-width="1.4"' + (ln.unsure ? ' stroke-dasharray="4 3"' : '') + '/>';
+  }
+  for (n in box) {
+    if (!box.hasOwnProperty(n) || box[n].via) { continue; }
+    var bb = box[n], mine = bb.parts.indexOf(me) >= 0, outside = true, tx = bb.x + PAD, txt = '';
+    for (j = 0; j < bb.parts.length; j++) { if (L.known[bb.parts[j]]) { outside = false; } }
+    for (j = 0; j < bb.parts.length; j++) {
+      if (j) { txt += '<text x="' + f(tx + CH * 1.5) + '" y="' + f(bb.y + 17.5) + '" text-anchor="middle">=</text>'; tx += 3 * CH; }
+      txt += '<text x="' + f(tx) + '" y="' + f(bb.y + 17.5) + '">' + mxEsc(label(bb.parts[j])) + '</text>';
+      tx += label(bb.parts[j]).length * CH;
+    }
+    s += '<rect x="' + f(bb.x) + '" y="' + f(bb.y) + '" width="' + f(bb.w) + '" height="' + BH + '" fill="' + (mine ? '#111' : '#fff') + '" stroke="' + (outside ? '#888' : '#111') + '" stroke-width="' + (mine ? 2 : 1.2) + '"' + (outside ? ' stroke-dasharray="3 2"' : '') + '/>';
+    s += '<g fill="' + (mine ? '#fff' : (outside ? '#777' : '#111')) + '" font-size="14" font-family="Courier New, monospace" font-weight="bold">' + txt + '</g>';
+  }
+  var availW = el.offsetWidth || document.documentElement.clientWidth || 350;
+  var availH = availW * MX_ASPECT - (L.isolated.length ? 22 : 0);
+  var sc = Math.min(availW / W, availH / H, 1);
+  el.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="' + f(W * sc) + '" height="' + f(H * sc) + '" viewBox="0 0 ' + f(W) + ' ' + f(H) + '" style="display:block;margin:0 auto">' + s + '</svg>'
+    + (L.isolated.length ? '<div class="note">No relationships yet: ' + mxEsc(L.isolated.map(label).join(' ')) + '</div>' : '');
+}
+</script>

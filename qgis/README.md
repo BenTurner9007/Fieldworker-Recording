@@ -36,13 +36,23 @@ in order:
 
 If it has none of these, the plan is left blank and says so.
 
+### The Harris matrix
+
+Beside the plan is a Harris matrix of every context in the same intervention, drawn from the
+relationships recorded in the app, with the same rules as the app's own matrix (latest at top,
+only direct links, [cuts] in square brackets, same-as contexts in one box, dashed lines for
+probable or possible relationships). This sheet's context is the black box. Contexts it refers
+to that are outside the intervention have dashed boxes. With no intervention number, it shows the
+context and its direct neighbours. If the relationships loop, it says so instead.
+
 The plan shows the layers that are switched on in the project, so turn on what you want
 behind it: `excavated_slots`, `trench_location`, `limit_of_excavation`, a basemap. Keep
 `context_sheets` above them.
 
 ## Changing the design
 
-Both use one design, `context-sheet-form.html`. After editing it:
+Both use one design, `context-sheet-form.html`; the matrix box is `context-matrix.html`.
+After editing either:
 
 ```bash
 node tools/make-sheet-form.mjs

@@ -2,7 +2,9 @@
 // Builds, from qgis/context-sheet-form.html:
 //   supabase/context-sheet-form.sql  the sheet on the QGIS feature form
 //   qgis/context-sheet-print.html    the same sheet for the A4 print layout
-//                                    (tools/make-sheet-layout.py puts it in qgis/context-sheet-a4.qpt)
+// and from qgis/context-matrix.html:
+//   qgis/context-matrix-print.html   the Harris matrix box at the foot of the A4 sheet
+//                                    (tools/make-sheet-layout.py puts both in qgis/context-sheet-a4.qpt)
 //   node tools/make-sheet-form.mjs
 // The HTML goes onto one line (QGIS turns line breaks in an HTML form widget into <br>).
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -62,4 +64,16 @@ select gis.fw_copy_linked_styles();
 if (html.includes('$html$')) throw new Error('The sheet may not contain $html$');
 writeFileSync(new URL('supabase/context-sheet-form.sql', root), sql);
 writeFileSync(new URL('qgis/context-sheet-print.html', root), printHtml + '\n');
+// The matrix box: setFeature hands over the intervention's contexts (context_matrix, JSON text).
+// MX_ASPECT is the box's height / width, set by make-sheet-layout.py through MX_ASPECT_VALUE.
+const mxSrc = readFileSync(new URL('qgis/context-matrix.html', root), 'utf8')
+  .replace(/<!--[\s\S]*?-->/g, '')
+  .split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
+if (/(^|[^:])\/\/ /.test(mxSrc)) throw new Error('No // comments in the matrix: it is joined onto one line');
+const mxShim = '<script> var MX_ASPECT = MX_ASPECT_VALUE; function setFeature(f) { var p = (f && f.properties) || {}, c = []; '
+  + 'try { c = JSON.parse(p.context_matrix || \'[]\') || []; } catch (e) { c = []; } '
+  + 'mxDraw(c, String(p.context_no == null ? \'\' : p.context_no)); } </script>';
+writeFileSync(new URL('qgis/context-matrix-print.html', root),
+  '<!doctype html><html><head><meta charset="utf-8"></head><body>' + mxSrc + ' ' + mxShim + '</body></html>\n');
+
 console.log(`supabase/context-sheet-form.sql written (${html.length} characters of HTML)`);

@@ -19,7 +19,7 @@ from qgis.core import (QgsApplication, QgsProject, QgsVectorLayer, QgsFeature, Q
                        QgsLayoutSize, QgsUnitTypes, QgsScaleBarSettings, QgsLayoutExporter, QgsReadWriteContext, QgsLayoutItemMap,
                        QgsLayoutItemScaleBar, QgsLayoutItemPicture, QgsLayoutItemLabel, QgsLayoutMeasurement,
                        QgsRuleBasedRenderer, QgsFillSymbol, QgsCoordinateReferenceSystem, QgsTextFormat,
-                       QgsLayoutObject, QgsProperty, QgsRectangle, QgsMapLayer)
+                       QgsLayoutObject, QgsProperty, QgsRectangle, QgsMapLayer, QgsLayoutItemShape)
 from qgis.PyQt.QtCore import QDate, QDateTime, QTime
 from qgis.PyQt.QtGui import QColor, QFont
 
@@ -29,6 +29,10 @@ QML = os.path.join(ROOT, 'qgis', 'context-sheets.qml')
 MM = QgsUnitTypes.LayoutMillimeters
 SHEET_H = 210          # mm of A4 for the written sheet; the plan takes the rest
 PLAN_Y = 10 + SHEET_H + 6
+PLAN_W = 93            # plan on the left of the foot of the page, Harris matrix on the right
+MX_X = 10 + PLAN_W + 4
+MX_W = 200 - MX_X
+FOOT_H = 287 - PLAN_Y
 test_dir = sys.argv[sys.argv.index('--test') + 1] if '--test' in sys.argv else None
 
 app = QgsApplication([], True)
@@ -49,7 +53,7 @@ FIELDS = ('fid:integer,site_code:string,context_no:string,context_recorded:boole
           'context_confidence_basis:string,context_reflection:string,context_dating_evidence:string,'
           'context_interpretation_history:string,context_small_finds:string,context_bulk_finds:string,context_samples:string,'
           'context_notes:string,context_recorder:string,context_record_date:date,context_updated_by:string,'
-          'context_updated_at:datetime')
+          'context_updated_at:datetime,context_matrix:string(0)')
 layer = QgsVectorLayer('MultiPolygon?crs=EPSG:27700&' + '&'.join('field=' + f for f in FIELDS.split(',')), 'context_sheets', 'memory')
 QgsProject.instance().setCrs(QgsCoordinateReferenceSystem('EPSG:27700'))
 
@@ -87,17 +91,17 @@ fmt.setSize(9)
 title = QgsLayoutItemLabel(layout)
 title.setTextFormat(fmt)
 title.setText("[% 'LOCATION PLAN' || CASE WHEN coalesce(geom_to_wkt(@atlas_geometry), '') = '' "
-              "THEN '  —  no surveyed shape, label or GPS point yet' ELSE '  —  centre E ' || "
-              "round(x(centroid(@atlas_geometry))) || '  N ' || round(y(centroid(@atlas_geometry))) || '  (OSGB36 / BNG)' END %]")
+              "THEN '  —  not located yet' ELSE '   E ' || "
+              "round(x(centroid(@atlas_geometry))) || '  N ' || round(y(centroid(@atlas_geometry))) || '  (BNG)' END %]")
 title.attemptMove(QgsLayoutPoint(10, PLAN_Y - 5.5, MM))
-title.attemptResize(QgsLayoutSize(190, 5, MM))
+title.attemptResize(QgsLayoutSize(PLAN_W, 5, MM))
 layout.addLayoutItem(title)
 
 plan = QgsLayoutItemMap(layout)
 plan.attemptMove(QgsLayoutPoint(10, PLAN_Y, MM))
-plan.attemptResize(QgsLayoutSize(190, 287 - PLAN_Y, MM))
+plan.attemptResize(QgsLayoutSize(PLAN_W, FOOT_H, MM))
 # A starting extent the same shape as the box (an empty one makes the atlas square the box off)
-plan.setExtent(QgsRectangle(400000, 300000, 400190, 300000 + 287 - PLAN_Y))
+plan.setExtent(QgsRectangle(400000, 300000, 400000 + PLAN_W, 300000 + FOOT_H))
 plan.setFrameEnabled(True)
 plan.setFrameStrokeWidth(QgsLayoutMeasurement(0.35, MM))
 plan.setCrs(QgsCoordinateReferenceSystem('EPSG:27700'))
@@ -107,7 +111,7 @@ plan.setAtlasMargin(3.0)          # 300 % round the context, so neighbouring fea
 plan.setId('Location plan')
 layout.addLayoutItem(plan)
 plan.attemptMove(QgsLayoutPoint(10, PLAN_Y, MM))
-plan.attemptResize(QgsLayoutSize(190, 287 - PLAN_Y, MM))
+plan.attemptResize(QgsLayoutSize(PLAN_W, FOOT_H, MM))
 
 bar = QgsLayoutItemScaleBar(layout)
 bar.setStyle('Single Box')
@@ -136,9 +140,39 @@ north.setPicturePath(QgsApplication.svgPaths()[0].rstrip('/') + '/arrows/NorthAr
                      if os.path.exists(QgsApplication.svgPaths()[0].rstrip('/') + '/arrows/NorthArrow_02.svg')
                      else ':/images/north_arrows/layout_default_north_arrow.svg')
 north.setLinkedMap(plan)
-north.attemptMove(QgsLayoutPoint(200 - 12, PLAN_Y + 2, MM))
+north.attemptMove(QgsLayoutPoint(10 + PLAN_W - 11, PLAN_Y + 2, MM))
 north.attemptResize(QgsLayoutSize(9, 12, MM))
 layout.addLayoutItem(north)
+
+# Harris matrix of the sheet's intervention, drawn by qgis/context-matrix-print.html
+mx_title = QgsLayoutItemLabel(layout)
+mx_title.setTextFormat(fmt)
+mx_title.setText("[% 'HARRIS MATRIX' || CASE WHEN coalesce(\"context_intervention\", '') = '' THEN '  —  this context' "
+                 "ELSE '  —  intervention ' || \"context_intervention\" END || '  (latest at top)' %]")
+mx_title.attemptMove(QgsLayoutPoint(MX_X, PLAN_Y - 5.5, MM))
+mx_title.attemptResize(QgsLayoutSize(MX_W, 5, MM))
+layout.addLayoutItem(mx_title)
+
+mx_box = QgsLayoutItemShape(layout)   # the black border, like the plan's
+mx_box.setShapeType(QgsLayoutItemShape.Rectangle)
+mx_box.setSymbol(QgsFillSymbol.createSimple({'style': 'no', 'outline_color': '0,0,0', 'outline_width': '0.35'}))
+mx_box.attemptMove(QgsLayoutPoint(MX_X, PLAN_Y, MM))
+mx_box.attemptResize(QgsLayoutSize(MX_W, FOOT_H, MM))
+layout.addLayoutItem(mx_box)
+
+matrix = QgsLayoutItemHtml(layout)
+matrix.setContentMode(QgsLayoutItemHtml.ManualHtml)
+matrix.setEvaluateExpressions(False)
+matrix.setUseSmartBreaks(False)
+inner_w, inner_h = MX_W - 3, FOOT_H - 3
+matrix.setHtml(open(os.path.join(ROOT, 'qgis', 'context-matrix-print.html'), encoding='utf-8').read()
+               .replace('MX_ASPECT_VALUE', '%.4f' % (inner_h / inner_w)))
+matrix.setResizeMode(QgsLayoutMultiFrame.UseExistingFrames)
+mx_frame = QgsLayoutFrame(layout, matrix)
+mx_frame.attemptMove(QgsLayoutPoint(MX_X + 1.5, PLAN_Y + 1.5, MM))
+mx_frame.attemptResize(QgsLayoutSize(inner_w, inner_h, MM))
+matrix.addFrame(mx_frame)
+layout.addMultiFrame(matrix)
 
 # No location yet: blank the plan (the atlas would otherwise keep the last sheet's view)
 no_place = QgsProperty.fromExpression("coalesce(geom_to_wkt(@atlas_geometry), '') = ''")
@@ -156,6 +190,7 @@ atlas.setSortExpression('"site_code" || lpad("context_no", 10, \'0\')')
 atlas.setPageNameExpression('"site_code" || \' \' || "context_no"')
 atlas.setFilenameExpression('\'context_sheet_\' || "site_code" || \'_\' || "context_no"')
 sheet.loadHtml()
+matrix.loadHtml()
 
 if test_dir:
     os.makedirs(test_dir, exist_ok=True)
@@ -189,6 +224,18 @@ if test_dir:
     shapes = [QgsGeometry.fromWkt(pit).buffer(0.6, 12), QgsGeometry.fromWkt(pit).buffer(0.6, 12),
               QgsGeometry.fromWkt('POLYGON((400003 300002,400005 300002.4,400004.7 300003.2,400002.7 300002.8,400003 300002))'),
               QgsGeometry()]
+    # A pit sealed by subsoil, with two fills; the grave has no intervention so shows itself only
+    import json
+    pit_mx = json.dumps([
+        ['1001', 'Layer', [{'rel': 'above', 'target': '1004'}, {'rel': 'above', 'target': '1005'}, {'rel': 'below', 'target': '1000'}]],
+        ['1002', 'Layer', [{'rel': 'cutBy', 'target': '1003'}]],
+        ['1003', 'Cut', [{'rel': 'cuts', 'target': '1002'}, {'rel': 'filledBy', 'target': '1004'}, {'rel': 'filledBy', 'target': '1005'}]],
+        ['1004', 'Fill', [{'rel': 'fills', 'target': '1003'}, {'rel': 'below', 'target': '1005', 'certainty': 'Probable'}]],
+        ['1005', 'Fill', [{'rel': 'fills', 'target': '1003'}]],
+        ['1007', 'Cut', [{'rel': 'cuts', 'target': '1005'}, {'rel': 'below', 'target': '1001'}]]])
+    samples[0]['context_matrix'] = samples[1]['context_matrix'] = pit_mx
+    samples[2]['context_matrix'] = json.dumps([['1020', 'Skeleton', [{'rel': 'below', 'target': '1021'}, {'rel': 'above', 'target': '1022'}]]])
+    samples[3]['context_matrix'] = json.dumps([['1030', 'Layer', []]])
     feats = []
     for i, s in enumerate(samples, 1):
         f = QgsFeature(layer.fields())
@@ -221,7 +268,7 @@ if test_dir:
     settings = QgsLayoutExporter.PdfExportSettings()
     settings.dpi = 300
     res, err = QgsLayoutExporter.exportToPdf(atlas, os.path.join(test_dir, 'context-sheets-sample.pdf'), settings)
-    print('sample PDF:', res == QgsLayoutExporter.Success, err)
+    print('sample PDF:', res == QgsLayoutExporter.Success, res, err)
     plan.setLayers([])   # the template follows the project's visible layers
 
 layout.saveAsTemplate(OUT, QgsReadWriteContext())
