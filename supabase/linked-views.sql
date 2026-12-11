@@ -207,6 +207,11 @@ begin
       'gis.' || r.tab || ' with every field of its linked app records. Rebuilt by gis.fw_build_linked_views().');
     built := built || (r.tab || '_linked (' || cardinality(sel) - 1 || ' extra columns)');
   end loop;
+  -- Every app context as a table, for printing A4 context sheets (context-sheets.sql)
+  if to_regprocedure('gis.fw_build_context_sheets()') is not null then
+    perform gis.fw_build_context_sheets();
+    built := built || 'context_sheets (every app context, for printing)'::text;
+  end if;
   -- QGIS styles: each linked layer gets its base layer's style
   if to_regclass('public.layer_styles') is not null then perform gis.fw_copy_linked_styles(); end if;
   return array_to_string(built, E'\n');

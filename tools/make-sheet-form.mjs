@@ -1,5 +1,8 @@
 // OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
-// Builds supabase/context-sheet-form.sql from qgis/context-sheet-form.html.
+// Builds, from qgis/context-sheet-form.html:
+//   supabase/context-sheet-form.sql  the sheet on the QGIS feature form
+//   qgis/context-sheet-print.html    the same sheet for the A4 print layout
+//                                    (tools/make-sheet-layout.py puts it in qgis/context-sheet-a4.qpt)
 //   node tools/make-sheet-form.mjs
 // The HTML goes onto one line (QGIS turns line breaks in an HTML form widget into <br>).
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -9,6 +12,33 @@ const src = readFileSync(new URL('qgis/context-sheet-form.html', root), 'utf8');
 const html = src
   .replace(/<!--[\s\S]*?-->/g, '')
   .split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
+const formHtml = html + ' <script>drawSheet();</script>';
+
+// Print layouts call setFeature(feature) with the atlas feature as GeoJSON. Answer the
+// sheet's expression.evaluate() calls from its properties: "field" values, if("x",1,0)
+// and format_date(...) (dates arrive as ISO text).
+const printShim = `<script>
+function setFeature(f) {
+  var p = (f && f.properties) || {};
+  window.expression = { evaluate: function (x) {
+    var m = x.match(/"([A-Za-z0-9_]+)"/), k = m ? m[1] : '', val = p[k];
+    if (/^if\\(/.test(x)) return val ? 1 : 0;
+    if (val === null || val === undefined) return '';
+    if (/^coalesce\\(format_date/.test(x)) {
+      var d = String(val).match(/^(\\d{4})-(\\d\\d)-(\\d\\d)(?:[T ](\\d\\d):(\\d\\d))?/);
+      if (d) return d[3] + '/' + d[2] + '/' + d[1] + (/HH:mm/.test(x) && d[4] ? ' ' + d[4] + ':' + d[5] : '');
+    }
+    return String(val);
+  } };
+  drawSheet();
+}
+</script>`;
+// On paper: bigger type, roomier boxes and more ruled lines, so the sheet fills the A4 page
+// (the sheet's width is 1 / zoom, or the zoom pushes it past the right edge of the frame)
+const printCss = '<style> html, body { margin: 0; padding: 0; background: #fff; } body { zoom: 1.26; } '
+  + '.sheet { max-width: none; width: 79%; } .sheet td { padding: 4px 6px 7px; } .v { min-height: 20px; } '
+  + '.v.long { min-height: 66px; } .rel { line-height: 20px; } </style>';
+const printHtml = '<!doctype html><html><head><meta charset="utf-8">' + printCss + '</head><body>' + html + ' ' + printShim.split('\n').map((l) => l.trim()).join(' ') + '</body></html>';
 if (/\/\/ /.test(html.replace(/https?:\/\//g, ''))) throw new Error('No // comments in the sheet: it is joined onto one line');
 if (html.includes('$sheet$')) throw new Error('The sheet may not contain $sheet$');
 
@@ -25,10 +55,11 @@ const sql = `-- OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Iden
 -- database (or re-add the layer) to pick it up.
 
 create or replace function gis.fw_context_sheet_html() returns text
-language sql immutable as $sheet$ select $html$${html}$html$::text $sheet$;
+language sql immutable as $sheet$ select $html$${formHtml}$html$::text $sheet$;
 
 select gis.fw_copy_linked_styles();
 `;
 if (html.includes('$html$')) throw new Error('The sheet may not contain $html$');
 writeFileSync(new URL('supabase/context-sheet-form.sql', root), sql);
+writeFileSync(new URL('qgis/context-sheet-print.html', root), printHtml + '\n');
 console.log(`supabase/context-sheet-form.sql written (${html.length} characters of HTML)`);

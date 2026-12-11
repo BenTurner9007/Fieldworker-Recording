@@ -7,8 +7,12 @@
     * tables and plain CSS only, old-style JavaScript (var, function, no => or `)
     * no // comments: tools/make-sheet-form.mjs joins it onto one line, because
       QGIS turns every line break in the widget into <br>
-    * field values come from expression.evaluate(), which QGIS provides
-  After editing, run:  node tools/make-sheet-form.mjs  and apply supabase/context-sheet-form.sql
+    * field values come from expression.evaluate(), which the QGIS form provides;
+      the printed A4 sheet (qgis/context-sheet-a4.qpt) uses the same code with a
+      stand-in expression object built from the atlas feature
+  After editing, run:  node tools/make-sheet-form.mjs  (writes the form SQL and the
+  print HTML), apply supabase/context-sheet-form.sql, and rebuild the A4 template
+  with tools/make-sheet-layout.py
 -->
 <style>
   body { margin: 0; background: #fff; }
@@ -34,7 +38,7 @@
 </style>
 <div id="sheet" class="sheet"></div>
 <script>
-(function () {
+function drawSheet() {
   function ev(x) { try { var r = expression.evaluate(x); return r === null || r === undefined ? '' : String(r); } catch (e) { return ''; } }
   function v(f) { return ev('coalesce(to_string("' + f + '"), \'\')'); }
   function d(f) { return ev('coalesce(format_date("' + f + '", \'dd/MM/yyyy\'), \'\')'); }
@@ -120,5 +124,5 @@
   if (upd !== '' || at !== '') t += '<div class="foot">Last edited in the app' + (upd ? ' by ' + h(upd) : '') + (at ? ' on ' + h(at) : '') + '. Edit the record in the app, not here.</div>';
 
   document.getElementById('sheet').innerHTML = t;
-})();
+}
 </script>
