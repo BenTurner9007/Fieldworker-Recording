@@ -89,6 +89,12 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.fw_fieldwalk_area(text, extensions.geometry) from public, anon;
 grant execute on function public.fw_fieldwalk_area(text, extensions.geometry) to authenticated;
+-- QGIS / QField read gis.fieldwalking_finds, which calls this: the GIS login needs it too
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'qfield_editor') then
+    grant execute on function public.fw_fieldwalk_area(text, extensions.geometry) to qfield_editor;
+  end if;
+end $$;
 
 -- ---- Walked routes: the app keeps each walk's GPS track in the record --------
 -- Walk numbers are the walker's initials and a count (BT1, BT2…), so phones offline don't clash.
