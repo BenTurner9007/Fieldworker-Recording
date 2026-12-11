@@ -5,6 +5,7 @@ import { shapeFields, recordToShapes, measure } from './shape-fields.js';
 import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
 import { sketchFieldHTML, attachSketches } from './sketch.js';
 import { attachMunsell } from './munsell.js';
+import { gpsFieldHTML, attachGPS } from './gps.js';
 import { registerCSV, projectBackup, importBackup, download, photosZip, sketchesZip } from './export.js';
 import { checkMatrix } from './matrix.js';
 import { IMPORTABLE, csvTemplate, planImport, mergeRow } from './import.js';
@@ -54,6 +55,8 @@ function fieldHTML(f, value) {
       break;
     case 'sketch': // hand-drawn plan or section: js/sketch.js
       return sketchFieldHTML(f, value);
+    case 'gps': // the phone's position and accuracy: js/gps.js
+      return gpsFieldHTML(f, value);
     case 'staff': // list of people on site: drawn and kept in step by staffList()
       return `<fieldset class="field wide staff-field" data-key="${f.key}"><legend>${esc(f.label)}</legend>
         <input type="hidden" id="${id}" name="${f.key}" value="${esc(JSON.stringify(value || []))}">
@@ -64,9 +67,10 @@ function fieldHTML(f, value) {
         <ul class="staff-list" id="staff-list"></ul>
         <p class="staff-total" id="staff-total"></p></fieldset>`;
     case 'select': {
-      const sel = (cls = '') => `<select id="${id}" name="${f.key}"${cls}${req}><option value=""></option>${f.options
-        .map((o) => `<option${o === value ? ' selected' : ''}>${esc(o)}</option>`)
-        .join('')}</select>`;
+      const opts = (list) => list.map((o) => `<option${o === value ? ' selected' : ''}>${esc(o)}</option>`).join('');
+      const sel = (cls = '') => `<select id="${id}" name="${f.key}"${cls}${req}><option value=""></option>${f.groups
+        ? f.groups.map(([g, list]) => `<optgroup label="${esc(g)}">${opts(list)}</optgroup>`).join('')
+        : opts(f.options)}</select>`;
       // A short list becomes big tap buttons (the select stays underneath as the value)
       if (f.options.length <= 8 && f.options.every((o) => o.length <= 16)) {
         return `<div class="field wide" data-key="${f.key}"><label for="${id}">${esc(f.label)}${f.required ? ' *' : ''}</label>${sel(' class="seg-src" tabindex="-1"')}
@@ -126,6 +130,7 @@ function readForm(form, fields, target) {
     const el = field(form, f.key);
     if (!el) continue;
     if (f.type === 'staff') { try { target[f.key] = JSON.parse(el.value || '[]'); } catch { target[f.key] = []; } }
+    else if (f.type === 'gps') { try { target[f.key] = el.value ? JSON.parse(el.value) : null; } catch { /* keep what was there */ } }
     else if (f.type === 'sketch') { try { target[f.key] = el.value ? JSON.parse(el.value) : null; } catch { /* keep what was there */ } }
     else if (f.type === 'checkbox') target[f.key] = el.checked;
     else if (f.type === 'number') target[f.key] = el.value === '' ? '' : Number(el.value);
@@ -137,7 +142,10 @@ function readForm(form, fields, target) {
 // Supervisor-only registers (the staff log): supervisors and admins. With no
 // cloud sync there is only one user, so everything shows. The database enforces it too.
 const isSupervisor = () => !cloud.enabled || ['supervisor', 'admin'].includes(cloud.member?.role);
-const canSee = (type) => !!TYPES[type] && (!TYPES[type].supervisorOnly || isSupervisor());
+// The project being viewed: some registers only appear for some project types (e.g. fieldwalking)
+let curProject = null;
+const forProject = (type, project = curProject) => !TYPES[type]?.projectTypes || TYPES[type].projectTypes.includes(project?.projectType);
+const canSee = (type) => !!TYPES[type] && (!TYPES[type].supervisorOnly || isSupervisor()) && forProject(type);
 
 // Who is using this phone (initials): number blocks are issued to initials
 const me = () => cloud.member?.initials || pref.get('recorder') || '';
@@ -272,6 +280,7 @@ async function viewProjectEdit(id) {
 async function viewProject(pid, tab) {
   const project = await db.get('projects', pid);
   if (!project || project.deleted) return notFound();
+  curProject = project;
   if (tab === 'export') tab = 'more';
   if (TYPES[tab] && !canSee(tab)) tab = 'records';
   tab = TYPES[tab] || ['records', 'more', 'matrix', 'plan'].includes(tab) ? tab : pref.get('tab', 'records');
@@ -942,7 +951,11 @@ async function viewRecord(pid, type, rid) {
   const project = await db.get('projects', pid);
   const def = TYPES[type];
   if (!project || project.deleted || !def) return notFound();
-  if (!canSee(type)) { toast(`The ${def.label.toLowerCase()} is for supervisors only`, 'err'); location.hash = `#/p/${pid}/records`; return; }
+  curProject = project;
+  if (!canSee(type)) {
+    toast(forProject(type) ? `The ${def.label.toLowerCase()} is for supervisors only` : `${def.plural} are for ${def.projectTypes.join(' / ').toLowerCase()} projects (set the project type)`, 'err');
+    location.hash = `#/p/${pid}/records`; return;
+  }
   const isNew = rid === 'new';
   const recorder = pref.get('recorder') || cloud.member?.initials || '';
   const run = def.runField ? (pref.get('run:' + type) || '1') : undefined;
@@ -1152,6 +1165,8 @@ async function viewRecord(pid, type, rid) {
   if (type === 'context') { attachBuilders(form); attachMunsell(form); }
   // Photos and drawings: tick contexts off the register, shown as [cut] / (fill)
   if (type === 'photo' || type === 'drawing') contextPicker(form, contexts);
+  // GPS position (fieldwalking finds): starts by itself on a new record
+  if (def.fields.some((f) => f.type === 'gps')) attachGPS(form, def.fields, isNew);
   // Hand-drawn plan and section sketches (interventions)
   if (def.fields.some((f) => f.type === 'sketch')) {
     attachSketches(form, def.fields, (f) => `${project.siteCode} · ${def.label} ${field(form, 'number')?.value || record.number || ''} · ${f.label}`);

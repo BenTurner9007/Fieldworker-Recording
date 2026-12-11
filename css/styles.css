@@ -240,6 +240,7 @@ textarea { resize: vertical; }
 .plan .pt-label { font: 600 12px system-ui, sans-serif; fill: var(--text); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; pointer-events: none; }
 .plan .me { fill: #1d6fe0; stroke: #fff; stroke-width: 3; }
 .plan .me-acc { fill: rgb(29 111 224 / .15); stroke: rgb(29 111 224 / .5); }
+.plan .acc-ring { fill: none; stroke-width: 1.2; stroke-dasharray: 4 3; opacity: .75; }
 .plan .scale rect { fill: var(--text); }
 .plan .scale text, .plan .north text { font: 600 12px system-ui, sans-serif; fill: var(--text); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
 .plan .north path { fill: var(--text); }
@@ -586,3 +587,17 @@ body.sketching { overflow: hidden; }
 .sketch-tip { margin: 6px 2px; font-size: .9rem; color: #4a4f57; }
 .sketch-stage { flex: 1; min-height: 0; display: grid; place-items: center; }
 .sketch-stage canvas { touch-action: none; border: 1px solid #b9b4a8; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+
+/* GPS position field (js/gps.js): a coloured dot for how good the fix is */
+.gps-box { display: flex; align-items: center; gap: .7rem; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.gps-dot { width: 1rem; height: 1rem; border-radius: 50%; flex: none; background: #9a9a9a; }
+.gps-box[data-q="good"] .gps-dot { background: #1a7f37; }
+.gps-box[data-q="fair"] .gps-dot { background: #d29922; }
+.gps-box[data-q="poor"] .gps-dot { background: #cf222e; }
+.gps-box[data-q="wait"] .gps-dot { background: #1d6fe0; animation: gps-pulse 1.2s ease-in-out infinite; }
+@keyframes gps-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .gps-box[data-q="wait"] .gps-dot { animation: none; } }
+.gps-text { display: flex; flex-direction: column; min-width: 0; }
+.gps-main { font-size: 1.05rem; overflow-wrap: anywhere; }
+.gps-sub { color: var(--muted); font-size: .85rem; }
+.gps-tools { margin-top: .5rem; }

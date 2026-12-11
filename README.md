@@ -11,6 +11,7 @@ An offline-first app for recording archaeological fieldwork on a phone or tablet
 - **Stratigraphic relationships** are two-way: record "1001 fills 1000" and 1000 automatically gets "filled by 1001".
 - **Harris matrix** drawn from the relationships (latest at top, only direct links, [cuts] and (deposits), dashed lines for probable/possible). Contexts recorded as **the same as** each other are one box (`[1006] = [1010]`), so relationships on either number place them together. It also flags stratigraphic loops (including "same as" but also above/below) and contexts referenced but not yet recorded. **Drag a box** to rearrange it (the lines follow); the layout is saved with the project and syncs to the team, and **Reset layout** goes back to the automatic one.
 - **Registers** for finds (small finds), samples, photos and drawings.
+- **Fieldwalking** (only on projects whose **Project type** is *Fieldwalking*): a **Fieldwalking finds** register numbered in order (FW1, FW2…, in number blocks so several walkers don't clash). Each find has a **find type** from a controlled list of FISH thesaurus terms (grouped: worked flint, burnt flint, pottery, CBM, clay pipe, metalwork, glass, worked stone, industrial, other), a **quantity** and a **description**. The phone takes the **GPS position** as soon as the form opens and keeps refining it while you stand at the find, showing the accuracy (green ± 5 m or better, amber to ± 10 m, red worse); **Hold this position** fixes it. Saving warns (once) if there's no position or it's worse than ± 10 m. Works offline. The finds show on the app's **Site plan** with their accuracy rings, export to CSV with easting, northing, grid reference and accuracy, and appear in QGIS / QField as the point layer **`gis.fieldwalking_finds`** (see [Fieldwalking finds in QGIS](#fieldwalking-finds-in-qgis)).
 - **Sketches on the intervention:** a hand-drawn **plan sketch** (the slot and the features round it, north arrow, where the section is) and a **section sketch** (cut, fills and layers). Tap the box to draw full-screen with a finger or stylus: black, red and blue pens, thin or thick lines, **Aa** labels for context numbers, a rubber that removes a whole line, undo and clear. Sketches are not to scale. They're kept in the record as drawn lines, so they're small, sync with the team, work offline and can be added to later; **⤓ Save as image** makes a PNG (headed with site, intervention and sketch name) for reports. The CSV export says `drawn`, and QGIS gets `intervention_sketch_plan_drawn` / `intervention_sketch_section_drawn` on the linked layers, e.g. to colour slots that still need a sketch. You can also **see the sketches in QGIS and QField** (see [Seeing sketches in QGIS](#seeing-sketches-in-qgis)).
 - **Recording helpers** on the context sheet, so everyone uses the same terms. Each opens under its box (tap to open) and fills the box, which can still be typed over:
   - **Pick the colour:** shade (light/mid/dark), tone (greyish, reddish…) and colour, with a rough preview swatch → "mid greyish brown".
@@ -112,6 +113,19 @@ Photo images are stored privately, so QGIS can't fetch them directly. Download t
 Optional map tip: in Layer **Properties → Display**, set HTML map tip to `<img src="file:///C:/Sites/LEI26/photos/[% "file_name" %]" width="300">` and turn on **View → Show Map Tips**.
 
 Re-download the ZIP after new photos are taken.
+
+### Fieldwalking finds in QGIS
+
+Run [`supabase/fieldwalking.sql`](supabase/fieldwalking.sql) once (already done on the live database). It adds **`gis.fieldwalking_finds`**: one point per find with a GPS position (EPSG:27700), with `find_no`, `find_type`, `find_group`, `quantity`, `description`, `gps_accuracy_m`, `grid_ref`, `gps_time`, `recorder` and `record_date`.
+
+- **Adding it:** in QGIS's Browser, under your Supabase connection → `gis`, drag in `fieldwalking_finds`. If QGIS asks for a feature id, choose **`fid`**. The style loads by itself:
+  - categorised by **find type**
+  - each group in its own colour and marker shape (flint ▲, pottery ●, CBM ■, metal ◆…)
+  - each find labelled with its FW number
+  - a **dashed ring round each point the size of its GPS accuracy**, drawn with a geometry generator: `buffer($geometry, "gps_accuracy_m")`, in metres. A big ring means a less certain position.
+- **Read-only:** finds are recorded and corrected in the app; QGIS shows them live once the phones sync. For QField, add it to the project like the other layers.
+- **Find types:** the list is in `js/schema.js` (`FIELDWALK_GROUPS`). To add, rename or recolour, edit it there and run `node tools/make-fieldwalking.mjs > supabase/fieldwalking.sql`, then run that file in Supabase. The app and the QGIS categories then match.
+- **Check the terms:** the find types are FISH thesaurus preferred terms written in sentence case, from memory. Check them against the current FISH Archaeological Objects Thesaurus before relying on them.
 
 ### Shading contexts by soil colour in QGIS
 
@@ -256,6 +270,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `supabase/views.sql` | Export views (generated by `tools/make-views.mjs`) |
 | `supabase/sketches.sql` | Turns intervention sketches into pictures (and file names) for QGIS: run before `views.sql` |
 | `supabase/munsell.sql` | Munsell code → approximate screen colour for QGIS (`fw_munsell_hex`): run before `views.sql` |
+| `supabase/fieldwalking.sql` | Fieldwalking finds: `fw_fieldwalking_finds` export view, the `gis.fieldwalking_finds` point layer and its QGIS style (generated by `tools/make-fieldwalking.mjs`) |
 | `supabase/site-plan.sql` | Lets the app read the QGIS layers for the Site plan |
 | `js/plan.js` | The Site plan tab |
 | `supabase/qfield-login.sql` | Restricted `qfield_editor` login for QGIS / QField / QFieldCloud |
@@ -273,6 +288,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `js/import.js` | CSV import: reads a register CSV and works out what each row would add or change |
 | `js/helpers.js` | Recording helpers: colour, inclusions and cut profile pickers; photo board |
 | `js/munsell.js` | Optional Munsell chart picker on the context sheet, with approximate screen colours |
+| `js/gps.js` | GPS position field (fieldwalking finds): live position, accuracy and grid reference |
 | `sw.js` | Offline caching |
 
 ## Copyright and licence

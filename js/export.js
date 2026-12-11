@@ -21,7 +21,12 @@ export function relationshipText(r) {
 function flatten(record, type) {
   const def = TYPES[type];
   const row = def.noNumber ? {} : { number: def.prefix + record.number };
-  for (const f of def.fields) row[f.key] = f.type === 'sketch' ? (record[f.key]?.s?.length ? 'drawn' : '') : record[f.key];
+  for (const f of def.fields) {
+    if (f.type === 'gps') { // position as separate columns (EPSG:27700 for QGIS / ArcGIS "XY table to point")
+      const p = record[f.key] || {};
+      Object.assign(row, { easting: p.easting, northing: p.northing, grid_ref: p.gridRef, gps_accuracy_m: p.accuracy, latitude: p.lat, longitude: p.lon, gps_time: p.at });
+    } else row[f.key] = f.type === 'sketch' ? (record[f.key]?.s?.length ? 'drawn' : '') : record[f.key];
+  }
   if (type === 'context') row.relationships = relationshipText(record);
   if (def.history) row.interpretation_history = (record.interpretationHistory || [])
     .map((h) => `${String(h.at || '').slice(0, 10)}: ${h.interpretation || '—'}${h.confidence ? ` (${h.confidence.toLowerCase()})` : ''}`).join('; ');
@@ -31,7 +36,8 @@ function flatten(record, type) {
 
 function columns(type) {
   const def = TYPES[type];
-  const cols = [...(def.noNumber ? [] : ['number']), ...def.fields.map((f) => f.key)];
+  const cols = [...(def.noNumber ? [] : ['number']), ...def.fields.flatMap((f) => (f.type === 'gps'
+    ? ['easting', 'northing', 'grid_ref', 'gps_accuracy_m', 'latitude', 'longitude', 'gps_time'] : [f.key]))];
   if (type === 'context') cols.push('relationships');
   if (def.history) cols.push('interpretation_history');
   cols.push('updated');

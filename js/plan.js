@@ -3,7 +3,7 @@
 // lines…) plus the app's own GPS-tagged records, drawn in British National Grid
 // on a plain background. Works offline from the copy saved at the last sync.
 import { db } from './db.js';
-import { TYPES, recName, bulkSurveyType, bulkMaterialFor } from './schema.js';
+import { TYPES, recName, bulkSurveyType, bulkMaterialFor, fieldwalkGroup } from './schema.js';
 import { wgs84ToBNG } from './osgb.js';
 import * as sync from './sync.js';
 import { shapeFields } from './shape-fields.js';
@@ -37,7 +37,7 @@ const ORDER = Object.keys(LOOK);
 // The app's own records with a GPS point.
 const POINT_LAYERS_STD = [
   ['context', '#2f4f3a'], ['intervention', '#c2410c'],
-  ['find', '#0e7490'], ['sample', '#a16207'],
+  ['find', '#0e7490'], ['sample', '#a16207'], ['fieldwalk', '#7a3e9d'],
 ];
 
 // Colourblind mode (More → Colour vision): Okabe–Ito colours, which stay apart for
@@ -55,8 +55,10 @@ const CVD_LOOK = {
 const CVD_PALETTE = [OI.sky, OI.pink, OI.green, OI.orange, OI.blue, OI.red];
 const POINT_LAYERS_CVD = [
   ['context', OI.green, 'circle'], ['intervention', OI.red, 'triangle'],
-  ['find', OI.blue, 'diamond'], ['sample', OI.orange, 'plus'],
+  ['find', OI.blue, 'diamond'], ['sample', OI.orange, 'plus'], ['fieldwalk', OI.pink, 'square'],
 ];
+// Fieldwalking finds: coloured and shaped by find-type group (as in the QGIS style), with a GPS accuracy ring
+const FW_SHAPE = { triangle: 'triangle', circle: 'circle', square: 'square', diamond: 'diamond', pentagon: 'circle', star: 'diamond', hexagon: 'square', cross_fill: 'plus' };
 const cvd = () => !!document.documentElement.dataset.cvd;
 let POINT_LAYERS = POINT_LAYERS_STD;
 
@@ -194,7 +196,8 @@ export async function renderPlan($el, ctx) {
 
   const state = {
     layers: [],
-    points: [], // the app records no GPS: every position comes from the QGIS / QField layers
+    // App records with their own GPS point (fieldwalking finds); everything else is positioned by the QGIS / QField layers
+    points: records.filter((r) => !r.deleted && Number.isFinite(r.location?.easting) && Number.isFinite(r.location?.northing) && r.type === 'fieldwalk'),
     show: Object.fromEntries(POINT_LAYERS.map(([t]) => ['rec:' + t, t !== 'photo'])),
     view: null, // { cx, cy, k } centre in BNG metres, k = pixels per metre
     me: null,
@@ -319,8 +322,8 @@ export async function renderPlan($el, ctx) {
       x0 = Math.min(x0, f.bbox[0]); y0 = Math.min(y0, f.bbox[1]); x1 = Math.max(x1, f.bbox[2]); y1 = Math.max(y1, f.bbox[3]);
     }
     for (const r of state.points) if (want('rec:' + r.type)) {
-      const { easting: x, northing: y } = r.location;
-      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+      const { easting: x, northing: y } = r.location, a = Math.min(r.location.accuracy || 0, 50); // keep the GPS accuracy ring in view
+      x0 = Math.min(x0, x - a); y0 = Math.min(y0, y - a); x1 = Math.max(x1, x + a); y1 = Math.max(y1, y + a);
     }
     return isFinite(x0) ? [x0, y0, x1, y1] : null;
   }
@@ -445,7 +448,13 @@ export async function renderPlan($el, ctx) {
         const [sx, sy] = toScreen(r.location.easting, r.location.northing);
         if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue;
         const isSel = sel?.kind === 'rec' && sel.id === r.id;
-        dots += marker(shape, sx, sy, isSel ? 8 : 6, `class="pt rec${isSel ? ' sel' : ''}" fill="${colour}"`);
+        if (t === 'fieldwalk') {
+          const g = fieldwalkGroup(r.findType);
+          const c = g?.colour || colour;
+          const acc = r.location.accuracy * k;
+          if (acc > 4) dots += `<circle class="acc-ring" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${acc.toFixed(1)}" stroke="${c}"/>`;
+          dots += marker(FW_SHAPE[g?.shape] || 'circle', sx, sy, isSel ? 8 : 6, `class="pt rec${isSel ? ' sel' : ''}" fill="${c}"`);
+        } else dots += marker(shape, sx, sy, isSel ? 8 : 6, `class="pt rec${isSel ? ' sel' : ''}" fill="${colour}"`);
         if (k > 6) labels += `<text class="pt-label" x="${(sx + 9).toFixed(1)}" y="${(sy + 4).toFixed(1)}">${esc(TYPES[t].prefix + r.number)}</text>`;
       }
     }

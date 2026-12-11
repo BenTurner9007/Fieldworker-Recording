@@ -5,12 +5,12 @@
 // Field options:
 //   key, label, type (text|textarea|number|select|date|time|checkbox|ref)
 //   refType (for ref: which register the number must come from, e.g. 'intervention')
-//   options (for select), hint, required, wide (span full width), showIf(record)
+//   options (for select; groups: [[heading, options]…] shows them in headed groups), hint, required, wide (span full width), showIf(record)
 //   hidden (kept on the record and in the database/QGIS, but not shown on the form)
 //   list (text: suggestions from a datalist the form builds, e.g. 'area-list';
 //         a VOCAB list also shows whether the value is a listed term)
 //
-// Type options: view (database view name, default fw_<plural>), hasImages, check(r) (quality prompts at save: a list
+// Type options: view (database view name, default fw_<plural>), projectTypes (only shown for these project types), hasImages, check(r) (quality prompts at save: a list
 // of things worth a second look), history (fields whose earlier values are
 // kept in interpretationHistory when they change), runField (numbers run
 // separately per value of this field, e.g. per camera), uniqueKey(r) (what
@@ -66,6 +66,28 @@ const common = {
   date: { key: 'date', label: 'Date', type: 'date' },
   notes: { key: 'notes', label: 'Notes', type: 'textarea', wide: true },
 };
+
+// Fieldwalking find types (FISH thesaurus preferred terms, in sentence case),
+// grouped by material class. The groups set each type's colour and marker shape
+// in the QGIS style (tools/make-fieldwalking.mjs → supabase/fieldwalking.sql).
+// CHECK against the current FISH Archaeological Objects Thesaurus
+// (heritage-standards.org.uk) before relying on them; edit here to add or rename,
+// then re-run the tool so QGIS gets matching categories.
+export const FIELDWALK_GROUPS = [
+  { group: 'Worked flint', colour: '#0072b2', shape: 'triangle',
+    types: ['Flake', 'Blade', 'Bladelet', 'Core', 'Scraper', 'Arrowhead', 'Microlith', 'Axehead', 'Hammerstone'] },
+  { group: 'Burnt flint', colour: '#56b4e9', shape: 'triangle', types: ['Burnt flint'] },
+  { group: 'Pottery', colour: '#d55e00', shape: 'circle', types: ['Sherd'] },
+  { group: 'Ceramic building material', colour: '#e69f00', shape: 'square', types: ['Brick', 'Roof tile', 'Floor tile'] },
+  { group: 'Clay tobacco pipe', colour: '#cc79a7', shape: 'pentagon', types: ['Tobacco pipe'] },
+  { group: 'Metalwork', colour: '#555555', shape: 'diamond', types: ['Coin', 'Token', 'Jetton', 'Buckle', 'Brooch', 'Button', 'Nail', 'Horseshoe'] },
+  { group: 'Glass', colour: '#009e73', shape: 'star', types: ['Bottle'] },
+  { group: 'Worked stone', colour: '#8c6d46', shape: 'hexagon', types: ['Quern', 'Whetstone'] },
+  { group: 'Industrial', colour: '#111111', shape: 'cross_fill', types: ['Slag'] },
+  { group: 'Other', colour: '#999999', shape: 'circle', types: ['Spindle whorl', 'Loomweight', 'Other (describe)'] },
+];
+export const FIELDWALK_TYPES = FIELDWALK_GROUPS.flatMap((g) => g.types);
+export const fieldwalkGroup = (t) => FIELDWALK_GROUPS.find((g) => g.types.includes(t));
 
 export const TYPES = {
   trench: {
@@ -207,6 +229,32 @@ export const TYPES = {
       { key: 'period', label: 'Period (field ID)', type: 'text', list: 'period-list' },
       { key: 'bagged', label: 'Bagged & labelled', type: 'checkbox' },
       { key: 'description', label: 'Description', type: 'textarea', wide: true },
+      common.recorder, common.date,
+    ],
+  },
+
+  // Fieldwalking: one point per find (or cluster), position from the phone's GPS.
+  // Only shown when the project type is Fieldwalking.
+  fieldwalk: {
+    label: 'Fieldwalking find',
+    plural: 'Fieldwalking finds',
+    view: 'fw_fieldwalking_finds',
+    prefix: 'FW',
+    startNumber: 1,
+    blockSize: 100,
+    projectTypes: ['Fieldwalking'],
+    summary: (r) => [r.findType, r.quantity > 1 && `× ${r.quantity}`, r.location?.accuracy != null && `± ${Math.round(r.location.accuracy)} m`].filter(Boolean).join(' — '),
+    check: (r) => [
+      !r.location && 'No GPS position: tap “Take position” at the find',
+      r.location?.accuracy > 10 && `GPS accuracy is only ± ${Math.round(r.location.accuracy)} m (try again standing still in the open)`,
+      r.findType === 'Other (describe)' && !(r.description || '').trim() && 'Find type is “Other”: say what it is in the description',
+    ].filter(Boolean),
+    fields: [
+      { key: 'findType', label: 'Find type', type: 'select', required: true, options: FIELDWALK_TYPES,
+        groups: FIELDWALK_GROUPS.map((g) => [g.group, g.types]) },
+      { key: 'quantity', label: 'Quantity', type: 'number', required: true, hint: '1' },
+      { key: 'description', label: 'Description', type: 'textarea', wide: true, hint: 'e.g. secondary flake, patinated; rim sherd, shelly fabric' },
+      { key: 'location', label: 'Position (GPS)', type: 'gps', hint: 'Taken automatically. Stand at the find until it settles, ideally ± 5 m or better.' },
       common.recorder, common.date,
     ],
   },
@@ -386,7 +434,7 @@ export const PROJECT_FIELDS = [
   { key: 'name', label: 'Site name', type: 'text', required: true, wide: true },
   { key: 'client', label: 'Client', type: 'text' },
   { key: 'projectType', label: 'Project type', type: 'select',
-    options: ['Evaluation', 'Excavation', 'Strip, map & sample', 'Watching brief', 'Test pitting', 'Building recording', 'Other'] },
+    options: ['Evaluation', 'Excavation', 'Strip, map & sample', 'Watching brief', 'Test pitting', 'Fieldwalking', 'Building recording', 'Other'] },
   { key: 'ngr', label: 'Central NGR', type: 'text', hint: 'e.g. SP 12345 67890' },
   { key: 'her', label: 'HER / Planning ref.', type: 'text' },
   { key: 'supervisor', label: 'Site supervisor', type: 'text' },
