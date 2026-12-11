@@ -112,7 +112,20 @@ select
   -- optional Munsell readings, and an approximate screen colour for shading plans in QGIS (supabase/munsell.sql)
   nullif(r.data ->> 'munsell', '') as munsell,
   nullif(r.data ->> 'munsell2', '') as munsell_2,
-  public.fw_munsell_hex(r.data ->> 'munsell') as munsell_hex
+  public.fw_munsell_hex(r.data ->> 'munsell') as munsell_hex,
+  -- skeletons (shown on the form when Type is Skeleton); bones_present is the
+  -- list tapped on the skeleton diagram, bones_count how many of its 33 parts
+  nullif(r.data ->> 'bodyPosition', '') as body_position,
+  nullif(r.data ->> 'headAt', '') as head_at,
+  nullif(r.data ->> 'arms', '') as arms,
+  nullif(r.data ->> 'legs', '') as legs,
+  nullif(r.data ->> 'bonesPresent', '') as bones_present,
+  case when nullif(trim(r.data ->> 'bonesPresent'), '') is not null then
+    (select count(*) from regexp_split_to_table(trim(r.data ->> 'bonesPresent'), '\s*[,;]\s*') b where b <> '')::int end as bones_count,
+  nullif(r.data ->> 'skelCompleteness', '') as skel_completeness,
+  nullif(r.data ->> 'skelPreservation', '') as skel_preservation,
+  nullif(r.data ->> 'ageGroup', '') as age_group,
+  nullif(r.data ->> 'burialEvidence', '') as burial_evidence
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
 where r.type = 'context' and not r.deleted and not p.deleted;
