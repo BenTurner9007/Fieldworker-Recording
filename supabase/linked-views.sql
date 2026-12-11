@@ -51,7 +51,7 @@ declare
   skip constant text[] := array['id', 'site_code', 'number', 'geom', 'latitude', 'longitude', 'easting',
     'northing', 'synced_at', 'grid_ref', 'gps_accuracy_m'];
   r record; c record;
-  t text[]; tname text; vname text; key text; alias text; outname text; gcol text; gtype text;
+  t text[]; tname text; vname text; key text; ctxkey text; alias text; outname text; gcol text; gtype text;
   layer_cols text[]; used text[]; joined text[]; joined_views text[]; sel text[]; joins text[]; src text; cols_expr text;
   built text[] := '{}';
 begin
@@ -84,7 +84,7 @@ begin
     if not layer_cols && array['find_no', 'sample_no', 'drawing_no', 'context_no', 'intervention_no', 'feature_no', 'trench_no', 'area_no'] then
       continue;
     end if;
-    used := layer_cols; joined := '{}'; joined_views := '{}'; sel := array['s.*']; joins := '{}';
+    used := layer_cols; joined := '{}'; joined_views := '{}'; sel := array['s.*']; joins := '{}'; ctxkey := null;
     src := format('gis.%I', r.tab);
 
     -- Slots: one copy of the shape for each context dug in it (the slot's own
@@ -142,6 +142,7 @@ begin
         'left join lateral (select * from fw_private.%I a where a.site_code = s.site_code and gis.fw_bare(a.number::text) = gis.fw_bare(%s) '
         'order by a.updated_at desc nulls last limit 1) %I on true', vname, key, alias);
       joined := joined || alias; joined_views := joined_views || vname;
+      if tname = 'context' then ctxkey := key; end if;
       outname := tname || '_recorded';
       if not outname = any(used) then sel := sel || format('(%I.id is not null) as %I', alias, outname); used := used || outname; end if;
 
@@ -154,6 +155,14 @@ begin
         used := used || outname;
       end loop;
     end loop;
+
+    -- The app's context record drawn as a paper-style sheet, for the "Context sheet"
+    -- form tab (gis.fw_linked_form): plain HTML a QGIS Text widget can show
+    if r.tab in ('context_labels', 'excavated_slots') and 'a_context' = any(joined)
+       and to_regprocedure('gis.fw_context_sheet_rich(jsonb,text)') is not null and not 'context_sheet' = any(used) then
+      sel := sel || format('gis.fw_context_sheet_rich(case when a_context.id is null then null else to_jsonb(a_context) end, %s) as context_sheet', ctxkey);
+      used := used || 'context_sheet'::text;
+    end if;
 
     -- Bulk finds: matched on context and finds type, totalled over the bags
     if r.tab = 'bulk_finds' and layer_cols @> array['context_no', 'finds_type'] and to_regclass('fw_private.fw_bulk_finds') is not null then
@@ -222,22 +231,25 @@ revoke all on function gis.fw_build_linked_views() from public;
 
 -- ---- Extra form tabs on some linked layers --------------------------------------
 -- context_labels_linked and excavated_slots_linked get a first tab, "Context
--- sheet": the app record laid out like a paper sheet (supabase/context-sheet-form.sql,
--- built from qgis/context-sheet-form.html). The layer's own form moves to a second
--- tab, "Survey fields". Applied each time the linked styles are copied.
+-- sheet": the app record laid out like a paper sheet. The database draws it
+-- (the context_sheet column, gis.fw_context_sheet_rich in context-sheet-render.sql)
+-- and a QGIS Text widget shows it, so it works in QGIS 3.30+ and in QGIS 4, which
+-- has no web engine for HTML widgets. The layer's own form moves to a second tab,
+-- "Survey fields". Applied each time the linked styles are copied.
 create or replace function gis.fw_linked_form(tab text, qml text) returns text
 language plpgsql stable as $fn$
-declare html text; a int; b int; cont text;
+declare a int; b int; cont text;
 begin
   if qml is null or tab not in ('context_labels_linked', 'excavated_slots_linked')
-     or to_regprocedure('gis.fw_context_sheet_html()') is null then return qml; end if;
-  execute 'select gis.fw_context_sheet_html()' into html;
-  html := replace(replace(replace(replace(html, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '"', '&quot;');
+     or not exists (select 1 from information_schema.columns
+                    where table_schema = 'gis' and table_name = tab and column_name = 'context_sheet') then return qml; end if;
   cont := '<attributeEditorContainer name="Context sheet" showLabel="1" groupBox="0" type="Tab" columnCount="1"'
     || ' visibilityExpressionEnabled="0" visibilityExpression="" collapsed="0" collapsedExpressionEnabled="0" collapsedExpression=""'
     || ' backgroundColor="" horizontalStretch="0" verticalStretch="0">'
-    || '<attributeEditorHtmlElement name="Context sheet" showLabel="0" horizontalStretch="0" verticalStretch="1">'
-    || html || '</attributeEditorHtmlElement></attributeEditorContainer>';
+    || '<attributeEditorTextElement name="Context sheet" showLabel="0" horizontalStretch="0" verticalStretch="0">'
+    || '<labelStyle overrideLabelColor="0" labelColor="0,0,0,255" overrideLabelFont="0">'
+    || '<labelFont bold="0" style="" italic="0" strikethrough="0" description="Sans Serif,9,-1,5,50,0,0,0,0,0" underline="0"/>'
+    || '</labelStyle>[% "context_sheet" %]</attributeEditorTextElement></attributeEditorContainer>';
   a := strpos(qml, '<attributeEditorForm>');
   b := strpos(qml, '</attributeEditorForm>');
   if a > 0 and b > a then

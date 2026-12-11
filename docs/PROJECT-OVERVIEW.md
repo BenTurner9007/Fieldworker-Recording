@@ -678,7 +678,7 @@ Other points:
 - **Releases.** Bump `const VERSION` in `sw.js` on every change (now **v46**). New JS files must be added to the service worker's `FILES` list (e.g. `helpers.js`). Installed apps pick up the new cache on the next launch, and the update prompt offers a reload.
 - **Local run:** `python3 -m http.server 8000`. There is no build step.
 - **Database changes** are kept as idempotent SQL files in `supabase/` and applied in the Supabase SQL editor or as migrations.
-  - **Order for a new database:** `schema.sql` → `views.sql` → `linked-views.sql` → `site-plan.sql` → `gis-edit.sql` → `gis-fid.sql` → `site-boundary.sql` → `qfield-login.sql` → `site-diary.sql` → `context-labels.sql` (plus `gis-tidy.sql` / `gis-forms-dec26.sql` for an existing survey).
+  - **Order for a new database:** `schema.sql` → `views.sql` → `linked-views.sql` → `site-plan.sql` → `gis-edit.sql` → `gis-fid.sql` → `site-boundary.sql` → `qfield-login.sql` → `site-diary.sql` → `context-labels.sql` → `context-sheet-render.sql` → `context-sheets.sql` → `context-sheets-style.sql` (plus `gis-tidy.sql` / `gis-forms-dec26.sql` for an existing survey).
 - **Testing.**
   - **Browser:** headless Chromium (Playwright) against a local server with a **fake Supabase** client. Each feature is tested end-to-end with no page errors. Examples:
     - matrix layout;

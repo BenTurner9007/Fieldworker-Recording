@@ -3,10 +3,15 @@
 Two ways to see an app context record laid out like a traditional paper context sheet.
 Both are read only: edit records in the app.
 
+Works in **QGIS 3.30 or later, including QGIS 4**. Nothing needs a web browser engine
+(QGIS 4.0 and 4.2 have none for forms or print layouts): the database draws the sheet and
+the matrix, and QGIS shows them with a Text widget, labels and pictures.
+
 ## 1. On the feature form
 
 `context_labels_linked` and `excavated_slots_linked` open on a **Context sheet** tab.
 If you don't see it, re-add the layer or use Layer Properties → Style → Load Style → From database.
+The sheet comes from the layer's `context_sheet` column, so it updates as soon as the app syncs.
 
 ## 2. Printed A4 sheets (one page per context)
 
@@ -22,7 +27,7 @@ If you don't see it, re-add the layer or use Layer Properties → Style → Load
    Untick *Export as single file* to get one PDF per context, named
    `context_sheet_<site>_<context>.pdf`.
 
-A long record carries on onto a second page.
+Long text gets a smaller font so it fits its box. Each sheet is one page.
 
 ### The location plan
 
@@ -51,19 +56,20 @@ behind it: `excavated_slots`, `trench_location`, `limit_of_excavation`, a basema
 
 ## Changing the design
 
-Both use one design, `context-sheet-form.html`; the matrix box is `context-matrix.html`.
-After editing either:
-
-```bash
-node tools/make-sheet-form.mjs
-```
-
-Then run `supabase/context-sheet-form.sql` in Supabase for the form tab, and rebuild the
-A4 template with PyQGIS. That also rewrites `supabase/context-sheets-style.sql`, the red-outline style, so
-run that in Supabase too if you changed the style (`xvfb-run -a` on a machine with no screen):
+**Printed sheet:** open the layout and move or resize the boxes in the layout designer. Each
+box is a group named after its caption (Items panel). The boxes for each context type (deposit,
+cut, masonry, skeleton) sit on top of each other in the same space; only the one for the sheet's
+context type prints. Or change `tools/make-sheet-layout.py` and rebuild the template with PyQGIS.
+That also rewrites `supabase/context-sheets-style.sql`, the red-outline style, so run that in
+Supabase too if you changed the style (`xvfb-run -a` on a machine with no screen):
 
 ```bash
 python3 tools/make-sheet-layout.py --test /tmp/sheets
 ```
 
 `--test` also exports a four-page sample PDF to check the layout. The sample uses made-up shapes, and its fourth sheet has no location.
+
+**Form tab and matrix:** these are drawn in the database by `supabase/context-sheet-render.sql`
+(`gis.fw_context_sheet_rich` for the form, `gis.fw_matrix_svg` for the matrix). Change it, run it
+in Supabase, then run `select gis.fw_build_linked_views();` to rebuild the layers. The form uses
+plain HTML tables only, because QGIS's Text widget shows Qt rich text, not a full web page.
