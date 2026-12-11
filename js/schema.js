@@ -16,7 +16,8 @@
 // separately per value of this field, e.g. per camera), uniqueKey(r) (what
 // must be unique, default the number), numberLabel / numberHint, blockSize (default size
 // of a number block for this register; 0 = no blocks), noNumber (no register number of its own: the
-// record is known by name(r) instead, and keeps a hidden internal number).
+// record is known by name(r) instead, and keeps a hidden internal number), noNew (records
+// aren't made from a blank form, e.g. walks, which are started from the Records page).
 
 export const CONTEXT_TYPES = ['Cut', 'Fill', 'Layer', 'Deposit', 'Masonry', 'Timber', 'Skeleton', 'Other'];
 
@@ -255,7 +256,34 @@ export const TYPES = {
       { key: 'quantity', label: 'Quantity', type: 'number', required: true, hint: '1' },
       { key: 'description', label: 'Description', type: 'textarea', wide: true, hint: 'e.g. secondary flake, patinated; rim sherd, shelly fabric' },
       { key: 'location', label: 'Position (GPS)', type: 'gps', hint: 'Taken automatically. Stand at the find until it settles, ideally ± 5 m or better.' },
+      { key: 'area', label: 'Field / area', type: 'text', list: 'area-list', hint: 'Filled in from the fieldwalking areas in QGIS' },
       common.recorder, common.date,
+      { key: 'walkId', label: 'Walk', type: 'text', hidden: true },
+    ],
+  },
+
+  // Walked routes: logged by the phone's GPS (js/walk.js). Started from the Records
+  // page, not from a form; the form shows the route and takes notes.
+  walk: {
+    label: 'Walk',
+    plural: 'Walked routes',
+    view: 'fw_walks',
+    prefix: '',
+    startNumber: 1,
+    noNumber: true,
+    noNew: true, // started with "Start walk", not a blank form
+    blockSize: 0,
+    projectTypes: ['Fieldwalking'],
+    name: (r) => `${r.number} · ${niceDate(r.date)}`,
+    sort: (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.startTime || '').localeCompare(String(a.startTime || '')),
+    summary: (r) => [r.active && '● in progress', r.recorder, r.startTime && `${r.startTime}${r.endTime ? `–${r.endTime}` : ''}`, walkLength(r.track)].filter(Boolean).join(' — '),
+    fields: [
+      { key: 'track', label: 'Route', type: 'track', wide: true },
+      { key: 'recorder', label: 'Walker', type: 'text', required: true },
+      { key: 'date', label: 'Date', type: 'date', required: true },
+      { key: 'startTime', label: 'Started', type: 'time' },
+      { key: 'endTime', label: 'Finished', type: 'time' },
+      { key: 'notes', label: 'Notes', type: 'textarea', wide: true, hint: 'e.g. stopped early for rain; skirted the wet corner' },
     ],
   },
 
@@ -376,6 +404,38 @@ export const TYPES = {
     ],
   },
 
+  // Walk conditions: what the ground and light were like, per field per day
+  // (what affects how many finds are seen). Like the site diary.
+  conditions: {
+    label: 'Walk conditions',
+    plural: 'Walk conditions',
+    view: 'fw_walk_conditions',
+    group: 'site',
+    projectTypes: ['Fieldwalking'],
+    prefix: '',
+    startNumber: 1,
+    noNumber: true,
+    blockSize: 0,
+    name: (r) => `${niceDate(r.date)}${r.area ? ` · ${r.area}` : ''}`,
+    sort: (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.time || '').localeCompare(String(a.time || '')),
+    summary: (r) => [r.surface, r.weathering, r.light, r.visibility !== '' && r.visibility != null && `${r.visibility}% visible`, r.recorder].filter(Boolean).join(' — '),
+    fields: [
+      { key: 'date', label: 'Date', type: 'date', required: true },
+      { key: 'time', label: 'Time', type: 'time' },
+      { key: 'area', label: 'Field / area', type: 'text', list: 'area-list', hint: 'Filled in from where you are' },
+      { key: 'recorder', label: 'Recorded by', type: 'text', required: true },
+      { key: 'surface', label: 'Ground surface', type: 'select', wide: true,
+        options: ['Freshly ploughed', 'Ploughed and weathered', 'Harrowed / drilled', 'Rolled', 'Emerging crop', 'Stubble', 'Grass / pasture', 'Other'] },
+      { key: 'weathering', label: 'Weathering since cultivation', type: 'select', wide: true,
+        options: ['Not weathered', 'Lightly weathered', 'Well weathered', 'Crusted / capped'] },
+      { key: 'moisture', label: 'Soil moisture', type: 'select', options: ['Dry', 'Damp', 'Wet', 'Waterlogged', 'Frozen'] },
+      { key: 'light', label: 'Light', type: 'select', wide: true, options: ['Bright sun', 'Bright overcast', 'Dull overcast', 'Low sun', 'Poor / dusk'] },
+      { key: 'visibility', label: 'Surface visible (%)', type: 'number', hint: 'e.g. 80' },
+      { key: 'weather', label: 'Weather', type: 'select', options: ['Dry', 'Sunny', 'Overcast', 'Showers', 'Heavy rain', 'Windy', 'Frost / snow'] },
+      { key: 'notes', label: 'Notes', type: 'textarea', wide: true, hint: 'e.g. rain overnight washed the surface; low sun from the south-west; headland not walked' },
+    ],
+  },
+
   staff: {
     label: 'Staff log',
     plural: 'Staff log',
@@ -414,6 +474,11 @@ export function niceDate(d) {
   const t = new Date(`${d}T12:00:00`);
   return isNaN(t) ? String(d) : t.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 }
+const walkLength = (t) => {
+  let m = 0;
+  for (const s of t?.segs || []) for (let i = 1; i < s.length; i++) m += Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]);
+  return m ? (m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${Math.round(m)} m`) : '';
+};
 const clip = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + '…' : s || '');
 
 /** Hours worked by one person: out − in − the log's unpaid break. */
@@ -432,7 +497,7 @@ export function staffTotals(r) {
 // Project types that only use some registers: everything else is hidden on those
 // projects (records already made stay in the project and its exports' backup).
 export const PROJECT_REGISTERS = {
-  Fieldwalking: ['fieldwalk', 'diary', 'staff'],
+  Fieldwalking: ['fieldwalk', 'walk', 'conditions', 'diary', 'staff'],
 };
 
 export const PROJECT_FIELDS = [
@@ -445,6 +510,8 @@ export const PROJECT_FIELDS = [
   { key: 'her', label: 'HER / Planning ref.', type: 'text' },
   { key: 'supervisor', label: 'Site supervisor', type: 'text' },
   { key: 'startDate', label: 'Start date', type: 'date' },
+  { key: 'lookWidth', label: 'Look width each side (m)', type: 'number', hint: '1',
+    showIf: (p) => p.projectType === 'Fieldwalking' },
 ];
 
 /** How a record is named on screen: "SF12", "Context 1001 · Pottery"… */

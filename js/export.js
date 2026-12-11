@@ -18,14 +18,21 @@ export function relationshipText(r) {
     .join('; ');
 }
 
-function flatten(record, type) {
+// Length of a walked route in metres (gaps between its sections not counted)
+const walkMetres = (t) => (t?.segs || []).reduce((m, s) => m + s.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - s[i - 1][0], p[1] - s[i - 1][1]) : 0), 0), 0);
+
+function flatten(record, type, walks = {}) {
   const def = TYPES[type];
-  const row = def.noNumber ? {} : { number: def.prefix + record.number };
+  const row = def.noNumber ? (type === 'walk' ? { walk: record.number } : {}) : { number: def.prefix + record.number };
   for (const f of def.fields) {
     if (f.type === 'gps') { // position as separate columns (EPSG:27700 for QGIS / ArcGIS "XY table to point")
       const p = record[f.key] || {};
       Object.assign(row, { easting: p.easting, northing: p.northing, grid_ref: p.gridRef, gps_accuracy_m: p.accuracy, latitude: p.lat, longitude: p.lon, gps_time: p.at });
-    } else row[f.key] = f.type === 'sketch' ? (record[f.key]?.s?.length ? 'drawn' : '') : record[f.key];
+    } else if (f.type === 'track') { // the route itself is in QGIS (walked_routes): here its length
+      const t = record[f.key];
+      Object.assign(row, { length_m: Math.round(walkMetres(t)), sections: (t?.segs || []).filter((s) => s.length > 1).length, look_width_m: t?.lookWidth ?? '' });
+    } else if (f.key === 'walkId') row.walk = walks[record.walkId] || '';
+    else row[f.key] = f.type === 'sketch' ? (record[f.key]?.s?.length ? 'drawn' : '') : record[f.key];
   }
   if (type === 'context') row.relationships = relationshipText(record);
   if (def.history) row.interpretation_history = (record.interpretationHistory || [])
@@ -36,8 +43,9 @@ function flatten(record, type) {
 
 function columns(type) {
   const def = TYPES[type];
-  const cols = [...(def.noNumber ? [] : ['number']), ...def.fields.flatMap((f) => (f.type === 'gps'
-    ? ['easting', 'northing', 'grid_ref', 'gps_accuracy_m', 'latitude', 'longitude', 'gps_time'] : [f.key]))];
+  const cols = [...(def.noNumber ? (type === 'walk' ? ['walk'] : []) : ['number']), ...def.fields.flatMap((f) => (f.type === 'gps'
+    ? ['easting', 'northing', 'grid_ref', 'gps_accuracy_m', 'latitude', 'longitude', 'gps_time']
+    : f.type === 'track' ? ['length_m', 'sections', 'look_width_m'] : f.key === 'walkId' ? ['walk'] : [f.key]))];
   if (type === 'context') cols.push('relationships');
   if (def.history) cols.push('interpretation_history');
   cols.push('updated');
@@ -60,8 +68,9 @@ export async function registerCSV(project, type) {
   }
   const cols = columns(type);
   const lines = [cols.join(',')];
+  const walks = type === 'fieldwalk' ? Object.fromEntries((await db.records(project.id, 'walk')).map((w) => [w.id, w.number])) : {};
   for (const r of records) {
-    const row = flatten(r, type);
+    const row = flatten(r, type, walks);
     lines.push(cols.map((c) => csvCell(row[c])).join(','));
   }
   return lines.join('\r\n');

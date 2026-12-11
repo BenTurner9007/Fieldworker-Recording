@@ -6,6 +6,7 @@ import { db } from './db.js';
 import { TYPES, recName, bulkSurveyType, bulkMaterialFor, fieldwalkGroup } from './schema.js';
 import { wgs84ToBNG } from './osgb.js';
 import * as sync from './sync.js';
+import * as walk from './walk.js';
 import { shapeFields } from './shape-fields.js';
 import { symbolFor, drawSymbol, styleColour, mainColour, evalLabel, drawLabel } from './qgis-style.js';
 
@@ -30,6 +31,7 @@ const LOOK = {
   bulk_finds:                    { label: 'Bulk finds (survey)', colour: '#b45309', tag: 'context_no' },
   enviro_samples:                { label: 'Samples (survey)', colour: '#a16207', tag: 'sample_no' },
   ground_control_points:         { label: 'Control points', colour: '#dc2626', tag: 'point_no' },
+  fieldwalking_areas:            { label: 'Fieldwalking areas', colour: '#23693c', outline: true, tag: 'area_no' },
 };
 const PALETTE = ['#4f46e5', '#db2777', '#059669', '#d97706', '#0284c7', '#7c3aed'];
 const ORDER = Object.keys(LOOK);
@@ -51,6 +53,7 @@ const CVD_LOOK = {
   levels: { colour: OI.black, shape: 'circle' }, context_labels: { colour: OI.grey, shape: 'circle' }, drawing_points: { colour: OI.pink, shape: 'circle' },
   small_finds: { colour: OI.blue, shape: 'triangle' }, bulk_finds: { colour: OI.orange, shape: 'square' },
   enviro_samples: { colour: OI.green, shape: 'diamond' }, ground_control_points: { colour: OI.red, shape: 'plus' },
+  fieldwalking_areas: { colour: OI.black, dash: '6 3' },
 };
 const CVD_PALETTE = [OI.sky, OI.pink, OI.green, OI.orange, OI.blue, OI.red];
 const POINT_LAYERS_CVD = [
@@ -198,7 +201,9 @@ export async function renderPlan($el, ctx) {
     layers: [],
     // App records with their own GPS point (fieldwalking finds); everything else is positioned by the QGIS / QField layers
     points: records.filter((r) => !r.deleted && Number.isFinite(r.location?.easting) && Number.isFinite(r.location?.northing) && r.type === 'fieldwalk'),
-    show: Object.fromEntries(POINT_LAYERS.map(([t]) => ['rec:' + t, t !== 'photo'])),
+    // Walked routes (fieldwalking): everyone's, drawn as strips the look width each side
+    walks: records.filter((r) => !r.deleted && r.type === 'walk' && r.track?.segs?.some((sg) => sg.length > 1)),
+    show: { ...Object.fromEntries(POINT_LAYERS.map(([t]) => ['rec:' + t, t !== 'photo'])), 'rec:walk': true },
     view: null, // { cx, cy, k } centre in BNG metres, k = pixels per metre
     me: null,
     selected: null,
@@ -233,6 +238,17 @@ export async function renderPlan($el, ctx) {
 
   const counts = {};
   for (const [t] of POINT_LAYERS) counts[t] = state.points.filter((r) => r.type === t).length;
+  // The walk being logged on this phone: its track grows live
+  const liveTrack = (r) => { const w = walk.activeWalk(); return w?.id === r.id ? w.track : r.track; };
+  const syncLive = () => {
+    const w = walk.activeWalk();
+    if (w?.projectId === project.id && !state.walks.some((r) => r.id === w.id)) {
+      const r = records.find((x) => x.id === w.id) || w;
+      state.walks.push(r);
+    }
+  };
+  syncLive();
+  const WALK_COLOUR = () => (cvd() ? OI.green : '#0b8a6a');
 
   // The map fills the space; layers and "find" live in a pull-up panel, and the
   // feature card slides up over the bottom of the map.
@@ -298,7 +314,8 @@ export async function renderPlan($el, ctx) {
         ${swatch(colour, shape)}${esc(label)} <small>${n}</small></label>`;
     document.getElementById('plan-layers').innerHTML =
       state.layers.map((l) => chip('gis:' + l.name, l.label, l.colour, l.feats.length, l.shape)).join('') +
-      POINT_LAYERS.filter(([t]) => counts[t]).map(([t, c, sh]) => chip('rec:' + t, TYPES[t].plural, c, counts[t], sh)).join('');
+      POINT_LAYERS.filter(([t]) => counts[t]).map(([t, c, sh]) => chip('rec:' + t, TYPES[t].plural, c, counts[t], sh)).join('') +
+      (state.walks.length ? chip('rec:walk', TYPES.walk.plural, WALK_COLOUR(), state.walks.length) : '');
     document.querySelectorAll('[data-layer]').forEach((cb) => (cb.onchange = () => {
       state.show[cb.dataset.layer] = cb.checked;
       cb.closest('.chip').classList.toggle('on', cb.checked);
@@ -320,6 +337,9 @@ export async function renderPlan($el, ctx) {
     const want = (key) => (keys ? keys.includes(key) : state.show[key]);
     for (const l of state.layers) if (want('gis:' + l.name)) for (const f of l.feats) {
       x0 = Math.min(x0, f.bbox[0]); y0 = Math.min(y0, f.bbox[1]); x1 = Math.max(x1, f.bbox[2]); y1 = Math.max(y1, f.bbox[3]);
+    }
+    if (want('rec:walk')) for (const r of state.walks) for (const sg of liveTrack(r)?.segs || []) for (const [x, y] of sg) {
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
     }
     for (const r of state.points) if (want('rec:' + r.type)) {
       const { easting: x, northing: y } = r.location, a = Math.min(r.location.accuracy || 0, 50); // keep the GPS accuracy ring in view
@@ -375,6 +395,22 @@ export async function renderPlan($el, ctx) {
     for (let y = Math.ceil(my0 / step) * step; y <= my1; y += step) { const [, sy] = toScreen(0, y); grid += `<line class="grid" x1="0" y1="${sy}" x2="${W}" y2="${sy}"/>`; }
 
     const sel = state.selected;
+    // Walked routes: one translucent layer of strips, so overlaps don't darken and gaps show
+    let swaths = '', walkLines = '';
+    if (state.show['rec:walk'] && state.walks.length) {
+      const wc = WALK_COLOUR();
+      const groups = new Map(); // stroke width → path data
+      for (const r of state.walks) {
+        const tr = liveTrack(r);
+        const d = (tr?.segs || []).filter((sg) => sg.length > 1).map(path).join('');
+        if (!d) continue;
+        const w = Math.max(2 * (Number(tr.lookWidth) || 1) * k, 2).toFixed(1);
+        groups.set(w, (groups.get(w) || '') + d);
+        const isSel = sel?.kind === 'rec' && sel.id === r.id;
+        walkLines += `<path class="walk-line${isSel ? ' sel' : ''}${r.active ? ' live' : ''}" stroke="${wc}" d="${d}"/>`;
+      }
+      swaths = `<g class="swaths" opacity="0.32">${[...groups].map(([w, d]) => `<path d="${d}" stroke="${wc}" stroke-width="${w}"/>`).join('')}</g>`;
+    }
     for (const l of state.layers) {
       if (!state.show['gis:' + l.name]) continue;
       const showTag = l.tag && k > (l.tagZoom ?? (l.small ? 25 : 6));
@@ -477,7 +513,7 @@ export async function renderPlan($el, ctx) {
       <g class="north" transform="translate(${W - 26} 30)"><path d="M0,-16 L8,8 L0,3 L-8,8Z"/><text x="0" y="24" text-anchor="middle">N</text></g>`;
 
     remember();
-    $plan.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">${grid}${hl}${shapes}${lines}${far}${dots}${labels}${me}${furniture}</svg>`;
+    $plan.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">${grid}${swaths}${hl}${shapes}${walkLines}${lines}${far}${dots}${labels}${me}${furniture}</svg>`;
   }
 
   // ---------- tap for details ----------
@@ -499,6 +535,12 @@ export async function renderPlan($el, ctx) {
         const cand = { kind: 'gis', layer: l.name, i: f.i };
         if (!f.pts.length && pxSize(f) < 5) { const [px, py] = toScreen(...bboxMid(f)); near(Math.hypot(px - sx, py - sy), cand); }
         for (const pt of f.pts) { const [px, py] = toScreen(...pt); near(Math.hypot(px - sx, py - sy), cand); }
+      }
+    }
+    if (!best && state.show['rec:walk']) {
+      bestD = 10;
+      for (const r of state.walks) for (const sg of liveTrack(r)?.segs || []) for (let i = 1; i < sg.length; i++) {
+        near(segDist(sx, sy, toScreen(sg[i - 1][0], sg[i - 1][1]), toScreen(sg[i][0], sg[i][1])), { kind: 'rec', id: r.id });
       }
     }
     if (!best) {
@@ -542,10 +584,11 @@ export async function renderPlan($el, ctx) {
     const s = state.selected;
     if (!s) { $info.innerHTML = ''; return; }
     if (s.kind === 'rec') {
-      const r = records.find((x) => x.id === s.id);
+      const r = records.find((x) => x.id === s.id) || state.walks.find((x) => x.id === s.id);
+      if (!r) { $info.innerHTML = ''; return; }
       const d = TYPES[r.type];
-      $info.innerHTML = `<div class="panel plan-card"><h3>${esc(d.label)} ${esc(d.prefix + r.number)}</h3>
-        <p>${esc(d.summary(r) || '—')}</p><a class="btn small" href="${ctx.href(r.type, r.id)}">Open ${esc(d.label.toLowerCase())}</a></div>`;
+      $info.innerHTML = `<div class="panel plan-card"><h3>${esc(d.label)} ${esc(r.type === 'walk' ? r.number : d.prefix + r.number)}</h3>
+        <p>${esc(r.type === 'walk' ? d.summary({ ...r, track: liveTrack(r) }) : d.summary(r) || '—')}</p><a class="btn small" href="${ctx.href(r.type, r.id)}">Open ${esc(d.label.toLowerCase())}</a></div>`;
       return;
     }
     const layer = state.layers.find((l) => l.name === s.layer);
@@ -988,7 +1031,13 @@ export async function renderPlan($el, ctx) {
   };
 
   // Stop GPS when leaving the tab
-  const stop = () => { if (watch != null) navigator.geolocation.clearWatch(watch); window.removeEventListener('hashchange', stop); };
+  const offWalk = walk.onWalk(() => {
+    const n = state.walks.length;
+    syncLive();
+    if (state.walks.length !== n) drawLayerChips();
+    if (state.view) requestDraw();
+  });
+  const stop = () => { if (watch != null) navigator.geolocation.clearWatch(watch); offWalk(); window.removeEventListener('hashchange', stop); };
   window.addEventListener('hashchange', stop);
 
   const planObserver = new ResizeObserver(() => (state.view ? requestDraw() : focusOn() || fit()));

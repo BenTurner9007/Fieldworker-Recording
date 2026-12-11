@@ -75,8 +75,9 @@ export function attachGPS(form, fields, isNew) {
         set({ lat, lon, easting: Math.round(easting * 100) / 100, northing: Math.round(northing * 100) / 100,
           gridRef: toGridRef(easting, northing, 10), accuracy: Math.round(accuracy * 10) / 10, at: new Date().toISOString() });
       }, (err) => {
-        status = err.code === 1 ? 'Location is blocked: allow it for this site in the browser settings' : 'No GPS fix yet';
-        stop();
+        // blocked: give up; no fix yet (or a timeout): keep listening, it often comes
+        status = err.code === 1 ? 'Location is blocked: allow it for this site in the browser settings' : 'No GPS fix yet: keep still in the open';
+        if (err.code === 1) stop(); else show();
       }, { enableHighAccuracy: true, maximumAge: 0, timeout: 60000 });
       show();
     };

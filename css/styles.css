@@ -601,3 +601,28 @@ body.sketching { overflow: hidden; }
 .gps-main { font-size: 1.05rem; overflow-wrap: anywhere; }
 .gps-sub { color: var(--muted); font-size: .85rem; }
 .gps-tools { margin-top: .5rem; }
+
+/* Walked routes (fieldwalking): the bar while a walk is logged, the panel, the route on the plan */
+.walk-bar {
+  position: sticky; top: calc(56px + env(safe-area-inset-top)); z-index: 9;
+  display: flex; align-items: center; gap: .6rem; padding: .4rem 16px; min-height: 44px;
+  background: #e8f5ef; color: #0d3b2c; border-bottom: 1px solid #b7dccb; font-size: .92rem;
+}
+.walk-bar .walk-text { flex: 1; min-width: 0; line-height: 1.25; }
+.walk-bar .walk-text small { display: block; color: #33584a; }
+.walk-dot { width: .85rem; height: .85rem; border-radius: 50%; flex: none; background: #1d6fe0; }
+.walk-bar[data-q="good"] .walk-dot { background: #1a7f37; animation: gps-pulse 1.6s ease-in-out infinite; }
+.walk-bar[data-q="fair"] .walk-dot { background: #d29922; }
+.walk-bar[data-q="poor"] .walk-dot { background: #cf222e; }
+@media (prefers-reduced-motion: reduce) { .walk-bar .walk-dot { animation: none; } }
+body.fullmap.walking .plan-wrap.full { height: calc(100dvh - 56px - 44px - 64px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+.walk-panel { margin-bottom: .8rem; }
+.walk-panel p { margin: 0 0 .6rem; }
+.walk-panel small { display: block; margin-top: .5rem; }
+.track-field .label { font-weight: 700; display: block; margin-bottom: .2rem; }
+.track-field .track-sum { margin: 0; padding: .6rem .75rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.plan .swaths path { fill: none; stroke-linecap: butt; stroke-linejoin: round; }
+.plan .walk-line { fill: none; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.plan .walk-line.sel { stroke-width: 3.5; }
+.plan .walk-line.live { stroke-dasharray: 6 3; }
+:root[data-sun] .walk-bar { background: #fff; color: #000; border-bottom: 2px solid #000; }

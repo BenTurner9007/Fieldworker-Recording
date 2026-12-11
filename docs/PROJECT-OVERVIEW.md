@@ -234,6 +234,34 @@ Pictures show exactly how to label each container:
   - The setup scripts that loop over the `gis` layers only touch base tables, so the view is left alone.
 - **FISH terms:** written from memory, because the thesaurus sites aren't reachable from the build environment. They need checking against the published FISH Archaeological Objects Thesaurus.
 
+### Walked routes, walk conditions and fieldwalking areas (v56, `js/walk.js`)
+
+- **Registers:** `PROJECT_REGISTERS.Fieldwalking` is now `fieldwalk, walk, conditions, diary, staff`.
+  - `walk`: noNumber, with the new `noNew` type option (no ＋ tile, no "New" button or Save & new; `#/…/walk/new` redirects). Walks are started from the panel on the Records page and the Walked routes list.
+  - `conditions`: a diary-like dated form (group 'site'): `area`, `surface`, `weathering`, `moisture`, `light`, `visibility` (%), `weather`, `notes`.
+  - `fieldwalk` gains `area` (text, area-list) and a hidden `walkId`.
+- **Project setting:** `lookWidth` ("Look width each side (m)") in `PROJECT_FIELDS`, with `showIf` (Fieldwalking only). `viewProjectEdit` now applies `showIf`.
+- **Tracking (`js/walk.js`):** a module singleton, so it survives route changes.
+  - `watchPosition` (high accuracy). It skips fixes worse than 15 m and moves under 2 m.
+  - Points are `[e, n, acc, seconds]` in `track.segs`; a new segment starts each time tracking (re)starts.
+  - It saves to IndexedDB every 5 s, merging onto the latest copy of the record, and on hide/pagehide. It syncs every 60 s.
+  - A screen Wake Lock is re-acquired on visibilitychange.
+  - The active walk id is kept in localStorage `fr:walk`; `resumeWalk()` runs at boot.
+  - The sticky `#walk-bar` under the header shows on every page.
+  - Saving the walk form keeps the tracker's latest `track` and `active`. The `track` field type has no `name`, so `readForm` skips it.
+- **Area detection:** `fieldwalkAreaAt()` does a point-in-polygon test on the cached `layers.fieldwalking_areas` (the smallest containing area). It fills `area` when the find's GPS changes, and on a new conditions form (from the walk's last fix, or one `getCurrentPosition`), unless the recorder has typed in it. `areaOptions()` lists the fieldwalking areas too.
+- **Site plan:** `state.walks` holds every walk record. They are drawn as strips in one `<g opacity>` group, `stroke-width = 2 × lookWidth × k` with butt caps, so overlaps don't darken and gaps show. A centre line sits on top (dashed while live). Tapping a line opens the walk. The live track comes from `walk.onWalk()`. Walks have a "Walked routes" chip; `fieldwalking_areas` has a LOOK entry.
+- **GPS field:** transient errors (no fix / timeout) no longer stop the watch; only "blocked" does.
+- **CSV:** walks export `walk, length_m, sections, look_width_m`; finds export `walk` (the walk number) instead of the id. Walks can't be imported.
+- **Database (same generator / `supabase/fieldwalking.sql`):**
+  - The `gis.fieldwalking_areas` base table (MultiPolygon). The site-boundary trigger, edit stamps and qfield_editor grants come from the existing helpers.
+  - `public.fw_fieldwalk_area(site_code, geom)`: security definer, the smallest containing area. The finds views take `area_no` from it, falling back to the app's typed area.
+  - `public.fw_walk_line(track)`: MultiLineString, one part per segment.
+  - The `public.fw_walks` and `public.fw_walk_conditions` export views.
+  - `gis.walked_routes`, `gis.walked_coverage` (`st_buffer(line, look_width, 'endcap=flat join=round')`) and `gis.fieldwalking_area_coverage`.
+  - Default styles via `gis.fw_simple_qml()`.
+  - Tested in a rolled-back transaction: two 80 m passes at 1 m each side in a 1 ha field gave 0.032 ha (3.2%), and the find got area F1 and its walk number.
+
 ### Munsell soil colours (v53, `js/munsell.js`, `supabase/munsell.sql`)
 
 - **Optional fields:** on deposits (Fill, Layer, Deposit), `munsell` and `munsell2` sit alongside the free-text `colour`. They are plain text fields, so CSV export and import, backups and sync need no special handling.
@@ -687,7 +715,8 @@ Other points:
 | `supabase/views.sql` | Generated export views |
 | `supabase/sketches.sql` | Sketch → SVG picture and file-name functions for QGIS (run before views.sql) |
 | `supabase/munsell.sql` | Munsell code → approximate hex colour for QGIS (run before views.sql) |
-| `supabase/fieldwalking.sql` | Fieldwalking export view, `gis.fieldwalking_finds` layer and style (generated) |
+| `supabase/fieldwalking.sql` | Fieldwalking: export views, `gis.fieldwalking_areas`, finds, walked routes, coverage and area-coverage layers and styles (generated) |
+| `js/walk.js` | Walked-route tracking: GPS track, wake lock, walking bar, resume after reload |
 | `supabase/site-diary.sql` | Diary/staff-log views and supervisor policy |
 | `supabase/site-plan.sql` | `fw_site_layers`, `fw_site_styles`, `fw_qgis_symbol` |
 | `supabase/gis-edit.sql` | Edit stamps, `fw_gis_forms`, `fw_update_gis_feature` |

@@ -6,6 +6,8 @@ import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpe
 import { sketchFieldHTML, attachSketches } from './sketch.js';
 import { attachMunsell } from './munsell.js';
 import { gpsFieldHTML, attachGPS } from './gps.js';
+import * as walk from './walk.js';
+import { wgs84ToBNG } from './osgb.js';
 import { registerCSV, projectBackup, importBackup, download, photosZip, sketchesZip } from './export.js';
 import { checkMatrix } from './matrix.js';
 import { IMPORTABLE, csvTemplate, planImport, mergeRow } from './import.js';
@@ -57,6 +59,9 @@ function fieldHTML(f, value) {
       return sketchFieldHTML(f, value);
     case 'gps': // the phone's position and accuracy: js/gps.js
       return gpsFieldHTML(f, value);
+    case 'track': // a walked route (js/walk.js): shown, not edited (no name, so it isn't read back)
+      return `<div class="field wide track-field" data-key="${f.key}"><span class="label">${esc(f.label)}</span>
+        <p class="track-sum">${esc(walk.trackSummary(value))}</p></div>`;
     case 'staff': // list of people on site: drawn and kept in step by staffList()
       return `<fieldset class="field wide staff-field" data-key="${f.key}"><legend>${esc(f.label)}</legend>
         <input type="hidden" id="${id}" name="${f.key}" value="${esc(JSON.stringify(value || []))}">
@@ -261,6 +266,16 @@ async function viewProjectEdit(id) {
       </div>
     </form>`;
   const form = document.getElementById('form');
+  // Fields for some project types only (e.g. the fieldwalking look width)
+  const applyShowIf = () => {
+    const current = readForm(form, PROJECT_FIELDS, { ...project });
+    for (const f of PROJECT_FIELDS.filter((x) => x.showIf)) {
+      const el = form.querySelector(`[data-key="${f.key}"]`);
+      if (el) el.hidden = !f.showIf(current);
+    }
+  };
+  form.addEventListener('change', applyShowIf);
+  applyShowIf();
   form.onsubmit = async (e) => {
     e.preventDefault();
     readForm(form, PROJECT_FIELDS, project);
@@ -316,6 +331,53 @@ async function viewProject(pid, tab) {
   if (tab === 'matrix') return renderMatrix($tab, project, all.filter((r) => r.type === 'context'));
   if (tab === 'plan') return renderPlan($tab, planCtx(project, all, { full: true }));
   renderList($tab, project, tab, all.filter((r) => r.type === tab));
+  if (tab === 'walk') { $tab.insertAdjacentHTML('afterbegin', walkPanel(project)); attachWalkPanel($tab, project); }
+}
+
+// ---------- Walked routes (fieldwalking) ----------
+function walkPanel(project) {
+  const w = walk.activeWalk();
+  const here = w && w.projectId === project.id;
+  return `<div class="panel walk-panel" id="walk-panel">
+    ${here ? `<p><strong>Walking ${esc(w.number)}</strong>: your route is being logged. Finds you record now are tagged with this walk.</p>
+      <button type="button" class="btn danger" id="walk-go" data-act="stop">■ Stop walk</button>`
+    : w ? `<p class="muted">A walk is being logged on another project (${esc(w.number)}). Stop it first.</p>`
+    : `<p>Log the route you walk: it shows on the Site plan with everyone else’s, ${esc(project.lookWidth || 1)} m each side, so gaps are easy to spot.</p>
+      <button type="button" class="btn primary" id="walk-go" data-act="start">▶ Start walk</button>`}
+    <small class="muted">Keep the app open with the screen on while walking: phones stop the GPS for pages in the background.</small>
+  </div>`;
+}
+function attachWalkPanel($el, project) {
+  const btn = $el.querySelector('#walk-go');
+  if (!btn) return;
+  btn.onclick = async () => {
+    try {
+      if (btn.dataset.act === 'stop') {
+        if (!confirm('Stop logging this walk?')) return;
+        const r = await walk.stopWalk();
+        toast(`Walk ${r?.number || ''} saved`);
+      } else {
+        const r = await walk.startWalk(project, { recorder: pref.get('recorder') || cloud.member?.initials || '', initials: me() });
+        toast(`Walk ${r.number} started`);
+      }
+    } catch (err) { toast(err.message, 'err'); }
+    route({ keepScroll: true });
+  };
+}
+window.addEventListener('fw:walk-stopped', (e) => { toast(`Walk ${e.detail?.number || ''} saved`); if (/^#\/p\/[^/]+(\/(records|walk|plan))?$/.test(location.hash)) route({ keepScroll: true }); });
+
+/** The fieldwalking area (area_no) a point lies in: the smallest one containing it. */
+async function fieldwalkAreaAt(project, e, n) {
+  const cache = await db.get('layers', project.siteCode);
+  const pt = { type: 'Point', coordinates: [e, n] };
+  let best = null, bestA = Infinity;
+  for (const f of cache?.layers?.fieldwalking_areas || []) {
+    if (!f.geom || !insideShape(pt, f.geom)) continue;
+    const m = measure(f.geom);
+    const a = Number(m?.area) || 0;
+    if (a < bestA || best == null) { best = f; bestA = a; }
+  }
+  return best ? String(best.props?.area_no ?? best.props?.name ?? '').trim() : '';
 }
 
 // ---------- Backup reminder ----------
@@ -370,6 +432,7 @@ function renderTiles($el, project, counts, records = []) {
       <div><strong>${esc(project.name)}</strong><small>${esc([project.ngr, project.projectType].filter(Boolean).join(' · '))}</small></div>
       <a class="btn" href="#/project/${pid}">Edit</a>
     </div>
+    ${canSee('walk') ? walkPanel(project) : ''}
     ${tiles(Object.entries(TYPES).filter(([t, d]) => !d.group && canSee(t)))}
     <h2 class="sect-title">Site diary &amp; staff</h2>
     ${tiles(Object.entries(TYPES).filter(([t, d]) => d.group === 'site' && canSee(t)))}`;
@@ -377,10 +440,11 @@ function renderTiles($el, project, counts, records = []) {
     return `<ul class="tiles">${list.map(([t, d]) => `
       <li class="tile">
         <a class="tile-main" href="#/p/${pid}/${t}"><span class="tile-n">${counts[t]}</span><span class="tile-l">${esc(d.plural)}</span></a>
-        <a class="tile-add" href="#/p/${pid}/${t}/new" aria-label="New ${esc(d.label.toLowerCase())}">＋</a>
+        ${d.noNew ? '' : `<a class="tile-add" href="#/p/${pid}/${t}/new" aria-label="New ${esc(d.label.toLowerCase())}">＋</a>`}
       </li>`).join('')}
     </ul>`;
   }
+  attachWalkPanel($el, project);
   if (nudge) {
     document.getElementById('nudge-backup').onclick = async () => { await saveBackup(project); document.getElementById('backup-nudge')?.remove(); };
     document.getElementById('nudge-later').onclick = () => {
@@ -584,7 +648,7 @@ function renderList($el, project, type, records) {
       <p>${dupes.map((n) => `<strong>${esc(def.prefix + n)}</strong>`).join(', ')} ${dupes.length === 1 ? 'has' : 'have'} been used more than once
       (probably on two phones while offline). Open each one and renumber one of them.</p></div>`) : ''}
     <div class="row">
-      <a class="btn primary" href="#/p/${project.id}/${type}/new">+ New ${def.label.toLowerCase()}</a>
+      ${def.noNew ? '' : `<a class="btn primary" href="#/p/${project.id}/${type}/new">+ New ${def.label.toLowerCase()}</a>`}
       <input type="search" id="q" placeholder="Search ${def.plural.toLowerCase()}…" aria-label="Search">
     </div>
     ${records.length ? '' : `<div class="empty"><p>No ${def.plural.toLowerCase()} recorded yet.</p></div>`}
@@ -965,6 +1029,7 @@ async function viewRecord(pid, type, rid) {
     location.hash = `#/p/${pid}/records`; return;
   }
   const isNew = rid === 'new';
+  if (isNew && def.noNew) { location.hash = `#/p/${pid}/${type}`; return; }
   const recorder = pref.get('recorder') || cloud.member?.initials || '';
   const run = def.runField ? (pref.get('run:' + type) || '1') : undefined;
   const issue = isNew ? await nextNumber(project, type, run) : null;
@@ -1079,7 +1144,7 @@ async function viewRecord(pid, type, rid) {
 
       <div class="actions sticky">
         ${isNew ? '' : '<button type="button" class="btn danger" id="del">Delete</button>'}
-        <button type="button" class="btn" id="save-new">Save &amp; new</button>
+        ${def.noNew ? '' : '<button type="button" class="btn" id="save-new">Save &amp; new</button>'}
         <button class="btn primary">Save</button>
       </div>
     </form>`;
@@ -1175,6 +1240,32 @@ async function viewRecord(pid, type, rid) {
   if (type === 'photo' || type === 'drawing') contextPicker(form, contexts);
   // GPS position (fieldwalking finds): starts by itself on a new record
   if (def.fields.some((f) => f.type === 'gps')) attachGPS(form, def.fields, isNew);
+  // Fieldwalking: tag a new find with the walk in progress, and fill in the field / area
+  // from the fieldwalking areas drawn in QGIS (until the recorder types their own)
+  if (type === 'fieldwalk' || type === 'conditions') {
+    const w = walk.activeWalk();
+    if (isNew && type === 'fieldwalk' && w?.projectId === pid && field(form, 'walkId')) field(form, 'walkId').value = w.id;
+    const $area = field(form, 'area');
+    let typed = !isNew || !!$area?.value;
+    $area?.addEventListener('input', () => { typed = true; });
+    const fill = async (e, n) => {
+      if (typed || !$area || !Number.isFinite(e)) return;
+      const a = await fieldwalkAreaAt(project, e, n);
+      if (a && !typed) $area.value = a;
+    };
+    if (type === 'fieldwalk') form.addEventListener('change', (ev) => {
+      if (ev.target.name !== 'location') return;
+      try { const p = JSON.parse(ev.target.value || 'null'); if (p) fill(p.easting, p.northing); } catch {}
+    });
+    else if (isNew) {
+      const fix = walk.lastFix();
+      if (fix && Number.isFinite(fix.e)) fill(fix.e, fix.n);
+      else navigator.geolocation?.getCurrentPosition((p) => {
+        const { easting, northing } = wgs84ToBNG(p.coords.latitude, p.coords.longitude);
+        fill(easting, northing);
+      }, () => {}, { enableHighAccuracy: true, maximumAge: 120000, timeout: 30000 });
+    }
+  }
   // Hand-drawn plan and section sketches (interventions)
   if (def.fields.some((f) => f.type === 'sketch')) {
     attachSketches(form, def.fields, (f) => `${project.siteCode} · ${def.label} ${field(form, 'number')?.value || record.number || ''} · ${f.label}`);
@@ -1378,6 +1469,12 @@ async function viewRecord(pid, type, rid) {
         && !confirm(`Worth a second look before saving:\n\n• ${issues.join('\n• ')}\n\nOK saves anyway (you won’t be asked about these again). Cancel goes back to the form.`)) return false;
       if (issues.length) record.qualityAck = ack; else delete record.qualityAck;
     }
+    if (type === 'walk') {
+      // The route belongs to the tracker: keep the latest one, not the copy from when the form opened
+      const live = walk.activeWalk();
+      const latest = live?.id === record.id ? live : await db.get('records', record.id);
+      if (latest) { record.track = latest.track; record.active = latest.active; if (!record.endTime && latest.endTime) record.endTime = latest.endTime; }
+    }
     const siblings = await db.records(pid, type);
     if (type === 'bulk') {
       // One entry per context and finds type: add to the existing bag instead
@@ -1539,7 +1636,7 @@ async function viewRecord(pid, type, rid) {
     e.preventDefault();
     if (await save()) location.hash = backTo;
   };
-  document.getElementById('save-new').onclick = async () => {
+  if (document.getElementById('save-new')) document.getElementById('save-new').onclick = async () => {
     if (!(await save())) return;
     // Next bulk find from the same context: keep the context filled in
     if (type === 'bulk') try { sessionStorage.setItem('fw:prefill', JSON.stringify({ type, fields: { context: record.context, intervention: record.intervention } })); } catch {}
@@ -1667,6 +1764,10 @@ async function staffList(form, pid, type, record) {
 async function areaOptions(project) {
   const opts = new Map();
   const cache = await db.get('layers', project.siteCode);
+  for (const f of cache?.layers?.fieldwalking_areas || []) {
+    const a = String(f.props?.area_no ?? '').trim();
+    if (a && !opts.has(a)) opts.set(a, `${a}${f.props?.name ? ` ${f.props.name}` : ''} (fieldwalking area)`);
+  }
   for (const f of cache?.layers?.limit_of_excavation || []) {
     const a = String(f.props?.area_no ?? '').trim();
     if (a && !opts.has(a)) opts.set(a, `Area ${a} (limit of excavation${f.props?.area_m2 ? `, ${Math.round(f.props.area_m2)} m²` : ''})`);
@@ -1964,6 +2065,7 @@ window.addEventListener('error', (e) => toast(`Error: ${e.message}`, 'err'));
 
 window.addEventListener('hashchange', () => route());
 sync.initCloud().finally(() => route());
+walk.resumeWalk().catch(() => {});
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   const hadWorker = !!navigator.serviceWorker.controller;
