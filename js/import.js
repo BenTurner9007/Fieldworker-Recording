@@ -88,7 +88,9 @@ function parseRelationships(text, problems) {
 
 /** Turn one cell into a field value. Returns undefined for an empty cell. */
 function cellValue(f, raw, problems) {
-  const v = String(raw ?? '').trim();
+  let v = String(raw ?? '').trim();
+  // Undo the ' that OpenTrowel's CSV export adds in front of =, +, - and @ to stop Excel formulas.
+  if (/^'[=+\-@]/.test(v)) v = v.slice(1);
   if (v === '') return undefined;
   switch (f.type) {
     case 'checkbox':

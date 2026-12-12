@@ -8,7 +8,9 @@ import { sketchData, sketchFileName, sketchPNGBlob } from './sketch.js';
 function csvCell(v) {
   if (v === undefined || v === null) return '';
   if (typeof v === 'boolean') v = v ? 'Y' : 'N';
-  const s = String(v);
+  let s = String(v);
+  // A cell starting with = + - @ would run as a formula in Excel. Put ' in front, unless it is just a number.
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s) && !/^[+-]?\d+(\.\d+)?$/.test(s.trim())) s = "'" + s;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
@@ -212,21 +214,39 @@ export async function projectBackup(project, { includePhotos = true } = {}) {
 }
 
 export async function importBackup(text) {
-  const data = JSON.parse(text);
+  let data;
+  try { data = JSON.parse(text); } catch { throw new Error('This is not an OpenTrowel backup file.'); }
   if (!['fieldworker-recording', 'opentrowel'].includes(data.app) || !data.project) throw new Error('This is not an OpenTrowel backup file.');
+  const records = data.records || [];
+  const fileList = data.files || [];
+  if (!data.project.id || !Array.isArray(records) || !Array.isArray(fileList) || records.some((r) => !r || !r.id)) {
+    throw new Error('This backup file is damaged, so nothing was imported.');
+  }
+  // Decode every photo first. If one is damaged, stop before anything is written,
+  // so a failed import never leaves a half-restored project behind.
+  const blobs = [];
+  for (const f of fileList) {
+    try {
+      if (!f || !f.id || !/^data:/.test(f.data || '')) throw new Error();
+      blobs.push(await dataURLToBlob(f.data));
+    } catch {
+      const name = f && f.name ? `Photo ${f.name}` : 'A photo';
+      throw new Error(`${name} in this backup is damaged, so nothing was imported.`);
+    }
+  }
   const existing = await db.get('projects', data.project.id);
   if (existing && !confirm(`Project ${existing.siteCode} already exists on this device. Overwrite it with the backup?`)) return null;
   // Imported items are marked "dirty" so they upload to the shared database (when sharing is on).
   await db.put('projects', { ...data.project, dirty: true });
   const projectOf = {};
-  for (const r of data.records || []) {
+  for (const r of records) {
     projectOf[r.id] = r.projectId;
     await db.put('records', { ...r, dirty: true });
   }
-  for (const f of data.files || []) {
+  for (const [i, f] of fileList.entries()) {
     await db.put('files', {
       id: f.id, recordId: f.recordId, projectId: f.projectId || projectOf[f.recordId], name: f.name, mime: f.mime,
-      blob: await dataURLToBlob(f.data), dirty: true, updated: new Date().toISOString(),
+      blob: blobs[i], dirty: true, updated: new Date().toISOString(),
     });
   }
   return data.project;

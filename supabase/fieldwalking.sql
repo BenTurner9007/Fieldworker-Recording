@@ -70,10 +70,13 @@ end $$;
 
 -- The area a point (or the middle of a shape) lies in: the smallest area of that site containing it.
 -- Runs with the owner's rights so the app's views can use it without access to the gis schema.
+-- Calls through the app's API (session user "authenticator") only answer team members;
+-- direct database logins (QGIS / QField as qfield_editor) are already limited by their own grants.
 create or replace function public.fw_fieldwalk_area(p_site_code text, g extensions.geometry) returns text
 language sql stable security definer set search_path = '' as $$
   select a.area_no from gis.fieldwalking_areas a
    where g is not null and a.site_code = p_site_code
+     and (session_user::text <> 'authenticator' or public.fw_is_member())
      and extensions.st_intersects(a.geom, extensions.st_pointonsurface(g))
    order by extensions.st_area(a.geom) limit 1
 $$;

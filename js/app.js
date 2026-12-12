@@ -1975,7 +1975,9 @@ function viewSignIn() {
       location.hash = '#/';
       route();
     } catch (err) {
-      toast(navigator.onLine ? err.message : 'You need signal to sign in the first time', 'err');
+      const unreachable = err instanceof TypeError || /fetch|network/i.test(err.message || '');
+      toast(!navigator.onLine ? 'You need signal to sign in the first time'
+        : unreachable ? 'Can’t reach the server. Check your signal and try again.' : err.message, 'err');
       btn.disabled = false;
       btn.textContent = 'Sign in';
     }
