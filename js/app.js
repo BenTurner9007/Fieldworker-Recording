@@ -1103,6 +1103,12 @@ async function viewRecord(pid, type, rid) {
             : 'Write on the white strips in permanent marker, exactly as shown, before anything goes in.'}</p>
         </fieldset>` : ''}
 
+      ${type === 'intervention' ? `
+        <fieldset class="panel"><legend>Surveyor’s label</legend>
+          <div class="tyveks one" id="survey-tag" aria-live="polite"></div>
+          <p class="muted">One Tyvek label tied to the peg at the slot, written in permanent marker exactly as shown. It tells the surveyor what to pick up here: drawing points, small finds and samples. It fills in as contexts, drawings, finds and samples are recorded.</p>
+        </fieldset>` : ''}
+
       ${type === 'photo' ? `
         <fieldset class="panel"><legend>Photo board</legend>
           <div id="board" aria-live="polite"></div>
@@ -1296,6 +1302,38 @@ async function viewRecord(pid, type, rid) {
     form.addEventListener('input', drawBoard);
     form.addEventListener('change', drawBoard);
     drawBoard();
+  }
+
+  // Interventions: the surveyor's Tyvek label, from the records in its contexts
+  if (type === 'intervention') {
+    const $tag = document.getElementById('survey-tag');
+    const [allCtx, drawings, finds, bulks, samples] = await Promise.all(['context', 'drawing', 'find', 'bulk', 'sample'].map((t) => db.records(pid, t)));
+    const live = (list) => list.filter((r) => !r.deleted);
+    const drawTag = () => {
+      const n = bareNo(field(form, 'number')?.value);
+      const ctxNos = n ? live(allCtx).filter((c) => bareNo(c.intervention) === n).map((c) => bareNo(c.number)) : [];
+      const inInt = (r) => ctxNos.includes(bareNo(r.context));
+      const byNo = (a, b) => numericSort(bareNo(a.number), bareNo(b.number));
+      const dwg = live(drawings).filter((d) => String(d.contexts ?? '').split(/[\s,;]+/).some((c) => c && ctxNos.includes(bareNo(c)))).sort(byNo);
+      const sf = live(finds).filter(inInt).sort(byNo);
+      const bf = live(bulks).filter((b) => inInt(b) || (n && bareNo(b.intervention) === n))
+        .sort((a, b) => numericSort(bareNo(a.context), bareNo(b.context)) || String(a.material).localeCompare(String(b.material)));
+      const smp = live(samples).filter(inInt).sort(byNo);
+      const miss = (what) => `<span class="missing">${esc(what)}</span>`;
+      const line = (label, items, none) => `<div class="tyvek-line"><span class="tyvek-key">${label}</span><span class="tyvek-items">${items.length ? items.join(' ') : miss(none)}</span></div>`;
+      $tag.innerHTML = `<div class="tyvek tall" role="img" aria-label="Surveyor’s label for intervention ${esc(n)}">
+        <span class="tyvek-hole"></span>
+        <div class="tyvek-site">${project.siteCode ? esc(project.siteCode) : miss('site code?')}</div>
+        <div class="tyvek-site">${n ? `INT ${esc(n)}` : miss('intervention no.?')}</div>
+        ${line('DWG', dwg.map((d) => `<span class="tyvek-item">D${esc(bareNo(d.number))}</span>`), 'no drawings yet')}
+        ${line('Finds', [
+          ...bf.map((b) => `<span class="tyvek-item">BF ${esc(b.material || '?')}${b.count ? ` x${esc(b.count)}` : ''}</span>`),
+          ...sf.map((f) => `<span class="tyvek-item">SF${esc(bareNo(f.number))}</span>`)], 'no finds yet')}
+        ${line('Samples', smp.map((x) => `<span class="tyvek-item"><span class="tyvek-diamond small"><span>${esc(bareNo(x.number))}</span></span>${esc(String(x.sampleType || '').replace(/\s*\(.*\)\s*$/, ''))}${x.context ? ` (${esc(bareNo(x.context))})` : ''}</span>`), 'no samples yet')}
+      </div>`;
+    };
+    form.addEventListener('input', drawTag);
+    drawTag();
   }
 
   // Picking an intervention fills in its feature (if the feature box is empty).

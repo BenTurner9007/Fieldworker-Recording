@@ -210,6 +210,7 @@ Pictures show exactly how to label each container:
 
 - **Small finds bags:** the SF number in a triangle; find type then count on the bottom strip.
 - **Bulk finds bags:** the context in round brackets, e.g. `(1000)`; fragment count as `X1, X2…`; and the date.
+- **Surveyor’s label (interventions):** a Tyvek tag for the slot's peg listing the intervention number, drawings, bulk and small finds and samples from its contexts, so the surveyor knows what to pick up.
 - **Sample tubs:** Tyvek bucket labels with the sample type (Bulk (environmental) shown as "Bulk").
 
 ### Fieldwalking (v54, `js/gps.js`, `supabase/fieldwalking.sql`)
