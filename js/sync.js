@@ -80,6 +80,8 @@ export async function initCloud() {
 }
 
 function setUser(user) {
+  // Your own app colours (js/theme.js), kept on your account so they follow you to other phones
+  if (user?.user_metadata?.opentrowel_colours) emit('fw:colours-remote', user.user_metadata.opentrowel_colours);
   cloud.user = user ? { email: user.email } : null;
   session.email = cloud.user?.email || '';
   store.set('user', cloud.user);
@@ -107,6 +109,13 @@ export async function signIn(email, password) {
   startAutoSync();
   syncNow();
 }
+
+// New colours chosen on this phone: save them on the account too (best effort; the
+// phone keeps them anyway, and the next change after going back online is saved)
+window.addEventListener('fw:colours', (e) => {
+  if (!cloud.client || !cloud.user || !navigator.onLine) return;
+  cloud.client.auth.updateUser({ data: { opentrowel_colours: e.detail } }).catch(() => {});
+});
 
 export async function signOut() {
   await cloud.client.auth.signOut().catch(() => {});

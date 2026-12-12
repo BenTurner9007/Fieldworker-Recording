@@ -666,6 +666,7 @@ Other points:
   - large touch targets;
   - **sun mode**, a high-contrast theme for bright light;
   - quicker forms with "Save & new".
+- **Personal app colours** (More → App colours): each person picks the header, button and highlight colours from a Munsell-style chart (hue pages, value rows, chroma columns, like a soil chart). The choice stays on that phone and follows the signed-in account to other phones. The app nudges a colour lighter or darker on the same hue page if it would be hard to read, and sun mode ignores the chosen colours.
 - **Colour vision modes** (More → Colour vision): red–green or blue–yellow safe palettes (Okabe–Ito) for warnings and the site plan. Marker shapes and dashed lines mean colour is never the only clue.
 - **Plain-language prompts.** Stratigraphy reads as sentences, helpers use pictures, and quality prompts suggest rather than block.
 - **Update prompt.** The app always checks the server for a new version and offers a reload, so phones don't stay on stale code.

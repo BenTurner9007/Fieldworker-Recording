@@ -5,6 +5,7 @@ import { shapeFields, recordToShapes, measure } from './shape-fields.js';
 import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
 import { sketchFieldHTML, attachSketches } from './sketch.js';
 import { attachMunsell } from './munsell.js';
+import { renderColours, headColour } from './theme.js';
 import { gpsFieldHTML, attachGPS } from './gps.js';
 import * as walk from './walk.js';
 import { wgs84ToBNG } from './osgb.js';
@@ -116,7 +117,7 @@ function fieldsHTML(fields, record, first = '') {
 // Tap buttons for short lists: they set the select underneath, so the rest of
 // the form (show/hide, saving) works as before.
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('.seg button');
+  const b = e.target.closest('.seg[data-for] button');
   if (!b) return;
   const sel = document.getElementById(b.parentElement.dataset.for);
   sel.value = sel.value === b.dataset.v && !sel.required ? '' : b.dataset.v;
@@ -469,6 +470,8 @@ function renderMore($el, project, counts, records = []) {
       ${cloud.enabled ? '<a class="btn" href="#/team">👥 Team &amp; account</a>' : ''}
       <a class="btn" href="#/">⌂ All projects</a>
     </div>
+    <h2 class="sect-title">🎨 App colours</h2>
+    <div class="panel" id="colours"></div>
     <h2 class="sect-title">Number blocks</h2>
     <div class="panel" id="blocks"></div>
     <h2 class="sect-title">Export</h2>
@@ -476,6 +479,7 @@ function renderMore($el, project, counts, records = []) {
     <p class="muted copyright">OpenTrowel · © 2026 Ben Turner · Free software under the <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GNU GPL v3</a> or later · <a href="https://github.com/BenTurner9007/Fieldworker-Recording" target="_blank" rel="noopener">Source code</a></p>`;
   document.getElementById('sun-mode').onchange = (e) => setSunMode(e.target.checked);
   document.getElementById('cvd-mode').onchange = (e) => setCvdMode(e.target.value);
+  renderColours(document.getElementById('colours'));
   renderBlocks(document.getElementById('blocks'), project);
   renderExport(document.getElementById('export'), project, counts, records);
 }
@@ -572,10 +576,13 @@ const sunMode = () => pref.get('sun') === '1';
 function setSunMode(on) {
   pref.set('sun', on ? '1' : '0');
   document.documentElement.toggleAttribute('data-sun', on);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', on ? '#000000' : '#2b2e33');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', headColour());
   toast(on ? 'Sun mode on' : 'Sun mode off');
 }
-if (sunMode()) document.documentElement.setAttribute('data-sun', '');
+if (sunMode()) {
+  document.documentElement.setAttribute('data-sun', '');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', headColour());
+}
 
 // Colour vision mode: '' (standard), 'rg' (red–green) or 'by' (blue–yellow), remembered on this phone
 const cvdMode = () => pref.get('cvd') || '';
