@@ -100,11 +100,14 @@ def main(folder):
             added.append(name)
         layers[name] = lyr
 
-    made, skipped = [], []
+    made, skipped, no_file = [], [], []
     manager = project.layoutManager()
     for qpt, title, coverage, table in LAYOUTS:
         path = os.path.join(folder, qpt)
-        if not os.path.exists(path) or coverage not in layers or (table and table not in layers):
+        if not os.path.exists(path):
+            no_file.append(qpt)
+            continue
+        if coverage not in layers or (table and table not in layers):
             skipped.append(title)
             continue
         doc = QDomDocument()
@@ -135,8 +138,11 @@ def main(folder):
     if missing:
         text += ' Could not open %s: run supabase/print-views.sql in Supabase.' % ', '.join(missing)
     if skipped:
-        text += ' Skipped: %s.' % ', '.join(skipped)
-    say(text, 'warning' if (missing or skipped) else 'success')
+        text += ' Skipped (layer missing): %s.' % ', '.join(skipped)
+    if no_file:
+        text += (' %d template files are not in %s (e.g. %s): this copy of the qgis folder is out of date. '
+                 'Download the repository again and run the script from the new qgis folder.') % (len(no_file), folder, no_file[0])
+    say(text, 'warning' if (missing or skipped or no_file) else 'success')
     return made
 
 
