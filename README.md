@@ -219,6 +219,8 @@ Every survey layer that carries a record number has a `gis.<layer>_linked` view 
 - **Site plan:** `site_plan_linked.slot_contexts` lists every context in the slots that cross each feature (e.g. `1000, 1001, 1002`), with `slot_interventions`.
 - **Limit of excavation:** `area_no` is the area number, the same value as **Area** on the context sheet (the app suggests these). `limit_of_excavation_linked` gives `contexts_in_area` and `contexts_recorded`.
 - **Drawing points** have no context field: `drawing_points_linked.drawing_contexts` comes from the app's drawing record.
+  - The surveyor records each point as **drawing.point** in `drawing_no` (`3.1`, `3.2`, `3.3`…). All of them link to drawing **3** in the app, so one drawing record covers every point. `drawing_point` gives the point part (`1`, `2`, `3`…) for labels. A plain `3` also links to drawing 3.
+  - In QField, tick **Remember last value** on `drawing_no` so the surveyor only changes the point number.
 - **Styles follow:** each `_linked` layer's default QGIS style (symbols, labels, form) is a copy of its base layer's, re-copied whenever the base style is saved to the database. QGIS only loads a database style when a layer is *added*; for a layer already in a project use Layer Properties → Style → **Load Style → From database**.
 - **Always up to date:** values change live as people record. New app fields appear after you run `node tools/make-views.mjs` and re-run `supabase/views.sql`, which rebuilds the linked views at the end. To rebuild by hand: `select gis.fw_build_linked_views();`
 - **First time on a new database:** run [`supabase/linked-views.sql`](supabase/linked-views.sql) once (after `views.sql`).

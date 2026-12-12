@@ -37,6 +37,13 @@ $$;
 create or replace function gis.fw_bare(v text) returns text
 language sql immutable as $$ select lower(regexp_replace(trim(v), '^[A-Za-z]+\s*', '')) $$;
 
+-- Drawing points are surveyed as drawing.point ("3.1", "3.2"…): drawing 3.
+-- A number with no point ("3") is the drawing itself.
+create or replace function gis.fw_drawing_base(v text) returns text
+language sql immutable as $$ select regexp_replace(gis.fw_bare(v), '^(.*\d)\.(\d+)$', '\1') $$;
+create or replace function gis.fw_drawing_point(v text) returns text
+language sql immutable as $$ select substring(gis.fw_bare(v) from '^.*\d\.(\d+)$') $$;
+
 create or replace function gis.fw_build_linked_views() returns text
 language plpgsql as $fn$
 declare
@@ -136,6 +143,13 @@ begin
                     else format('coalesce(%s, nullif(trim(s.%I::text), %L))', key, gcol, '') end;
       end if;
       if key is null then continue; end if;
+      -- "3.1", "3.2"… are points on drawing 3; drawing_point is the "1", "2"…
+      if tname = 'drawing' then
+        key := format('gis.fw_drawing_base(%s)', key);
+        if gcol = any(layer_cols) and not 'drawing_point' = any(used) then
+          sel := sel || format('gis.fw_drawing_point(s.%I::text) as drawing_point', gcol); used := used || 'drawing_point'::text;
+        end if;
+      end if;
 
       alias := 'a_' || tname;
       joins := joins || format(

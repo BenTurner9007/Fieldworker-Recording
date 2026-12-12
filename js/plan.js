@@ -7,7 +7,7 @@ import { TYPES, recName, bulkSurveyType, bulkMaterialFor, fieldwalkGroup } from 
 import { wgs84ToBNG } from './osgb.js';
 import * as sync from './sync.js';
 import * as walk from './walk.js';
-import { shapeFields } from './shape-fields.js';
+import { shapeFields, recordNo } from './shape-fields.js';
 import { symbolFor, drawSymbol, styleColour, mainColour, evalLabel, drawLabel } from './qgis-style.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -567,7 +567,7 @@ export async function renderPlan($el, ctx) {
     showInfo();
   }
 
-  const findRecord = (type, v) => v && records.find((r) => r.type === type && String(r.number) === bare(v));
+  const findRecord = (type, v) => v && records.find((r) => r.type === type && String(r.number) === recordNo(type, v));
 
   function showInfo() {
     const top = $plan.getBoundingClientRect().top;
@@ -626,7 +626,7 @@ export async function renderPlan($el, ctx) {
         links.push(`<button type="button" class="btn small" id="plan-create-bulk">＋ Create bulk find</button>`);
       }
     }
-    for (const [key, type] of missing) links.push(`<button type="button" class="btn small" data-create="${esc(key)}">＋ Create ${esc(TYPES[type].label.toLowerCase())} ${esc(TYPES[type].prefix + bare(val(p, key)))}</button>`);
+    for (const [key, type] of missing) links.push(`<button type="button" class="btn small" data-create="${esc(key)}">＋ Create ${esc(TYPES[type].label.toLowerCase())} ${esc(TYPES[type].prefix + recordNo(type, val(p, key)))}</button>`);
     const title = isSlot ? (n ? `Slot · intervention ${esc(n)}` : 'Slot (no intervention number)')
       : `${esc(layer.label)}${layer.tag && val(p, layer.tag) ? ' · ' + esc(val(p, layer.tag)) : ''}`;
 
@@ -650,7 +650,7 @@ export async function renderPlan($el, ctx) {
       </div>
       ${isSlot && !intv && n ? '<p class="muted">Intervention ' + esc(n) + ' isn’t in the register yet. Checking it out issues the number so you can record it.</p>' : ''}
       ${bulkMissing ? `<p class="muted">Bulk find <strong>${esc(bulkMissing)}</strong> isn’t in the app yet. Tap <strong>＋ Create bulk find</strong> to add it (you can change the finds type).</p>` : ''}
-      ${missing.length ? `<p class="muted">${missing.map(([k, t]) => esc(TYPES[t].label + ' ' + TYPES[t].prefix + bare(val(p, k)))).join(', ')} ${missing.length === 1 ? 'isn’t' : 'aren’t'} in the app yet. Tap <strong>＋ Create</strong> to add ${missing.length === 1 ? 'it' : 'them'}, filled in from this shape.</p>` : ''}
+      ${missing.length ? `<p class="muted">${missing.map(([k, t]) => esc(TYPES[t].label + ' ' + TYPES[t].prefix + recordNo(t, val(p, k)))).join(', ')} ${missing.length === 1 ? 'isn’t' : 'aren’t'} in the app yet. Tap <strong>＋ Create</strong> to add ${missing.length === 1 ? 'it' : 'them'}, filled in from this shape.</p>` : ''}
     </div>`;
     const editBtn = document.getElementById('plan-edit');
     if (editBtn) editBtn.onclick = () => { state.editing = true; showInfo(); };
@@ -668,7 +668,7 @@ export async function renderPlan($el, ctx) {
     };
     const open = async (btn, key, type) => {
       btn.disabled = true;
-      const rec = await ctx.createRecord(type, val(p, key), p, `${layer.label} ${featureName(layer, f)}`);
+      const rec = await ctx.createRecord(type, recordNo(type, val(p, key)), p, `${layer.label} ${featureName(layer, f)}`);
       rememberLink(type === 'bulk' ? '' : linkData(layer, f, key, rec)); // a bulk find doesn't edit its survey point
       location.hash = ctx.href(type, rec.id);
     };
@@ -864,7 +864,7 @@ export async function renderPlan($el, ctx) {
         const made = [], madeIds = new Set();
         for (const [key, type] of LINKS) {
           if (!(key in changes) || !bare(val(saved, key)) || findRecord(type, val(saved, key))) continue;
-          const rec = await ctx.createRecord(type, val(saved, key), saved, `${layer.label} ${featureName(layer, f)}`);
+          const rec = await ctx.createRecord(type, recordNo(type, val(saved, key)), saved, `${layer.label} ${featureName(layer, f)}`);
           madeIds.add(rec.id);
           made.push(`${TYPES[type].label.toLowerCase()} ${TYPES[type].prefix}${rec.number}`);
         }

@@ -474,7 +474,7 @@ New tables with a `site_code` column are picked up automatically by the app (`fw
 - **Other layers:**
   - `site_plan_linked.slot_contexts` and `slot_interventions` list the contexts and interventions in slots crossing each feature.
   - `limit_of_excavation_linked` gives `contexts_in_area` and `contexts_recorded`.
-  - `drawing_points_linked.drawing_contexts` comes from the drawing record.
+  - `drawing_points_linked.drawing_contexts` comes from the drawing record. Points surveyed as `3.1`, `3.2`… all link to drawing 3 (`drawing_point` = 1, 2…).
   - `bulk_finds_linked` totals bulk finds (`bulk_recorded`, `bulk_materials`, `bulk_count`, `bulk_weight_g`).
 - **Bulk finds type mapping** (`gis.fw_bulk_survey_type`): Animal / Human / Burnt bone → **Bone**; Flint / Burnt flint → **Lithic**; Iron → **Metal**; Slag → **Industrial Residue**; anything else → **Unsure**.
 - **How the views read app data.** They read through **private copies** of the export views in schema `fw_private`. That lets `qfield_editor` read the linked views without access to the app's own tables.

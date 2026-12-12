@@ -5,6 +5,11 @@
 import { TYPES, bulkMaterialFor } from './schema.js';
 
 const bare = (v) => String(v ?? '').trim().replace(/^[A-Za-z]+\s*/, '');
+// Drawing points are surveyed as drawing.point ("3.1", "3.2"…): the drawing is the
+// part before the last dot. A register number on a shape, for that record type.
+const POINTED = /^(.*\d)\.(\d+)$/;
+export const recordNo = (type, v) => (type === 'drawing' ? bare(v).replace(POINTED, '$1') : bare(v));
+const pointSuffix = (type, v) => (type === 'drawing' ? (bare(v).match(POINTED)?.[2] ? '.' + bare(v).match(POINTED)[2] : '') : '');
 
 // column → { field, types, kind }  (kind: ref = strip "SF"/"S" prefixes, number, pick = match a dropdown option)
 const MAP = [
@@ -114,9 +119,9 @@ export function recordToShapes(type, before, after, cache) {
     const identity = IDENTITY.find((c) => form.columns.some((x) => x.name === c));
     for (const f of feats) {
       const p = f.props || {};
-      if (p[form.key] == null || !bare(p[own]) || bare(p[own]) !== bare(before.number)) continue;
+      if (p[form.key] == null || !bare(p[own]) || recordNo(type, p[own]) !== bare(before.number)) continue;
       const changes = {};
-      if (renumbered && cols[own]) changes[own] = prefixOf(p[own]) + bare(after.number);
+      if (renumbered && cols[own]) changes[own] = prefixOf(p[own]) + bare(after.number) + pointSuffix(type, p[own]);
       // Columns fed by the fields that changed (finds type ← material, else object)
       const byCol = {};
       for (const m of MAP) {
