@@ -98,7 +98,7 @@ const val = (p, k) => (p[k] == null || p[k] === '' ? '' : String(p[k]).trim());
 const prettyKey = (k) => { const s = k.replace(/_/g, ' '); return s[0].toUpperCase() + s.slice(1); };
 const prettyVal = (v) => (typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(v) ? v.slice(0, 16).replace('T', ' ') : v);
 // "SF12" / "12" both match register number 12
-const bare = (v) => String(v).trim().replace(/^[A-Za-z]+\s*/, '');
+const bare = (v) => String(v).trim().replace(/^[[(]\s*|\s*[\])]$/g, '').replace(/^[A-Za-z]+\s*/, ''); // "[1000]" / "(1001)" too
 
 function parts(geom, out = { pts: [], lines: [], polys: [] }) {
   if (!geom) return out;

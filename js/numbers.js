@@ -10,7 +10,7 @@
 const norm = (v) => String(v ?? '').trim().toUpperCase();
 /** Same person? (initials, any case) */
 export const sameWho = (a, b) => !!norm(a) && norm(a) === norm(b);
-const bareNum = (v) => { const n = parseInt(String(v ?? '').trim().replace(/^[A-Za-z]+\s*/, ''), 10); return isNaN(n) ? null : n; };
+const bareNum = (v) => { const n = parseInt(String(v ?? '').trim().replace(/^[[(]\s*|\s*[\])]$/g, '').replace(/^[A-Za-z]+\s*/, ''), 10); return isNaN(n) ? null : n; };
 
 /** Every block for a record type, lowest first. */
 export const blocksFor = (project, type) => (project.blocks || []).filter((b) => b.type === type).sort((a, b) => a.from - b.from);

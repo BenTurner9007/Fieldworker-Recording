@@ -372,7 +372,7 @@ export function contextPicker(form, contexts, key = 'contexts') {
   const el = form.querySelector(`[name="${key}"]`);
   const wrap = el?.closest('.field');
   if (!wrap) return;
-  const bare = (v) => String(v ?? '').trim().replace(/^[A-Za-z]+\s*/, '').toLowerCase();
+  const bare = (v) => String(v ?? '').trim().replace(/^[[(]\s*|\s*[\])]$/g, '').replace(/^[A-Za-z]+\s*/, '').toLowerCase();
   const byNo = new Map(contexts.map((c) => [bare(c.number), c]));
   const list = () => el.value.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
   const sortNo = (a, b) => (parseFloat(a) - parseFloat(b)) || String(a).localeCompare(String(b));

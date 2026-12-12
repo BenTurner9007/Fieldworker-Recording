@@ -4,7 +4,7 @@
 // attributes are edited so the linked app record stays the same.
 import { TYPES, bulkMaterialFor } from './schema.js';
 
-const bare = (v) => String(v ?? '').trim().replace(/^[A-Za-z]+\s*/, '');
+const bare = (v) => String(v ?? '').trim().replace(/^[[(]\s*|\s*[\])]$/g, '').replace(/^[A-Za-z]+\s*/, ''); // "[1000]" / "(1001)" too
 // Drawing points are surveyed as drawing.point ("3.1", "3.2"…): the drawing is the
 // part before the last dot. A register number on a shape, for that record type.
 const POINTED = /^(.*\d)\.(\d+)$/;
@@ -82,12 +82,18 @@ const IDENTITY = ['find_no', 'sample_no', 'drawing_no', 'intervention_no', 'feat
 const NEVER = ['fid', 'id', 'site_code', 'edited_by', 'edited_at', 'easting', 'northing', 'source_layer', 'import_note', 'last_user', 'area_m2', 'survey_date'];
 
 const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
-const prefixOf = (v) => (String(v ?? '').trim().match(/^[A-Za-z]+\s*/) || [''])[0];
+const prefixOf = (v) => (String(v ?? '').trim().replace(/^[[(]\s*|\s*[\])]$/g, '').match(/^[A-Za-z]+\s*/) || [''])[0];
+// A new number written the way the shape had it: "[1000]" → "[1001]", "SF12" → "SF13"
+const wrapLike = (old, n) => {
+  const o = String(old ?? '').trim();
+  const open = /^[[(]/.test(o) ? o[0] : '', close = /[\])]$/.test(o) ? o.slice(-1) : '';
+  return open + prefixOf(o) + n + close;
+};
 
 // An app value as the shape column expects it; undefined = can't be expressed
 function toColumn(col, value, old, kind) {
   if (value == null || value === '') return null;
-  if (kind === 'ref') return prefixOf(old) + bare(value);
+  if (kind === 'ref') return wrapLike(old, bare(value));
   if (col.options?.length) {
     const v = String(value).toLowerCase();
     const words = v.split(/[^a-z0-9]+/);
@@ -121,7 +127,7 @@ export function recordToShapes(type, before, after, cache) {
       const p = f.props || {};
       if (p[form.key] == null || !bare(p[own]) || recordNo(type, p[own]) !== bare(before.number)) continue;
       const changes = {};
-      if (renumbered && cols[own]) changes[own] = prefixOf(p[own]) + bare(after.number) + pointSuffix(type, p[own]);
+      if (renumbered && cols[own]) changes[own] = wrapLike(p[own], bare(after.number) + pointSuffix(type, p[own]));
       // Columns fed by the fields that changed (finds type ← material, else object)
       const byCol = {};
       for (const m of MAP) {

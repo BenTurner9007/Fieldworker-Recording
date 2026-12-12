@@ -33,9 +33,12 @@ language sql immutable as $$
     else 'Unsure' end
 $$;
 
--- "SF12", "sf 12" and "12" are the same number
+-- "SF12", "sf 12" and "12" are the same number, and so are "[1000]" / "(1000)"
+-- and "1000" (brackets are the [cut] / (deposit) convention typed on labels)
 create or replace function gis.fw_bare(v text) returns text
-language sql immutable as $$ select lower(regexp_replace(trim(v), '^[A-Za-z]+\s*', '')) $$;
+language sql immutable as $$
+  select lower(regexp_replace(regexp_replace(trim(v), '^[\[(]\s*|\s*[\])]$', '', 'g'), '^[A-Za-z]+\s*', ''))
+$$;
 
 -- Drawing points are surveyed as drawing.point ("3.1", "3.2"…): drawing 3.
 -- A number with no point ("3") is the drawing itself.
@@ -283,7 +286,10 @@ begin
   end if;
   -- Display name (attribute table form view, search, QField lists):
   -- "Context [1000] · Cut · ditch terminus", slots led by "Int 12 · "
-  pe := 'coalesce(''Context '' || CASE WHEN "context_type" = ''Cut'' THEN ''['' || "context_no" || '']'' ELSE "context_no" END, ''Context ?'')'
+  -- context_no may already carry typed brackets: strip them, then [cut] / (deposit) from the type
+  pe := 'with_variable(''n'', trim(replace(replace(replace(replace("context_no", ''['', ''''), '']'', ''''), ''('', ''''), '')'', '''')),'
+    || ' coalesce(''Context '' || CASE WHEN "context_type" = ''Cut'' THEN ''['' || @n || '']'''
+    || ' WHEN "context_type" IN (''Fill'', ''Layer'', ''Deposit'') THEN ''('' || @n || '')'' ELSE @n END, ''Context ?''))'
     || ' || coalesce('' · '' || "context_type", '''') || coalesce('' · '' || CASE WHEN length("context_interpretation") > 40 THEN left("context_interpretation", 39) || ''…'' ELSE "context_interpretation" END, '''')'
     || ' || if("context_recorded", '''', '' · not in the app yet'')';
   if tab = 'excavated_slots_linked' then pe := '''Int '' || coalesce("intervention_no", ''?'') || '' · '' || ' || pe; end if;

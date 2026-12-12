@@ -184,7 +184,10 @@ async function nextNumber(project, type, run) {
 // A reference to a number inside a field: "1050", "C1050" or a list "1049, 1050"
 const prefixOf = (v) => (String(v ?? '').trim().match(/^[A-Za-z]+\s*/) || [''])[0];
 const hasRef = (value, n) => String(value ?? '').split(/[,;]/).some((t) => t.trim() && bareNo(t) === bareNo(n));
-const swapRef = (value, from, to) => String(value).split(/([,;]\s*)/).map((t) => (t.trim() && !/^[,;]/.test(t) && bareNo(t) === bareNo(from) ? prefixOf(t.trim()) + to : t)).join('');
+// Keeps how it was written: "[1000]" → "[1001]", "SF12" → "SF13"
+const reNo = (t, to) => { const o = t.trim(), open = /^[[(]/.test(o) ? o[0] : '', close = /[\])]$/.test(o) ? o.slice(-1) : '';
+  return open + prefixOf(o.replace(/^[[(]\s*|\s*[\])]$/g, '')) + to + close; };
+const swapRef = (value, from, to) => String(value).split(/([,;]\s*)/).map((t) => (t.trim() && !/^[,;]/.test(t) && bareNo(t) === bareNo(from) ? reNo(t, to) : t)).join('');
 
 /** Fields in other records that hold a number of this type. */
 function refKeys(t, type) {
@@ -605,7 +608,7 @@ function planCtx(project, all, extra = {}) {
     createRecord: async (type, n, props = {}, from = '') => {
       // Bulk finds have no number of their own: just the next internal one
       if (TYPES[type].noNumber) n = Math.max(0, ...all.filter((r) => r.type === type).map((r) => parseInt(r.number, 10) || 0)) + 1;
-      const num = String(n).trim().replace(/^[A-Za-z]+\s*/, '');
+      const num = String(n).trim().replace(/^[[(]\s*|\s*[\])]$/g, '').replace(/^[A-Za-z]+\s*/, '');
       const rec = {
         id: uid(), projectId: pid, type, number: /^\d+$/.test(num) ? Number(num) : num,
         recorder: pref.get('recorder') || cloud.member?.initials || '', date: today(), relationships: [],
@@ -1354,7 +1357,7 @@ async function viewRecord(pid, type, rid) {
       const where = ctx?.trench ? `Tr ${ctx.trench}` : ctx?.area || '';
       const own = v('number') ? def.prefix + v('number') : '';
       const n = Number(v('containers'));
-      const cno = c ? `(${v('context').replace(/^[A-Za-z]+\s*/, '')})` : ''; // contexts go in round brackets: (1000)
+      const cno = c ? `(${v('context').trim().replace(/^[[(]\s*|\s*[\])]$/g, '').replace(/^[A-Za-z]+\s*/, '')})` : ''; // contexts go in round brackets: (1000)
       const rows = [[[project.siteCode, 'site code'], [where, 'trench / area']]];
       // Fragment count and the date it was recorded, as written on site: x14 · 09/12/2026
       const frags = v('count') ? `x${v('count')}` : '';
@@ -1712,7 +1715,8 @@ async function viewRecord(pid, type, rid) {
 
 // Record types that go in a labelled finds bag or sample tub
 const BAG_TYPES = ['bulk', 'find', 'sample', 'fieldwalk'];
-const bareNo = (v) => String(v ?? '').trim().replace(/^[A-Za-z]+\s*/, '').toLowerCase();
+// "SF12", "12", "[1000]" and "(1001)" match 12, 1000 and 1001: brackets are the [cut] / (deposit) convention
+const bareNo = (v) => String(v ?? '').trim().replace(/^[[(]\s*|\s*[\])]$/g, '').replace(/^[A-Za-z]+\s*/, '').toLowerCase();
 
 /** Records in other registers that point at this one (e.g. contexts in a feature). */
 async function linkedRecords(pid, type, record) {
