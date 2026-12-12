@@ -13,6 +13,13 @@ the matrix, and QGIS shows them with a Text widget, labels and pictures.
 If you don't see it, re-add the layer or use Layer Properties → Style → Load Style → From database.
 The sheet comes from the layer's `context_sheet` column, so it updates as soon as the app syncs.
 
+**Opening sheets without the Identify tool:** right-click the layer → Open Attribute Table →
+**form view** (button at the bottom right). The list on the left names each context, e.g.
+`Context [1000] · Cut · Ditch terminus` (slots: `Int 12 · Context …`; `not in the app yet` when
+the app has no record). Click one to open its sheet; the box above the list searches. The same
+names show in the locator search (Ctrl+K, then `f 1000`) and in QField's search and lists.
+Or, in the Identify Results panel settings, tick **Auto open form for single feature results**.
+
 ## 2. Printed A4 sheets (one page per context)
 
 1. In QGIS, add the layer **gis.context_sheets** from the Supabase connection. It lists every

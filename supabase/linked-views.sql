@@ -249,10 +249,11 @@ revoke all on function gis.fw_build_linked_views() from public;
 -- (the context_sheet column, gis.fw_context_sheet_rich in context-sheet-render.sql)
 -- and a QGIS Text widget shows it, so it works in QGIS 3.30+ and in QGIS 4, which
 -- has no web engine for HTML widgets. The layer's own form moves to a second tab,
--- "Survey fields". Applied each time the linked styles are copied.
+-- "Survey fields". It also gets a display name that reads "Context [1000] · Cut · …"
+-- (slots: "Int 12 · Context …"). Applied each time the linked styles are copied.
 create or replace function gis.fw_linked_form(tab text, qml text) returns text
 language plpgsql stable as $fn$
-declare a int; b int; cont text;
+declare a int; b int; cont text; pe text;
 begin
   if qml is null or tab not in ('context_labels_linked', 'excavated_slots_linked')
      or not exists (select 1 from information_schema.columns
@@ -279,6 +280,18 @@ begin
     qml := regexp_replace(qml, '<editorlayout>[^<]*</editorlayout>', '<editorlayout>tablayout</editorlayout>');
   else
     qml := replace(qml, '</qgis>', '<editorlayout>tablayout</editorlayout></qgis>');
+  end if;
+  -- Display name (attribute table form view, search, QField lists):
+  -- "Context [1000] · Cut · ditch terminus", slots led by "Int 12 · "
+  pe := 'coalesce(''Context '' || CASE WHEN "context_type" = ''Cut'' THEN ''['' || "context_no" || '']'' ELSE "context_no" END, ''Context ?'')'
+    || ' || coalesce('' · '' || "context_type", '''') || coalesce('' · '' || CASE WHEN length("context_interpretation") > 40 THEN left("context_interpretation", 39) || ''…'' ELSE "context_interpretation" END, '''')'
+    || ' || if("context_recorded", '''', '' · not in the app yet'')';
+  if tab = 'excavated_slots_linked' then pe := '''Int '' || coalesce("intervention_no", ''?'') || '' · '' || ' || pe; end if;
+  pe := replace(replace(replace(pe, '&', '&amp;'), '<', '&lt;'), '>', '&gt;');
+  if strpos(qml, '<previewExpression') > 0 then
+    qml := regexp_replace(qml, '<previewExpression>.*?</previewExpression>|<previewExpression/>', '<previewExpression>' || pe || '</previewExpression>');
+  else
+    qml := replace(qml, '</qgis>', '<previewExpression>' || pe || '</previewExpression></qgis>');
   end if;
   return qml;
 end
