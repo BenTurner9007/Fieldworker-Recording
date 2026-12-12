@@ -211,7 +211,10 @@ y = 10
 H = 14   # title row: a black band, then site code and the big context number
 layout.groupItems([
     rect(X0, y, 4 * U, H, fill=INK, name='Title band'),
-    label(X0 + 1, y + 1.2, 4 * U - 2, 6, 'CONTEXT RECORD SHEET', text_format(12, QColor('white'), True), name='Title text'),
+    label(X0 + 1, y + 1.2, 4 * U - 2, 6,   # one sheet per context type, as on paper
+          "[% CASE WHEN \"context_type\" IN ('Fill', 'Layer', 'Deposit') THEN 'DEPOSIT' "
+          "WHEN \"context_type\" IN ('Cut', 'Masonry', 'Skeleton', 'Timber') THEN upper(\"context_type\") "
+          "ELSE 'CONTEXT' END || ' RECORD SHEET' %]", text_format(12, QColor('white'), True), name='Title text'),
     label(X0 + 1, y + 7.5, 4 * U - 2, 5, 'OpenTrowel · printed from the app record', text_format(7, QColor('#cccccc')),
           name='Subtitle')]).setId('Title')
 cell(4, y, 1, H, 'Site code', 'site_code', size=10)

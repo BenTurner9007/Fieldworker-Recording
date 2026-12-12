@@ -238,6 +238,11 @@ begin
     perform gis.fw_build_context_sheets();
     built := built || 'context_sheets (every app context, for printing)'::text;
   end if;
+  -- Sample sheets and registers, for printing (print-views.sql)
+  if to_regprocedure('gis.fw_build_print_views()') is not null then
+    perform gis.fw_build_print_views();
+    built := built || 'sample_sheets and register_* (for printing)'::text;
+  end if;
   -- QGIS styles: each linked layer gets its base layer's style
   if to_regclass('public.layer_styles') is not null then perform gis.fw_copy_linked_styles(); end if;
   return array_to_string(built, E'\n');

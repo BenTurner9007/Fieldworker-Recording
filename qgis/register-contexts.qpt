@@ -1,0 +1,904 @@
+<Layout units="mm" printResolution="300" name="Context register (A4)" worldFileMap="">
+ <Snapper tolerance="5" snapToGuides="1" snapToGrid="0" snapToItems="1"/>
+ <Grid resUnits="mm" resolution="10" offsetY="0" offsetUnits="mm" offsetX="0"/>
+ <PageCollection>
+  <symbol frame_rate="10" clip_to_extent="1" name="" alpha="1" force_rhr="0" is_animated="0" type="fill">
+   <data_defined_properties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </data_defined_properties>
+   <layer id="{6b1f0584-b9ef-49e3-abc2-4170cbe9fa91}" locked="0" enabled="1" pass="0" class="SimpleFill">
+    <Option type="Map">
+     <Option name="border_width_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+     <Option name="color" value="255,255,255,255" type="QString"/>
+     <Option name="joinstyle" value="miter" type="QString"/>
+     <Option name="offset" value="0,0" type="QString"/>
+     <Option name="offset_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+     <Option name="offset_unit" value="MM" type="QString"/>
+     <Option name="outline_color" value="35,35,35,255" type="QString"/>
+     <Option name="outline_style" value="no" type="QString"/>
+     <Option name="outline_width" value="0.26" type="QString"/>
+     <Option name="outline_width_unit" value="MM" type="QString"/>
+     <Option name="style" value="solid" type="QString"/>
+    </Option>
+    <data_defined_properties>
+     <Option type="Map">
+      <Option name="name" value="" type="QString"/>
+      <Option name="properties"/>
+      <Option name="type" value="collection" type="QString"/>
+     </Option>
+    </data_defined_properties>
+   </layer>
+  </symbol>
+  <LayoutItem blendMode="0" background="true" type="65638" frameJoinStyle="miter" uuid="{833e48b6-3308-4748-ac43-a6e878971de7}" groupUuid="" id="" excludeFromExports="0" frame="false" zValue="0" size="297,210,mm" opacity="1" templateUuid="{833e48b6-3308-4748-ac43-a6e878971de7}" referencePoint="0" itemRotation="0" positionOnPage="0,0,mm" outlineWidthM="0.3,mm" positionLock="false" visibility="1" position="0,0,mm">
+   <FrameColor red="0" green="0" alpha="255" blue="0"/>
+   <BackgroundColor red="255" green="255" alpha="255" blue="255"/>
+   <LayoutObject>
+    <dataDefinedProperties>
+     <Option type="Map">
+      <Option name="name" value="" type="QString"/>
+      <Option name="properties"/>
+      <Option name="type" value="collection" type="QString"/>
+     </Option>
+    </dataDefinedProperties>
+    <customproperties>
+     <Option/>
+    </customproperties>
+   </LayoutObject>
+   <symbol frame_rate="10" clip_to_extent="1" name="" alpha="1" force_rhr="0" is_animated="0" type="fill">
+    <data_defined_properties>
+     <Option type="Map">
+      <Option name="name" value="" type="QString"/>
+      <Option name="properties"/>
+      <Option name="type" value="collection" type="QString"/>
+     </Option>
+    </data_defined_properties>
+    <layer id="{06bb9f97-8ff0-4676-a867-f098a26fd9f6}" locked="0" enabled="1" pass="0" class="SimpleFill">
+     <Option type="Map">
+      <Option name="border_width_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+      <Option name="color" value="255,255,255,255" type="QString"/>
+      <Option name="joinstyle" value="miter" type="QString"/>
+      <Option name="offset" value="0,0" type="QString"/>
+      <Option name="offset_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+      <Option name="offset_unit" value="MM" type="QString"/>
+      <Option name="outline_color" value="35,35,35,255" type="QString"/>
+      <Option name="outline_style" value="no" type="QString"/>
+      <Option name="outline_width" value="0.26" type="QString"/>
+      <Option name="outline_width_unit" value="MM" type="QString"/>
+      <Option name="style" value="solid" type="QString"/>
+     </Option>
+     <data_defined_properties>
+      <Option type="Map">
+       <Option name="name" value="" type="QString"/>
+       <Option name="properties"/>
+       <Option name="type" value="collection" type="QString"/>
+      </Option>
+     </data_defined_properties>
+    </layer>
+   </symbol>
+  </LayoutItem>
+  <GuideCollection visible="1"/>
+ </PageCollection>
+ <LayoutItem blendMode="0" hideBackgroundIfEmpty="0" background="false" type="65647" frameJoinStyle="miter" uuid="{451898b3-0641-4aab-be42-175f94480423}" multiFrameTemplateUuid="{e521a9e8-f0c4-4e19-ad7d-1a5818a9552c}" groupUuid="" id="Register table" excludeFromExports="0" frame="false" sectionY="0" zValue="14" size="275.2,171,mm" opacity="1" sectionHeight="171" templateUuid="{451898b3-0641-4aab-be42-175f94480423}" referencePoint="0" multiFrame="{e521a9e8-f0c4-4e19-ad7d-1a5818a9552c}" itemRotation="0" positionOnPage="10,28,mm" sectionX="0" hidePageIfEmpty="0" outlineWidthM="0.3,mm" positionLock="false" visibility="1" position="10,28,mm" sectionWidth="275.2">
+  <FrameColor red="0" green="0" alpha="255" blue="0"/>
+  <BackgroundColor red="255" green="255" alpha="255" blue="255"/>
+  <LayoutObject>
+   <dataDefinedProperties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dataDefinedProperties>
+   <customproperties>
+    <Option/>
+   </customproperties>
+  </LayoutObject>
+ </LayoutItem>
+ <LayoutItem blendMode="0" htmlState="0" marginX="0" background="false" type="65641" frameJoinStyle="miter" uuid="{91b55f1d-37dd-443c-8f53-316eb40d9721}" groupUuid="" labelText="[% 'Printed ' || format_date(now(), 'dd/MM/yyyy') || '. Edit the records in the app, not here.' %]" marginY="0.4" valign="32" id="Printed note" excludeFromExports="0" frame="false" zValue="13" size="277,4,mm" opacity="1" templateUuid="{91b55f1d-37dd-443c-8f53-316eb40d9721}" referencePoint="0" itemRotation="0" positionOnPage="10,201,mm" halign="1" outlineWidthM="0.3,mm" positionLock="false" visibility="1" position="10,201,mm">
+  <FrameColor red="0" green="0" alpha="255" blue="0"/>
+  <BackgroundColor red="255" green="255" alpha="255" blue="255"/>
+  <LayoutObject>
+   <dataDefinedProperties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dataDefinedProperties>
+   <customproperties>
+    <Option/>
+   </customproperties>
+  </LayoutObject>
+  <text-style blendMode="0" forcedBold="0" textOrientation="horizontal" fontWeight="50" fontFamily="Arial" fontWordSpacing="0" capitalization="0" allowHtml="0" multilineHeight="1" forcedItalic="0" textColor="85,85,85,255" fontStrikeout="0" fontSizeUnit="Point" fontSize="6.5" multilineHeightUnit="Percentage" fontLetterSpacing="0" fontUnderline="0" fontSizeMapUnitScale="3x:0,0,0,0,0,0" previewBkgrdColor="255,255,255,255" fontItalic="0" namedStyle="" fontKerning="1" textOpacity="1">
+   <families/>
+   <text-buffer bufferColor="255,255,255,255" bufferSize="1" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferJoinStyle="128" bufferOpacity="1" bufferBlendMode="0" bufferNoFill="1" bufferDraw="0" bufferSizeUnits="MM"/>
+   <text-mask maskType="0" maskSize="1.5" maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskJoinStyle="128" maskOpacity="1" maskedSymbolLayers="" maskEnabled="0" maskSizeUnits="MM"/>
+   <background shapeOffsetX="0" shapeFillColor="255,255,255,255" shapeRotationType="0" shapeBorderWidth="0" shapeRadiiY="0" shapeRotation="0" shapeDraw="0" shapeSVGFile="" shapeSizeX="0" shapeBorderColor="128,128,128,255" shapeBorderWidthMapUnitScale="3x:0,0,0,0,0,0" shapeJoinStyle="64" shapeType="0" shapeOpacity="1" shapeOffsetMapUnitScale="3x:0,0,0,0,0,0" shapeBlendMode="0" shapeSizeUnit="MM" shapeSizeType="0" shapeOffsetY="0" shapeSizeY="0" shapeRadiiUnit="MM" shapeBorderWidthUnit="MM" shapeRadiiMapUnitScale="3x:0,0,0,0,0,0" shapeOffsetUnit="MM" shapeRadiiX="0" shapeSizeMapUnitScale="3x:0,0,0,0,0,0">
+    <symbol frame_rate="10" clip_to_extent="1" name="fillSymbol" alpha="1" force_rhr="0" is_animated="0" type="fill">
+     <data_defined_properties>
+      <Option type="Map">
+       <Option name="name" value="" type="QString"/>
+       <Option name="properties"/>
+       <Option name="type" value="collection" type="QString"/>
+      </Option>
+     </data_defined_properties>
+     <layer id="" locked="0" enabled="1" pass="0" class="SimpleFill">
+      <Option type="Map">
+       <Option name="border_width_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+       <Option name="color" value="255,255,255,255" type="QString"/>
+       <Option name="joinstyle" value="bevel" type="QString"/>
+       <Option name="offset" value="0,0" type="QString"/>
+       <Option name="offset_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+       <Option name="offset_unit" value="MM" type="QString"/>
+       <Option name="outline_color" value="128,128,128,255" type="QString"/>
+       <Option name="outline_style" value="no" type="QString"/>
+       <Option name="outline_width" value="0" type="QString"/>
+       <Option name="outline_width_unit" value="MM" type="QString"/>
+       <Option name="style" value="solid" type="QString"/>
+      </Option>
+      <data_defined_properties>
+       <Option type="Map">
+        <Option name="name" value="" type="QString"/>
+        <Option name="properties"/>
+        <Option name="type" value="collection" type="QString"/>
+       </Option>
+      </data_defined_properties>
+     </layer>
+    </symbol>
+   </background>
+   <shadow shadowOpacity="0.69999999999999996" shadowBlendMode="6" shadowRadiusMapUnitScale="3x:0,0,0,0,0,0" shadowOffsetDist="1" shadowOffsetGlobal="1" shadowColor="0,0,0,255" shadowDraw="0" shadowRadius="1.5" shadowOffsetUnit="MM" shadowOffsetAngle="135" shadowRadiusUnit="MM" shadowScale="100" shadowOffsetMapUnitScale="3x:0,0,0,0,0,0" shadowUnder="0" shadowRadiusAlphaOnly="0"/>
+   <dd_properties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dd_properties>
+  </text-style>
+ </LayoutItem>
+ <LayoutItem blendMode="0" background="true" type="65637" frameJoinStyle="miter" uuid="{ab378b0e-d1ff-4a19-b4f1-91ef54e8cb3e}" groupUuid="" id="Site" excludeFromExports="0" frame="false" zValue="12" size="92.3333,14,mm" opacity="1" templateUuid="{ab378b0e-d1ff-4a19-b4f1-91ef54e8cb3e}" referencePoint="0" itemRotation="0" positionOnPage="194.667,10,mm" outlineWidthM="0.3,mm" positionLock="false" visibility="1" position="194.667,10,mm">
+  <FrameColor red="0" green="0" alpha="255" blue="0"/>
+  <BackgroundColor red="255" green="255" alpha="255" blue="255"/>
+  <LayoutObject>
+   <dataDefinedProperties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dataDefinedProperties>
+   <customproperties>
+    <Option/>
+   </customproperties>
+  </LayoutObject>
+  <ComposerItemGroupElement uuid="{42593934-201c-4ce9-8f60-d7b63bff7a19}"/>
+  <ComposerItemGroupElement uuid="{8d42122d-6374-4c80-998b-21dfff08f9ae}"/>
+  <ComposerItemGroupElement uuid="{526174c7-6e47-48c1-9395-00121e6744c5}"/>
+ </LayoutItem>
+ <LayoutItem blendMode="0" htmlState="0" marginX="0.8" background="false" type="65641" frameJoinStyle="miter" uuid="{526174c7-6e47-48c1-9395-00121e6744c5}" groupUuid="{ab378b0e-d1ff-4a19-b4f1-91ef54e8cb3e}" labelText="[% coalesce(&quot;site_name&quot;, '') %]" marginY="0.4" valign="32" id="Site value" excludeFromExports="0" frame="false" zValue="11" size="92.3333,10.5,mm" opacity="1" templateUuid="{526174c7-6e47-48c1-9395-00121e6744c5}" referencePoint="0" itemRotation="0" positionOnPage="194.667,13.2,mm" halign="1" outlineWidthM="0.3,mm" positionLock="false" visibility="1" position="194.667,13.2,mm">
+  <FrameColor red="0" green="0" alpha="255" blue="0"/>
+  <BackgroundColor red="255" green="255" alpha="255" blue="255"/>
+  <LayoutObject>
+   <dataDefinedProperties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dataDefinedProperties>
+   <customproperties>
+    <Option/>
+   </customproperties>
+  </LayoutObject>
+  <text-style blendMode="0" forcedBold="0" textOrientation="horizontal" fontWeight="50" fontFamily="Arial" fontWordSpacing="0" capitalization="0" allowHtml="0" multilineHeight="1" forcedItalic="0" textColor="20,48,110,255" fontStrikeout="0" fontSizeUnit="Point" fontSize="10" multilineHeightUnit="Percentage" fontLetterSpacing="0" fontUnderline="0" fontSizeMapUnitScale="3x:0,0,0,0,0,0" previewBkgrdColor="255,255,255,255" fontItalic="0" namedStyle="" fontKerning="1" textOpacity="1">
+   <families/>
+   <text-buffer bufferColor="255,255,255,255" bufferSize="1" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferJoinStyle="128" bufferOpacity="1" bufferBlendMode="0" bufferNoFill="1" bufferDraw="0" bufferSizeUnits="MM"/>
+   <text-mask maskType="0" maskSize="1.5" maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskJoinStyle="128" maskOpacity="1" maskedSymbolLayers="" maskEnabled="0" maskSizeUnits="MM"/>
+   <background shapeOffsetX="0" shapeFillColor="255,255,255,255" shapeRotationType="0" shapeBorderWidth="0" shapeRadiiY="0" shapeRotation="0" shapeDraw="0" shapeSVGFile="" shapeSizeX="0" shapeBorderColor="128,128,128,255" shapeBorderWidthMapUnitScale="3x:0,0,0,0,0,0" shapeJoinStyle="64" shapeType="0" shapeOpacity="1" shapeOffsetMapUnitScale="3x:0,0,0,0,0,0" shapeBlendMode="0" shapeSizeUnit="MM" shapeSizeType="0" shapeOffsetY="0" shapeSizeY="0" shapeRadiiUnit="MM" shapeBorderWidthUnit="MM" shapeRadiiMapUnitScale="3x:0,0,0,0,0,0" shapeOffsetUnit="MM" shapeRadiiX="0" shapeSizeMapUnitScale="3x:0,0,0,0,0,0">
+    <symbol frame_rate="10" clip_to_extent="1" name="fillSymbol" alpha="1" force_rhr="0" is_animated="0" type="fill">
+     <data_defined_properties>
+      <Option type="Map">
+       <Option name="name" value="" type="QString"/>
+       <Option name="properties"/>
+       <Option name="type" value="collection" type="QString"/>
+      </Option>
+     </data_defined_properties>
+     <layer id="" locked="0" enabled="1" pass="0" class="SimpleFill">
+      <Option type="Map">
+       <Option name="border_width_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+       <Option name="color" value="255,255,255,255" type="QString"/>
+       <Option name="joinstyle" value="bevel" type="QString"/>
+       <Option name="offset" value="0,0" type="QString"/>
+       <Option name="offset_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+       <Option name="offset_unit" value="MM" type="QString"/>
+       <Option name="outline_color" value="128,128,128,255" type="QString"/>
+       <Option name="outline_style" value="no" type="QString"/>
+       <Option name="outline_width" value="0" type="QString"/>
+       <Option name="outline_width_unit" value="MM" type="QString"/>
+       <Option name="style" value="solid" type="QString"/>
+      </Option>
+      <data_defined_properties>
+       <Option type="Map">
+        <Option name="name" value="" type="QString"/>
+        <Option name="properties"/>
+        <Option name="type" value="collection" type="QString"/>
+       </Option>
+      </data_defined_properties>
+     </layer>
+    </symbol>
+   </background>
+   <shadow shadowOpacity="0.69999999999999996" shadowBlendMode="6" shadowRadiusMapUnitScale="3x:0,0,0,0,0,0" shadowOffsetDist="1" shadowOffsetGlobal="1" shadowColor="0,0,0,255" shadowDraw="0" shadowRadius="1.5" shadowOffsetUnit="MM" shadowOffsetAngle="135" shadowRadiusUnit="MM" shadowScale="100" shadowOffsetMapUnitScale="3x:0,0,0,0,0,0" shadowUnder="0" shadowRadiusAlphaOnly="0"/>
+   <dd_properties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dd_properties>
+  </text-style>
+ </LayoutItem>
+ <LayoutItem blendMode="0" htmlState="0" marginX="0.8" background="false" type="65641" frameJoinStyle="miter" uuid="{8d42122d-6374-4c80-998b-21dfff08f9ae}" groupUuid="{ab378b0e-d1ff-4a19-b4f1-91ef54e8cb3e}" labelText="SITE" marginY="0.4" valign="32" id="Site caption" excludeFromExports="0" frame="false" zValue="10" size="92.3333,3,mm" opacity="1" templateUuid="{8d42122d-6374-4c80-998b-21dfff08f9ae}" referencePoint="0" itemRotation="0" positionOnPage="194.667,10.2,mm" halign="1" outlineWidthM="0.3,mm" positionLock="false" visibility="1" position="194.667,10.2,mm">
+  <FrameColor red="0" green="0" alpha="255" blue="0"/>
+  <BackgroundColor red="255" green="255" alpha="255" blue="255"/>
+  <LayoutObject>
+   <dataDefinedProperties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dataDefinedProperties>
+   <customproperties>
+    <Option/>
+   </customproperties>
+  </LayoutObject>
+  <text-style blendMode="0" forcedBold="0" textOrientation="horizontal" fontWeight="75" fontFamily="Arial" fontWordSpacing="0" capitalization="0" allowHtml="0" multilineHeight="1" forcedItalic="0" textColor="85,85,85,255" fontStrikeout="0" fontSizeUnit="Point" fontSize="5.5" multilineHeightUnit="Percentage" fontLetterSpacing="0" fontUnderline="0" fontSizeMapUnitScale="3x:0,0,0,0,0,0" previewBkgrdColor="255,255,255,255" fontItalic="0" namedStyle="" fontKerning="1" textOpacity="1">
+   <families/>
+   <text-buffer bufferColor="255,255,255,255" bufferSize="1" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferJoinStyle="128" bufferOpacity="1" bufferBlendMode="0" bufferNoFill="1" bufferDraw="0" bufferSizeUnits="MM"/>
+   <text-mask maskType="0" maskSize="1.5" maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskJoinStyle="128" maskOpacity="1" maskedSymbolLayers="" maskEnabled="0" maskSizeUnits="MM"/>
+   <background shapeOffsetX="0" shapeFillColor="255,255,255,255" shapeRotationType="0" shapeBorderWidth="0" shapeRadiiY="0" shapeRotation="0" shapeDraw="0" shapeSVGFile="" shapeSizeX="0" shapeBorderColor="128,128,128,255" shapeBorderWidthMapUnitScale="3x:0,0,0,0,0,0" shapeJoinStyle="64" shapeType="0" shapeOpacity="1" shapeOffsetMapUnitScale="3x:0,0,0,0,0,0" shapeBlendMode="0" shapeSizeUnit="MM" shapeSizeType="0" shapeOffsetY="0" shapeSizeY="0" shapeRadiiUnit="MM" shapeBorderWidthUnit="MM" shapeRadiiMapUnitScale="3x:0,0,0,0,0,0" shapeOffsetUnit="MM" shapeRadiiX="0" shapeSizeMapUnitScale="3x:0,0,0,0,0,0">
+    <symbol frame_rate="10" clip_to_extent="1" name="fillSymbol" alpha="1" force_rhr="0" is_animated="0" type="fill">
+     <data_defined_properties>
+      <Option type="Map">
+       <Option name="name" value="" type="QString"/>
+       <Option name="properties"/>
+       <Option name="type" value="collection" type="QString"/>
+      </Option>
+     </data_defined_properties>
+     <layer id="" locked="0" enabled="1" pass="0" class="SimpleFill">
+      <Option type="Map">
+       <Option name="border_width_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+       <Option name="color" value="255,255,255,255" type="QString"/>
+       <Option name="joinstyle" value="bevel" type="QString"/>
+       <Option name="offset" value="0,0" type="QString"/>
+       <Option name="offset_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+       <Option name="offset_unit" value="MM" type="QString"/>
+       <Option name="outline_color" value="128,128,128,255" type="QString"/>
+       <Option name="outline_style" value="no" type="QString"/>
+       <Option name="outline_width" value="0" type="QString"/>
+       <Option name="outline_width_unit" value="MM" type="QString"/>
+       <Option name="style" value="solid" type="QString"/>
+      </Option>
+      <data_defined_properties>
+       <Option type="Map">
+        <Option name="name" value="" type="QString"/>
+        <Option name="properties"/>
+        <Option name="type" value="collection" type="QString"/>
+       </Option>
+      </data_defined_properties>
+     </layer>
+    </symbol>
+   </background>
+   <shadow shadowOpacity="0.69999999999999996" shadowBlendMode="6" shadowRadiusMapUnitScale="3x:0,0,0,0,0,0" shadowOffsetDist="1" shadowOffsetGlobal="1" shadowColor="0,0,0,255" shadowDraw="0" shadowRadius="1.5" shadowOffsetUnit="MM" shadowOffsetAngle="135" shadowRadiusUnit="MM" shadowScale="100" shadowOffsetMapUnitScale="3x:0,0,0,0,0,0" shadowUnder="0" shadowRadiusAlphaOnly="0"/>
+   <dd_properties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dd_properties>
+  </text-style>
+ </LayoutItem>
+ <LayoutItem blendMode="0" background="false" type="65643" cornerRadiusMeasure="0,mm" frameJoinStyle="miter" uuid="{42593934-201c-4ce9-8f60-d7b63bff7a19}" groupUuid="{ab378b0e-d1ff-4a19-b4f1-91ef54e8cb3e}" id="Site box" excludeFromExports="0" frame="false" shapeType="1" zValue="9" size="92.3333,14,mm" opacity="1" templateUuid="{42593934-201c-4ce9-8f60-d7b63bff7a19}" referencePoint="0" itemRotation="0" positionOnPage="194.667,10,mm" outlineWidthM="0.3,mm" positionLock="false" visibility="1" position="194.667,10,mm">
+  <FrameColor red="0" green="0" alpha="255" blue="0"/>
+  <BackgroundColor red="255" green="255" alpha="255" blue="255"/>
+  <LayoutObject>
+   <dataDefinedProperties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dataDefinedProperties>
+   <customproperties>
+    <Option/>
+   </customproperties>
+  </LayoutObject>
+  <symbol frame_rate="10" clip_to_extent="1" name="" alpha="1" force_rhr="0" is_animated="0" type="fill">
+   <data_defined_properties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </data_defined_properties>
+   <layer id="{d2ee4c00-a490-4d3c-95dd-384f4838c87c}" locked="0" enabled="1" pass="0" class="SimpleFill">
+    <Option type="Map">
+     <Option name="border_width_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+     <Option name="color" value="255,255,255,0" type="QString"/>
+     <Option name="joinstyle" value="bevel" type="QString"/>
+     <Option name="offset" value="0,0" type="QString"/>
+     <Option name="offset_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+     <Option name="offset_unit" value="MM" type="QString"/>
+     <Option name="outline_color" value="17,17,17,255" type="QString"/>
+     <Option name="outline_style" value="solid" type="QString"/>
+     <Option name="outline_width" value="0.25" type="QString"/>
+     <Option name="outline_width_unit" value="MM" type="QString"/>
+     <Option name="style" value="no" type="QString"/>
+    </Option>
+    <data_defined_properties>
+     <Option type="Map">
+      <Option name="name" value="" type="QString"/>
+      <Option name="properties"/>
+      <Option name="type" value="collection" type="QString"/>
+     </Option>
+    </data_defined_properties>
+   </layer>
+  </symbol>
+ </LayoutItem>
+ <LayoutItem blendMode="0" background="true" type="65637" frameJoinStyle="miter" uuid="{8c747197-0b68-4558-bfc3-cc8551460a73}" groupUuid="" id="Site code" excludeFromExports="0" frame="false" zValue="8" size="46.1667,14,mm" opacity="1" templateUuid="{8c747197-0b68-4558-bfc3-cc8551460a73}" referencePoint="0" itemRotation="0" positionOnPage="148.5,10,mm" outlineWidthM="0.3,mm" positionLock="false" visibility="1" position="148.5,10,mm">
+  <FrameColor red="0" green="0" alpha="255" blue="0"/>
+  <BackgroundColor red="255" green="255" alpha="255" blue="255"/>
+  <LayoutObject>
+   <dataDefinedProperties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dataDefinedProperties>
+   <customproperties>
+    <Option/>
+   </customproperties>
+  </LayoutObject>
+  <ComposerItemGroupElement uuid="{252beb64-7e2a-467d-bdf9-bfa162870bbf}"/>
+  <ComposerItemGroupElement uuid="{e8bf6857-4d6d-4c9a-8ebc-d2fca89af4d3}"/>
+  <ComposerItemGroupElement uuid="{7ea7f6ca-a898-40ac-9322-4414bb677c1d}"/>
+ </LayoutItem>
+ <LayoutItem blendMode="0" htmlState="0" marginX="0.8" background="false" type="65641" frameJoinStyle="miter" uuid="{7ea7f6ca-a898-40ac-9322-4414bb677c1d}" groupUuid="{8c747197-0b68-4558-bfc3-cc8551460a73}" labelText="[% coalesce(nullif(to_string(&quot;site_code&quot;), ''), '–') %]" marginY="0.4" valign="32" id="Site code value" excludeFromExports="0" frame="false" zValue="7" size="46.1667,10.5,mm" opacity="1" templateUuid="{7ea7f6ca-a898-40ac-9322-4414bb677c1d}" referencePoint="0" itemRotation="0" positionOnPage="148.5,13.2,mm" halign="1" outlineWidthM="0.3,mm" positionLock="false" visibility="1" position="148.5,13.2,mm">
+  <FrameColor red="0" green="0" alpha="255" blue="0"/>
+  <BackgroundColor red="255" green="255" alpha="255" blue="255"/>
+  <LayoutObject>
+   <dataDefinedProperties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dataDefinedProperties>
+   <customproperties>
+    <Option/>
+   </customproperties>
+  </LayoutObject>
+  <text-style blendMode="0" forcedBold="0" textOrientation="horizontal" fontWeight="50" fontFamily="Arial" fontWordSpacing="0" capitalization="0" allowHtml="0" multilineHeight="1" forcedItalic="0" textColor="20,48,110,255" fontStrikeout="0" fontSizeUnit="Point" fontSize="12" multilineHeightUnit="Percentage" fontLetterSpacing="0" fontUnderline="0" fontSizeMapUnitScale="3x:0,0,0,0,0,0" previewBkgrdColor="255,255,255,255" fontItalic="0" namedStyle="" fontKerning="1" textOpacity="1">
+   <families/>
+   <text-buffer bufferColor="255,255,255,255" bufferSize="1" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferJoinStyle="128" bufferOpacity="1" bufferBlendMode="0" bufferNoFill="1" bufferDraw="0" bufferSizeUnits="MM"/>
+   <text-mask maskType="0" maskSize="1.5" maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskJoinStyle="128" maskOpacity="1" maskedSymbolLayers="" maskEnabled="0" maskSizeUnits="MM"/>
+   <background shapeOffsetX="0" shapeFillColor="255,255,255,255" shapeRotationType="0" shapeBorderWidth="0" shapeRadiiY="0" shapeRotation="0" shapeDraw="0" shapeSVGFile="" shapeSizeX="0" shapeBorderColor="128,128,128,255" shapeBorderWidthMapUnitScale="3x:0,0,0,0,0,0" shapeJoinStyle="64" shapeType="0" shapeOpacity="1" shapeOffsetMapUnitScale="3x:0,0,0,0,0,0" shapeBlendMode="0" shapeSizeUnit="MM" shapeSizeType="0" shapeOffsetY="0" shapeSizeY="0" shapeRadiiUnit="MM" shapeBorderWidthUnit="MM" shapeRadiiMapUnitScale="3x:0,0,0,0,0,0" shapeOffsetUnit="MM" shapeRadiiX="0" shapeSizeMapUnitScale="3x:0,0,0,0,0,0">
+    <symbol frame_rate="10" clip_to_extent="1" name="fillSymbol" alpha="1" force_rhr="0" is_animated="0" type="fill">
+     <data_defined_properties>
+      <Option type="Map">
+       <Option name="name" value="" type="QString"/>
+       <Option name="properties"/>
+       <Option name="type" value="collection" type="QString"/>
+      </Option>
+     </data_defined_properties>
+     <layer id="" locked="0" enabled="1" pass="0" class="SimpleFill">
+      <Option type="Map">
+       <Option name="border_width_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+       <Option name="color" value="255,255,255,255" type="QString"/>
+       <Option name="joinstyle" value="bevel" type="QString"/>
+       <Option name="offset" value="0,0" type="QString"/>
+       <Option name="offset_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+       <Option name="offset_unit" value="MM" type="QString"/>
+       <Option name="outline_color" value="128,128,128,255" type="QString"/>
+       <Option name="outline_style" value="no" type="QString"/>
+       <Option name="outline_width" value="0" type="QString"/>
+       <Option name="outline_width_unit" value="MM" type="QString"/>
+       <Option name="style" value="solid" type="QString"/>
+      </Option>
+      <data_defined_properties>
+       <Option type="Map">
+        <Option name="name" value="" type="QString"/>
+        <Option name="properties"/>
+        <Option name="type" value="collection" type="QString"/>
+       </Option>
+      </data_defined_properties>
+     </layer>
+    </symbol>
+   </background>
+   <shadow shadowOpacity="0.69999999999999996" shadowBlendMode="6" shadowRadiusMapUnitScale="3x:0,0,0,0,0,0" shadowOffsetDist="1" shadowOffsetGlobal="1" shadowColor="0,0,0,255" shadowDraw="0" shadowRadius="1.5" shadowOffsetUnit="MM" shadowOffsetAngle="135" shadowRadiusUnit="MM" shadowScale="100" shadowOffsetMapUnitScale="3x:0,0,0,0,0,0" shadowUnder="0" shadowRadiusAlphaOnly="0"/>
+   <dd_properties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties" type="Map">
+      <Option name="Size" type="Map">
+       <Option name="active" value="true" type="bool"/>
+       <Option name="expression" value="CASE WHEN length(coalesce(to_string(&quot;site_code&quot;), '')) &lt;= 34 THEN 12 WHEN length(coalesce(to_string(&quot;site_code&quot;), '')) &lt;= 79 THEN 8 WHEN length(coalesce(to_string(&quot;site_code&quot;), '')) &lt;= 89 THEN 7 WHEN length(coalesce(to_string(&quot;site_code&quot;), '')) &lt;= 139 THEN 6 WHEN length(coalesce(to_string(&quot;site_code&quot;), '')) &lt;= 153 THEN 5.5 ELSE 5 END" type="QString"/>
+       <Option name="type" value="3" type="int"/>
+      </Option>
+     </Option>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dd_properties>
+  </text-style>
+ </LayoutItem>
+ <LayoutItem blendMode="0" htmlState="0" marginX="0.8" background="false" type="65641" frameJoinStyle="miter" uuid="{e8bf6857-4d6d-4c9a-8ebc-d2fca89af4d3}" groupUuid="{8c747197-0b68-4558-bfc3-cc8551460a73}" labelText="SITE CODE" marginY="0.4" valign="32" id="Site code caption" excludeFromExports="0" frame="false" zValue="6" size="46.1667,3,mm" opacity="1" templateUuid="{e8bf6857-4d6d-4c9a-8ebc-d2fca89af4d3}" referencePoint="0" itemRotation="0" positionOnPage="148.5,10.2,mm" halign="1" outlineWidthM="0.3,mm" positionLock="false" visibility="1" position="148.5,10.2,mm">
+  <FrameColor red="0" green="0" alpha="255" blue="0"/>
+  <BackgroundColor red="255" green="255" alpha="255" blue="255"/>
+  <LayoutObject>
+   <dataDefinedProperties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dataDefinedProperties>
+   <customproperties>
+    <Option/>
+   </customproperties>
+  </LayoutObject>
+  <text-style blendMode="0" forcedBold="0" textOrientation="horizontal" fontWeight="75" fontFamily="Arial" fontWordSpacing="0" capitalization="0" allowHtml="0" multilineHeight="1" forcedItalic="0" textColor="85,85,85,255" fontStrikeout="0" fontSizeUnit="Point" fontSize="5.5" multilineHeightUnit="Percentage" fontLetterSpacing="0" fontUnderline="0" fontSizeMapUnitScale="3x:0,0,0,0,0,0" previewBkgrdColor="255,255,255,255" fontItalic="0" namedStyle="" fontKerning="1" textOpacity="1">
+   <families/>
+   <text-buffer bufferColor="255,255,255,255" bufferSize="1" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferJoinStyle="128" bufferOpacity="1" bufferBlendMode="0" bufferNoFill="1" bufferDraw="0" bufferSizeUnits="MM"/>
+   <text-mask maskType="0" maskSize="1.5" maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskJoinStyle="128" maskOpacity="1" maskedSymbolLayers="" maskEnabled="0" maskSizeUnits="MM"/>
+   <background shapeOffsetX="0" shapeFillColor="255,255,255,255" shapeRotationType="0" shapeBorderWidth="0" shapeRadiiY="0" shapeRotation="0" shapeDraw="0" shapeSVGFile="" shapeSizeX="0" shapeBorderColor="128,128,128,255" shapeBorderWidthMapUnitScale="3x:0,0,0,0,0,0" shapeJoinStyle="64" shapeType="0" shapeOpacity="1" shapeOffsetMapUnitScale="3x:0,0,0,0,0,0" shapeBlendMode="0" shapeSizeUnit="MM" shapeSizeType="0" shapeOffsetY="0" shapeSizeY="0" shapeRadiiUnit="MM" shapeBorderWidthUnit="MM" shapeRadiiMapUnitScale="3x:0,0,0,0,0,0" shapeOffsetUnit="MM" shapeRadiiX="0" shapeSizeMapUnitScale="3x:0,0,0,0,0,0">
+    <symbol frame_rate="10" clip_to_extent="1" name="fillSymbol" alpha="1" force_rhr="0" is_animated="0" type="fill">
+     <data_defined_properties>
+      <Option type="Map">
+       <Option name="name" value="" type="QString"/>
+       <Option name="properties"/>
+       <Option name="type" value="collection" type="QString"/>
+      </Option>
+     </data_defined_properties>
+     <layer id="" locked="0" enabled="1" pass="0" class="SimpleFill">
+      <Option type="Map">
+       <Option name="border_width_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+       <Option name="color" value="255,255,255,255" type="QString"/>
+       <Option name="joinstyle" value="bevel" type="QString"/>
+       <Option name="offset" value="0,0" type="QString"/>
+       <Option name="offset_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+       <Option name="offset_unit" value="MM" type="QString"/>
+       <Option name="outline_color" value="128,128,128,255" type="QString"/>
+       <Option name="outline_style" value="no" type="QString"/>
+       <Option name="outline_width" value="0" type="QString"/>
+       <Option name="outline_width_unit" value="MM" type="QString"/>
+       <Option name="style" value="solid" type="QString"/>
+      </Option>
+      <data_defined_properties>
+       <Option type="Map">
+        <Option name="name" value="" type="QString"/>
+        <Option name="properties"/>
+        <Option name="type" value="collection" type="QString"/>
+       </Option>
+      </data_defined_properties>
+     </layer>
+    </symbol>
+   </background>
+   <shadow shadowOpacity="0.69999999999999996" shadowBlendMode="6" shadowRadiusMapUnitScale="3x:0,0,0,0,0,0" shadowOffsetDist="1" shadowOffsetGlobal="1" shadowColor="0,0,0,255" shadowDraw="0" shadowRadius="1.5" shadowOffsetUnit="MM" shadowOffsetAngle="135" shadowRadiusUnit="MM" shadowScale="100" shadowOffsetMapUnitScale="3x:0,0,0,0,0,0" shadowUnder="0" shadowRadiusAlphaOnly="0"/>
+   <dd_properties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dd_properties>
+  </text-style>
+ </LayoutItem>
+ <LayoutItem blendMode="0" background="false" type="65643" cornerRadiusMeasure="0,mm" frameJoinStyle="miter" uuid="{252beb64-7e2a-467d-bdf9-bfa162870bbf}" groupUuid="{8c747197-0b68-4558-bfc3-cc8551460a73}" id="Site code box" excludeFromExports="0" frame="false" shapeType="1" zValue="5" size="46.1667,14,mm" opacity="1" templateUuid="{252beb64-7e2a-467d-bdf9-bfa162870bbf}" referencePoint="0" itemRotation="0" positionOnPage="148.5,10,mm" outlineWidthM="0.3,mm" positionLock="false" visibility="1" position="148.5,10,mm">
+  <FrameColor red="0" green="0" alpha="255" blue="0"/>
+  <BackgroundColor red="255" green="255" alpha="255" blue="255"/>
+  <LayoutObject>
+   <dataDefinedProperties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dataDefinedProperties>
+   <customproperties>
+    <Option/>
+   </customproperties>
+  </LayoutObject>
+  <symbol frame_rate="10" clip_to_extent="1" name="" alpha="1" force_rhr="0" is_animated="0" type="fill">
+   <data_defined_properties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </data_defined_properties>
+   <layer id="{3f56a5a4-d590-4680-8204-893c4d350200}" locked="0" enabled="1" pass="0" class="SimpleFill">
+    <Option type="Map">
+     <Option name="border_width_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+     <Option name="color" value="255,255,255,0" type="QString"/>
+     <Option name="joinstyle" value="bevel" type="QString"/>
+     <Option name="offset" value="0,0" type="QString"/>
+     <Option name="offset_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+     <Option name="offset_unit" value="MM" type="QString"/>
+     <Option name="outline_color" value="17,17,17,255" type="QString"/>
+     <Option name="outline_style" value="solid" type="QString"/>
+     <Option name="outline_width" value="0.25" type="QString"/>
+     <Option name="outline_width_unit" value="MM" type="QString"/>
+     <Option name="style" value="no" type="QString"/>
+    </Option>
+    <data_defined_properties>
+     <Option type="Map">
+      <Option name="name" value="" type="QString"/>
+      <Option name="properties"/>
+      <Option name="type" value="collection" type="QString"/>
+     </Option>
+    </data_defined_properties>
+   </layer>
+  </symbol>
+ </LayoutItem>
+ <LayoutItem blendMode="0" background="true" type="65637" frameJoinStyle="miter" uuid="{e32671ee-2902-4cc7-a180-31acab4783da}" groupUuid="" id="Title" excludeFromExports="0" frame="false" zValue="4" size="138.5,14,mm" opacity="1" templateUuid="{e32671ee-2902-4cc7-a180-31acab4783da}" referencePoint="0" itemRotation="0" positionOnPage="10,10,mm" outlineWidthM="0.3,mm" positionLock="false" visibility="1" position="10,10,mm">
+  <FrameColor red="0" green="0" alpha="255" blue="0"/>
+  <BackgroundColor red="255" green="255" alpha="255" blue="255"/>
+  <LayoutObject>
+   <dataDefinedProperties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dataDefinedProperties>
+   <customproperties>
+    <Option/>
+   </customproperties>
+  </LayoutObject>
+  <ComposerItemGroupElement uuid="{27b63d3b-df23-4345-9d0e-ca08ac7b077e}"/>
+  <ComposerItemGroupElement uuid="{46aefd06-cf96-48b5-afac-7761900c5d20}"/>
+  <ComposerItemGroupElement uuid="{4541f0d8-68b5-4aa1-99c6-e305b7c7cbba}"/>
+ </LayoutItem>
+ <LayoutItem blendMode="0" htmlState="0" marginX="0.8" background="false" type="65641" frameJoinStyle="miter" uuid="{4541f0d8-68b5-4aa1-99c6-e305b7c7cbba}" groupUuid="{e32671ee-2902-4cc7-a180-31acab4783da}" labelText="OpenTrowel · printed from the app records" marginY="0.4" valign="32" id="Subtitle" excludeFromExports="0" frame="false" zValue="3" size="136.5,5,mm" opacity="1" templateUuid="{4541f0d8-68b5-4aa1-99c6-e305b7c7cbba}" referencePoint="0" itemRotation="0" positionOnPage="11,17.5,mm" halign="1" outlineWidthM="0.3,mm" positionLock="false" visibility="1" position="11,17.5,mm">
+  <FrameColor red="0" green="0" alpha="255" blue="0"/>
+  <BackgroundColor red="255" green="255" alpha="255" blue="255"/>
+  <LayoutObject>
+   <dataDefinedProperties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dataDefinedProperties>
+   <customproperties>
+    <Option/>
+   </customproperties>
+  </LayoutObject>
+  <text-style blendMode="0" forcedBold="0" textOrientation="horizontal" fontWeight="50" fontFamily="Arial" fontWordSpacing="0" capitalization="0" allowHtml="0" multilineHeight="1" forcedItalic="0" textColor="204,204,204,255" fontStrikeout="0" fontSizeUnit="Point" fontSize="7" multilineHeightUnit="Percentage" fontLetterSpacing="0" fontUnderline="0" fontSizeMapUnitScale="3x:0,0,0,0,0,0" previewBkgrdColor="255,255,255,255" fontItalic="0" namedStyle="" fontKerning="1" textOpacity="1">
+   <families/>
+   <text-buffer bufferColor="255,255,255,255" bufferSize="1" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferJoinStyle="128" bufferOpacity="1" bufferBlendMode="0" bufferNoFill="1" bufferDraw="0" bufferSizeUnits="MM"/>
+   <text-mask maskType="0" maskSize="1.5" maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskJoinStyle="128" maskOpacity="1" maskedSymbolLayers="" maskEnabled="0" maskSizeUnits="MM"/>
+   <background shapeOffsetX="0" shapeFillColor="255,255,255,255" shapeRotationType="0" shapeBorderWidth="0" shapeRadiiY="0" shapeRotation="0" shapeDraw="0" shapeSVGFile="" shapeSizeX="0" shapeBorderColor="128,128,128,255" shapeBorderWidthMapUnitScale="3x:0,0,0,0,0,0" shapeJoinStyle="64" shapeType="0" shapeOpacity="1" shapeOffsetMapUnitScale="3x:0,0,0,0,0,0" shapeBlendMode="0" shapeSizeUnit="MM" shapeSizeType="0" shapeOffsetY="0" shapeSizeY="0" shapeRadiiUnit="MM" shapeBorderWidthUnit="MM" shapeRadiiMapUnitScale="3x:0,0,0,0,0,0" shapeOffsetUnit="MM" shapeRadiiX="0" shapeSizeMapUnitScale="3x:0,0,0,0,0,0">
+    <symbol frame_rate="10" clip_to_extent="1" name="fillSymbol" alpha="1" force_rhr="0" is_animated="0" type="fill">
+     <data_defined_properties>
+      <Option type="Map">
+       <Option name="name" value="" type="QString"/>
+       <Option name="properties"/>
+       <Option name="type" value="collection" type="QString"/>
+      </Option>
+     </data_defined_properties>
+     <layer id="" locked="0" enabled="1" pass="0" class="SimpleFill">
+      <Option type="Map">
+       <Option name="border_width_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+       <Option name="color" value="255,255,255,255" type="QString"/>
+       <Option name="joinstyle" value="bevel" type="QString"/>
+       <Option name="offset" value="0,0" type="QString"/>
+       <Option name="offset_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+       <Option name="offset_unit" value="MM" type="QString"/>
+       <Option name="outline_color" value="128,128,128,255" type="QString"/>
+       <Option name="outline_style" value="no" type="QString"/>
+       <Option name="outline_width" value="0" type="QString"/>
+       <Option name="outline_width_unit" value="MM" type="QString"/>
+       <Option name="style" value="solid" type="QString"/>
+      </Option>
+      <data_defined_properties>
+       <Option type="Map">
+        <Option name="name" value="" type="QString"/>
+        <Option name="properties"/>
+        <Option name="type" value="collection" type="QString"/>
+       </Option>
+      </data_defined_properties>
+     </layer>
+    </symbol>
+   </background>
+   <shadow shadowOpacity="0.69999999999999996" shadowBlendMode="6" shadowRadiusMapUnitScale="3x:0,0,0,0,0,0" shadowOffsetDist="1" shadowOffsetGlobal="1" shadowColor="0,0,0,255" shadowDraw="0" shadowRadius="1.5" shadowOffsetUnit="MM" shadowOffsetAngle="135" shadowRadiusUnit="MM" shadowScale="100" shadowOffsetMapUnitScale="3x:0,0,0,0,0,0" shadowUnder="0" shadowRadiusAlphaOnly="0"/>
+   <dd_properties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dd_properties>
+  </text-style>
+ </LayoutItem>
+ <LayoutItem blendMode="0" htmlState="0" marginX="0.8" background="false" type="65641" frameJoinStyle="miter" uuid="{46aefd06-cf96-48b5-afac-7761900c5d20}" groupUuid="{e32671ee-2902-4cc7-a180-31acab4783da}" labelText="CONTEXT REGISTER" marginY="0.4" valign="32" id="Title text" excludeFromExports="0" frame="false" zValue="2" size="136.5,6,mm" opacity="1" templateUuid="{46aefd06-cf96-48b5-afac-7761900c5d20}" referencePoint="0" itemRotation="0" positionOnPage="11,11.2,mm" halign="1" outlineWidthM="0.3,mm" positionLock="false" visibility="1" position="11,11.2,mm">
+  <FrameColor red="0" green="0" alpha="255" blue="0"/>
+  <BackgroundColor red="255" green="255" alpha="255" blue="255"/>
+  <LayoutObject>
+   <dataDefinedProperties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dataDefinedProperties>
+   <customproperties>
+    <Option/>
+   </customproperties>
+  </LayoutObject>
+  <text-style blendMode="0" forcedBold="0" textOrientation="horizontal" fontWeight="75" fontFamily="Arial" fontWordSpacing="0" capitalization="0" allowHtml="0" multilineHeight="1" forcedItalic="0" textColor="255,255,255,255" fontStrikeout="0" fontSizeUnit="Point" fontSize="12" multilineHeightUnit="Percentage" fontLetterSpacing="0" fontUnderline="0" fontSizeMapUnitScale="3x:0,0,0,0,0,0" previewBkgrdColor="255,255,255,255" fontItalic="0" namedStyle="" fontKerning="1" textOpacity="1">
+   <families/>
+   <text-buffer bufferColor="255,255,255,255" bufferSize="1" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferJoinStyle="128" bufferOpacity="1" bufferBlendMode="0" bufferNoFill="1" bufferDraw="0" bufferSizeUnits="MM"/>
+   <text-mask maskType="0" maskSize="1.5" maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskJoinStyle="128" maskOpacity="1" maskedSymbolLayers="" maskEnabled="0" maskSizeUnits="MM"/>
+   <background shapeOffsetX="0" shapeFillColor="255,255,255,255" shapeRotationType="0" shapeBorderWidth="0" shapeRadiiY="0" shapeRotation="0" shapeDraw="0" shapeSVGFile="" shapeSizeX="0" shapeBorderColor="128,128,128,255" shapeBorderWidthMapUnitScale="3x:0,0,0,0,0,0" shapeJoinStyle="64" shapeType="0" shapeOpacity="1" shapeOffsetMapUnitScale="3x:0,0,0,0,0,0" shapeBlendMode="0" shapeSizeUnit="MM" shapeSizeType="0" shapeOffsetY="0" shapeSizeY="0" shapeRadiiUnit="MM" shapeBorderWidthUnit="MM" shapeRadiiMapUnitScale="3x:0,0,0,0,0,0" shapeOffsetUnit="MM" shapeRadiiX="0" shapeSizeMapUnitScale="3x:0,0,0,0,0,0">
+    <symbol frame_rate="10" clip_to_extent="1" name="fillSymbol" alpha="1" force_rhr="0" is_animated="0" type="fill">
+     <data_defined_properties>
+      <Option type="Map">
+       <Option name="name" value="" type="QString"/>
+       <Option name="properties"/>
+       <Option name="type" value="collection" type="QString"/>
+      </Option>
+     </data_defined_properties>
+     <layer id="" locked="0" enabled="1" pass="0" class="SimpleFill">
+      <Option type="Map">
+       <Option name="border_width_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+       <Option name="color" value="255,255,255,255" type="QString"/>
+       <Option name="joinstyle" value="bevel" type="QString"/>
+       <Option name="offset" value="0,0" type="QString"/>
+       <Option name="offset_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+       <Option name="offset_unit" value="MM" type="QString"/>
+       <Option name="outline_color" value="128,128,128,255" type="QString"/>
+       <Option name="outline_style" value="no" type="QString"/>
+       <Option name="outline_width" value="0" type="QString"/>
+       <Option name="outline_width_unit" value="MM" type="QString"/>
+       <Option name="style" value="solid" type="QString"/>
+      </Option>
+      <data_defined_properties>
+       <Option type="Map">
+        <Option name="name" value="" type="QString"/>
+        <Option name="properties"/>
+        <Option name="type" value="collection" type="QString"/>
+       </Option>
+      </data_defined_properties>
+     </layer>
+    </symbol>
+   </background>
+   <shadow shadowOpacity="0.69999999999999996" shadowBlendMode="6" shadowRadiusMapUnitScale="3x:0,0,0,0,0,0" shadowOffsetDist="1" shadowOffsetGlobal="1" shadowColor="0,0,0,255" shadowDraw="0" shadowRadius="1.5" shadowOffsetUnit="MM" shadowOffsetAngle="135" shadowRadiusUnit="MM" shadowScale="100" shadowOffsetMapUnitScale="3x:0,0,0,0,0,0" shadowUnder="0" shadowRadiusAlphaOnly="0"/>
+   <dd_properties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dd_properties>
+  </text-style>
+ </LayoutItem>
+ <LayoutItem blendMode="0" background="false" type="65643" cornerRadiusMeasure="0,mm" frameJoinStyle="miter" uuid="{27b63d3b-df23-4345-9d0e-ca08ac7b077e}" groupUuid="{e32671ee-2902-4cc7-a180-31acab4783da}" id="Title band" excludeFromExports="0" frame="false" shapeType="1" zValue="1" size="138.5,14,mm" opacity="1" templateUuid="{27b63d3b-df23-4345-9d0e-ca08ac7b077e}" referencePoint="0" itemRotation="0" positionOnPage="10,10,mm" outlineWidthM="0.3,mm" positionLock="false" visibility="1" position="10,10,mm">
+  <FrameColor red="0" green="0" alpha="255" blue="0"/>
+  <BackgroundColor red="255" green="255" alpha="255" blue="255"/>
+  <LayoutObject>
+   <dataDefinedProperties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dataDefinedProperties>
+   <customproperties>
+    <Option/>
+   </customproperties>
+  </LayoutObject>
+  <symbol frame_rate="10" clip_to_extent="1" name="" alpha="1" force_rhr="0" is_animated="0" type="fill">
+   <data_defined_properties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </data_defined_properties>
+   <layer id="{bbd11618-efac-417d-8659-e8422a652b66}" locked="0" enabled="1" pass="0" class="SimpleFill">
+    <Option type="Map">
+     <Option name="border_width_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+     <Option name="color" value="17,17,17,255" type="QString"/>
+     <Option name="joinstyle" value="bevel" type="QString"/>
+     <Option name="offset" value="0,0" type="QString"/>
+     <Option name="offset_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+     <Option name="offset_unit" value="MM" type="QString"/>
+     <Option name="outline_color" value="17,17,17,255" type="QString"/>
+     <Option name="outline_style" value="solid" type="QString"/>
+     <Option name="outline_width" value="0.25" type="QString"/>
+     <Option name="outline_width_unit" value="MM" type="QString"/>
+     <Option name="style" value="solid" type="QString"/>
+    </Option>
+    <data_defined_properties>
+     <Option type="Map">
+      <Option name="name" value="" type="QString"/>
+      <Option name="properties"/>
+      <Option name="type" value="collection" type="QString"/>
+     </Option>
+    </data_defined_properties>
+   </layer>
+  </symbol>
+ </LayoutItem>
+ <LayoutMultiFrame vectorLayerName="register_contexts" showUniqueRowsOnly="0" featureFilter="&quot;site_code&quot; = attribute(@atlas_feature, 'site_code')" vectorLayerProvider="postgres" type="65649" uuid="{e521a9e8-f0c4-4e19-ad7d-1a5818a9552c}" gridStrokeWidth="0.2" showGrid="1" cellMargin="0.8" filterFeatures="true" filterToAtlasIntersection="0" wrapBehavior="1" source="0" vectorLayer="" templateUuid="{e521a9e8-f0c4-4e19-ad7d-1a5818a9552c}" vectorLayerSource="" showEmptyRows="0" resizeMode="1" verticalGrid="1" maxFeatures="100000" backgroundColor="255,255,255,255" wrapString="" headerHAlignment="0" gridColor="0,0,0,255" useConditionalStyling="0" emptyTableMode="2" showOnlyVisibleFeatures="0" headerMode="1" relationId="" horizontalGrid="1" emptyTableMessage="No records on this site yet.">
+  <childFrame templateUuid="{451898b3-0641-4aab-be42-175f94480423}" uuid="{451898b3-0641-4aab-be42-175f94480423}"/>
+  <LayoutObject>
+   <dataDefinedProperties>
+    <Option type="Map">
+     <Option name="name" value="" type="QString"/>
+     <Option name="properties"/>
+     <Option name="type" value="collection" type="QString"/>
+    </Option>
+   </dataDefinedProperties>
+   <customproperties>
+    <Option/>
+   </customproperties>
+  </LayoutObject>
+  <headerTextFormat>
+   <text-style blendMode="0" forcedBold="0" textOrientation="horizontal" fontWeight="75" fontFamily="Arial" fontWordSpacing="0" capitalization="0" allowHtml="0" multilineHeight="1" forcedItalic="0" textColor="17,17,17,255" fontStrikeout="0" fontSizeUnit="Point" fontSize="7" multilineHeightUnit="Percentage" fontLetterSpacing="0" fontUnderline="0" fontSizeMapUnitScale="3x:0,0,0,0,0,0" previewBkgrdColor="255,255,255,255" fontItalic="0" namedStyle="" fontKerning="1" textOpacity="1">
+    <families/>
+    <text-buffer bufferColor="255,255,255,255" bufferSize="1" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferJoinStyle="128" bufferOpacity="1" bufferBlendMode="0" bufferNoFill="1" bufferDraw="0" bufferSizeUnits="MM"/>
+    <text-mask maskType="0" maskSize="1.5" maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskJoinStyle="128" maskOpacity="1" maskedSymbolLayers="" maskEnabled="0" maskSizeUnits="MM"/>
+    <background shapeOffsetX="0" shapeFillColor="255,255,255,255" shapeRotationType="0" shapeBorderWidth="0" shapeRadiiY="0" shapeRotation="0" shapeDraw="0" shapeSVGFile="" shapeSizeX="0" shapeBorderColor="128,128,128,255" shapeBorderWidthMapUnitScale="3x:0,0,0,0,0,0" shapeJoinStyle="64" shapeType="0" shapeOpacity="1" shapeOffsetMapUnitScale="3x:0,0,0,0,0,0" shapeBlendMode="0" shapeSizeUnit="MM" shapeSizeType="0" shapeOffsetY="0" shapeSizeY="0" shapeRadiiUnit="MM" shapeBorderWidthUnit="MM" shapeRadiiMapUnitScale="3x:0,0,0,0,0,0" shapeOffsetUnit="MM" shapeRadiiX="0" shapeSizeMapUnitScale="3x:0,0,0,0,0,0">
+     <symbol frame_rate="10" clip_to_extent="1" name="fillSymbol" alpha="1" force_rhr="0" is_animated="0" type="fill">
+      <data_defined_properties>
+       <Option type="Map">
+        <Option name="name" value="" type="QString"/>
+        <Option name="properties"/>
+        <Option name="type" value="collection" type="QString"/>
+       </Option>
+      </data_defined_properties>
+      <layer id="" locked="0" enabled="1" pass="0" class="SimpleFill">
+       <Option type="Map">
+        <Option name="border_width_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+        <Option name="color" value="255,255,255,255" type="QString"/>
+        <Option name="joinstyle" value="bevel" type="QString"/>
+        <Option name="offset" value="0,0" type="QString"/>
+        <Option name="offset_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+        <Option name="offset_unit" value="MM" type="QString"/>
+        <Option name="outline_color" value="128,128,128,255" type="QString"/>
+        <Option name="outline_style" value="no" type="QString"/>
+        <Option name="outline_width" value="0" type="QString"/>
+        <Option name="outline_width_unit" value="MM" type="QString"/>
+        <Option name="style" value="solid" type="QString"/>
+       </Option>
+       <data_defined_properties>
+        <Option type="Map">
+         <Option name="name" value="" type="QString"/>
+         <Option name="properties"/>
+         <Option name="type" value="collection" type="QString"/>
+        </Option>
+       </data_defined_properties>
+      </layer>
+     </symbol>
+    </background>
+    <shadow shadowOpacity="0.69999999999999996" shadowBlendMode="6" shadowRadiusMapUnitScale="3x:0,0,0,0,0,0" shadowOffsetDist="1" shadowOffsetGlobal="1" shadowColor="0,0,0,255" shadowDraw="0" shadowRadius="1.5" shadowOffsetUnit="MM" shadowOffsetAngle="135" shadowRadiusUnit="MM" shadowScale="100" shadowOffsetMapUnitScale="3x:0,0,0,0,0,0" shadowUnder="0" shadowRadiusAlphaOnly="0"/>
+    <dd_properties>
+     <Option type="Map">
+      <Option name="name" value="" type="QString"/>
+      <Option name="properties"/>
+      <Option name="type" value="collection" type="QString"/>
+     </Option>
+    </dd_properties>
+   </text-style>
+  </headerTextFormat>
+  <contentTextFormat>
+   <text-style blendMode="0" forcedBold="0" textOrientation="horizontal" fontWeight="50" fontFamily="Arial" fontWordSpacing="0" capitalization="0" allowHtml="0" multilineHeight="1" forcedItalic="0" textColor="17,17,17,255" fontStrikeout="0" fontSizeUnit="Point" fontSize="7.5" multilineHeightUnit="Percentage" fontLetterSpacing="0" fontUnderline="0" fontSizeMapUnitScale="3x:0,0,0,0,0,0" previewBkgrdColor="255,255,255,255" fontItalic="0" namedStyle="" fontKerning="1" textOpacity="1">
+    <families/>
+    <text-buffer bufferColor="255,255,255,255" bufferSize="1" bufferSizeMapUnitScale="3x:0,0,0,0,0,0" bufferJoinStyle="128" bufferOpacity="1" bufferBlendMode="0" bufferNoFill="1" bufferDraw="0" bufferSizeUnits="MM"/>
+    <text-mask maskType="0" maskSize="1.5" maskSizeMapUnitScale="3x:0,0,0,0,0,0" maskJoinStyle="128" maskOpacity="1" maskedSymbolLayers="" maskEnabled="0" maskSizeUnits="MM"/>
+    <background shapeOffsetX="0" shapeFillColor="255,255,255,255" shapeRotationType="0" shapeBorderWidth="0" shapeRadiiY="0" shapeRotation="0" shapeDraw="0" shapeSVGFile="" shapeSizeX="0" shapeBorderColor="128,128,128,255" shapeBorderWidthMapUnitScale="3x:0,0,0,0,0,0" shapeJoinStyle="64" shapeType="0" shapeOpacity="1" shapeOffsetMapUnitScale="3x:0,0,0,0,0,0" shapeBlendMode="0" shapeSizeUnit="MM" shapeSizeType="0" shapeOffsetY="0" shapeSizeY="0" shapeRadiiUnit="MM" shapeBorderWidthUnit="MM" shapeRadiiMapUnitScale="3x:0,0,0,0,0,0" shapeOffsetUnit="MM" shapeRadiiX="0" shapeSizeMapUnitScale="3x:0,0,0,0,0,0">
+     <symbol frame_rate="10" clip_to_extent="1" name="fillSymbol" alpha="1" force_rhr="0" is_animated="0" type="fill">
+      <data_defined_properties>
+       <Option type="Map">
+        <Option name="name" value="" type="QString"/>
+        <Option name="properties"/>
+        <Option name="type" value="collection" type="QString"/>
+       </Option>
+      </data_defined_properties>
+      <layer id="" locked="0" enabled="1" pass="0" class="SimpleFill">
+       <Option type="Map">
+        <Option name="border_width_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+        <Option name="color" value="255,255,255,255" type="QString"/>
+        <Option name="joinstyle" value="bevel" type="QString"/>
+        <Option name="offset" value="0,0" type="QString"/>
+        <Option name="offset_map_unit_scale" value="3x:0,0,0,0,0,0" type="QString"/>
+        <Option name="offset_unit" value="MM" type="QString"/>
+        <Option name="outline_color" value="128,128,128,255" type="QString"/>
+        <Option name="outline_style" value="no" type="QString"/>
+        <Option name="outline_width" value="0" type="QString"/>
+        <Option name="outline_width_unit" value="MM" type="QString"/>
+        <Option name="style" value="solid" type="QString"/>
+       </Option>
+       <data_defined_properties>
+        <Option type="Map">
+         <Option name="name" value="" type="QString"/>
+         <Option name="properties"/>
+         <Option name="type" value="collection" type="QString"/>
+        </Option>
+       </data_defined_properties>
+      </layer>
+     </symbol>
+    </background>
+    <shadow shadowOpacity="0.69999999999999996" shadowBlendMode="6" shadowRadiusMapUnitScale="3x:0,0,0,0,0,0" shadowOffsetDist="1" shadowOffsetGlobal="1" shadowColor="0,0,0,255" shadowDraw="0" shadowRadius="1.5" shadowOffsetUnit="MM" shadowOffsetAngle="135" shadowRadiusUnit="MM" shadowScale="100" shadowOffsetMapUnitScale="3x:0,0,0,0,0,0" shadowUnder="0" shadowRadiusAlphaOnly="0"/>
+    <dd_properties>
+     <Option type="Map">
+      <Option name="name" value="" type="QString"/>
+      <Option name="properties"/>
+      <Option name="type" value="collection" type="QString"/>
+     </Option>
+    </dd_properties>
+   </text-style>
+  </contentTextFormat>
+  <displayColumns>
+   <column hAlignment="1" heading="Context" vAlignment="128" attribute="&quot;context_no&quot;" sortByRank="0" sortOrder="0" width="18">
+    <backgroundColor red="0" green="0" alpha="0" blue="0"/>
+   </column>
+   <column hAlignment="1" heading="Type" vAlignment="128" attribute="&quot;context_type&quot;" sortByRank="0" sortOrder="0" width="18">
+    <backgroundColor red="0" green="0" alpha="0" blue="0"/>
+   </column>
+   <column hAlignment="1" heading="Trench" vAlignment="128" attribute="&quot;trench&quot;" sortByRank="0" sortOrder="0" width="13">
+    <backgroundColor red="0" green="0" alpha="0" blue="0"/>
+   </column>
+   <column hAlignment="1" heading="Area" vAlignment="128" attribute="&quot;area&quot;" sortByRank="0" sortOrder="0" width="12">
+    <backgroundColor red="0" green="0" alpha="0" blue="0"/>
+   </column>
+   <column hAlignment="1" heading="Int." vAlignment="128" attribute="&quot;intervention&quot;" sortByRank="0" sortOrder="0" width="12">
+    <backgroundColor red="0" green="0" alpha="0" blue="0"/>
+   </column>
+   <column hAlignment="1" heading="Feature" vAlignment="128" attribute="&quot;feature&quot;" sortByRank="0" sortOrder="0" width="14">
+    <backgroundColor red="0" green="0" alpha="0" blue="0"/>
+   </column>
+   <column hAlignment="1" heading="Description" vAlignment="128" attribute="&quot;description&quot;" sortByRank="0" sortOrder="0" width="89">
+    <backgroundColor red="0" green="0" alpha="0" blue="0"/>
+   </column>
+   <column hAlignment="1" heading="Interpretation" vAlignment="128" attribute="&quot;interpretation&quot;" sortByRank="0" sortOrder="0" width="55">
+    <backgroundColor red="0" green="0" alpha="0" blue="0"/>
+   </column>
+   <column hAlignment="1" heading="By" vAlignment="128" attribute="&quot;recorder&quot;" sortByRank="0" sortOrder="0" width="11">
+    <backgroundColor red="0" green="0" alpha="0" blue="0"/>
+   </column>
+   <column hAlignment="1" heading="Date" vAlignment="128" attribute="format_date(&quot;record_date&quot;, 'dd/MM/yy')" sortByRank="0" sortOrder="0" width="15">
+    <backgroundColor red="0" green="0" alpha="0" blue="0"/>
+   </column>
+  </displayColumns>
+  <sortColumns>
+   <column hAlignment="1" heading="" vAlignment="128" attribute="&quot;fid&quot;" sortByRank="0" sortOrder="0" width="0">
+    <backgroundColor red="0" green="0" alpha="0" blue="0"/>
+   </column>
+  </sortColumns>
+  <cellStyles>
+   <oddColumns enabled="0" cellBackgroundColor="255,255,255,255"/>
+   <evenColumns enabled="0" cellBackgroundColor="255,255,255,255"/>
+   <oddRows enabled="0" cellBackgroundColor="255,255,255,255"/>
+   <evenRows enabled="0" cellBackgroundColor="255,255,255,255"/>
+   <firstColumn enabled="0" cellBackgroundColor="255,255,255,255"/>
+   <lastColumn enabled="0" cellBackgroundColor="255,255,255,255"/>
+   <headerRow enabled="0" cellBackgroundColor="255,255,255,255"/>
+   <firstRow enabled="0" cellBackgroundColor="255,255,255,255"/>
+   <lastRow enabled="0" cellBackgroundColor="255,255,255,255"/>
+  </cellStyles>
+ </LayoutMultiFrame>
+ <customproperties>
+  <Option type="Map">
+   <Option name="singleFile" value="true" type="bool"/>
+  </Option>
+ </customproperties>
+ <Atlas pageNameExpression="&quot;site_code&quot;" coverageLayerSource="" enabled="1" sortKey="&quot;site_code&quot;" coverageLayerName="register_sites" filterFeatures="0" sortFeatures="1" sortAscending="1" filenamePattern="'register_contexts_' || &quot;site_code&quot;" coverageLayer="" hideCoverage="0" coverageLayerProvider="postgres"/>
+</Layout>

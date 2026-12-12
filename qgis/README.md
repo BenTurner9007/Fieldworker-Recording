@@ -20,7 +20,26 @@ the app has no record). Click one to open its sheet; the box above the list sear
 names show in the locator search (Ctrl+K, then `f 1000`) and in QField's search and lists.
 Or, in the Identify Results panel settings, tick **Auto open form for single feature results**.
 
+## Quick set-up: add every print layout at once
+
+`qgis/add-print-layouts.py` adds the context sheets, sample sheets and all nine registers to
+your project, with the database layers they need, in one go:
+
+1. Open your project. It needs at least one layer from the Supabase connection (any `gis` layer).
+2. **Plugins → Python Console**, click **Show Editor** (the notepad button), then **Open Script**
+   and pick `qgis/add-print-layouts.py`.
+3. Click **Run Script** (the green triangle).
+
+The layouts appear in **Project → Layout Manager**. New layers go in a group called
+*OpenTrowel printing*. Running it again replaces the layouts with fresh copies, so rename a layout
+first if you changed it by hand and want to keep it. It changes nothing in the database.
+
+The steps below do the same by hand, one layout at a time.
+
 ## 2. Printed A4 sheets (one page per context)
+
+Each sheet is titled for its context type (**Deposit**, **Cut**, **Masonry**, **Skeleton** or
+**Timber record sheet**; other types print as *Context record sheet*) and shows that type's boxes.
 
 1. In QGIS, add the layer **gis.context_sheets** from the Supabase connection. It lists every
    context recorded in the app. When asked for a key, choose `fid`. It loads with a style that
@@ -61,20 +80,56 @@ The plan shows the layers that are switched on in the project, so turn on what y
 behind it: `excavated_slots`, `trench_location`, `limit_of_excavation`, a basemap. Keep
 `context_sheets` above them.
 
+## 3. Printed A4 sample sheets (one page per sample)
+
+Add the layer **gis.sample_sheets** (key `fid`), then Layout Manager → *Create from template* →
+**Specific** → `qgis/sample-sheet-a4.qpt`. Check the Atlas panel's coverage layer is
+`sample_sheets`, then preview and export as for context sheets (one PDF per sample is named
+`sample_sheet_<site>_<sample>.pdf`).
+
+Each sheet has the sample (type, purpose, volume, buckets, % of deposit, description), where it
+was taken (level, and the surveyed point from `enviro_samples`), the deposit it came from (copied
+from its context record), and blank **Processing** boxes for the processing team to fill in by
+hand. The location plan is placed by, in order: the surveyed sample point, its context's slot, its
+context label, the app's GPS point.
+
+## 4. Printed registers (A4 landscape, one run per site)
+
+There is one template per register: `qgis/register-contexts.qpt`, `-interventions`, `-features`,
+`-trenches`, `-small-finds`, `-bulk-finds`, `-samples`, `-drawings` and `-photos`. Each needs
+two layers: **gis.register_sites** (the atlas: one run of pages per site) and its own table, e.g.
+**gis.register_contexts** (key `fid` for both; they are tables, so they show in the Layers panel
+but not on the map).
+
+1. Add both layers, then create the layout from the template as above.
+2. If the table shows no columns, select it, and in **Item Properties** set **Layer** to the
+   register's table (e.g. `register_contexts`).
+3. To print one site only, tick **Filter with** in the Atlas panel and enter `"site_code" = 'ABC24'`.
+4. Atlas → Export Atlas as PDF. Long registers run onto more pages, with the column headings
+   repeated at the top of each page.
+
+The registers come from `supabase/print-views.sql`. They update as soon as the app syncs.
+
 ## Changing the design
 
 **Printed sheet:** open the layout and move or resize the boxes in the layout designer. Each
 box is a group named after its caption (Items panel). The boxes for each context type (deposit,
 cut, masonry, skeleton) sit on top of each other in the same space; only the one for the sheet's
-context type prints. Or change `tools/make-sheet-layout.py` and rebuild the template with PyQGIS.
-That also rewrites `supabase/context-sheets-style.sql`, the red-outline style, so run that in
-Supabase too if you changed the style (`xvfb-run -a` on a machine with no screen):
+context type prints. Or change `tools/make-sheet-layout.py` (context sheets) or `tools/make-print-layouts.py`
+(sample sheets and registers) and rebuild the templates with PyQGIS.
+They also rewrite `supabase/context-sheets-style.sql` and `supabase/sample-sheets-style.sql`, the
+red-outline styles, so run those in Supabase too if you changed a style (`xvfb-run -a` on a machine
+with no screen):
 
 ```bash
 python3 tools/make-sheet-layout.py --test /tmp/sheets
 ```
 
-`--test` also exports a four-page sample PDF to check the layout. The sample uses made-up shapes, and its fourth sheet has no location.
+```bash
+python3 tools/make-print-layouts.py --test /tmp/sheets
+```
+
+`--test` also exports sample PDFs to check the layouts. The samples use made-up records and shapes.
 
 **Form tab and matrix:** these are drawn in the database by `supabase/context-sheet-render.sql`
 (`gis.fw_context_sheet_rich` for the form, `gis.fw_matrix_svg` for the matrix). Change it, run it
