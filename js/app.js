@@ -1,7 +1,7 @@
 // OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 import { db, uid, numericSort } from './db.js';
 import { TYPES, PROJECT_FIELDS, PROJECT_REGISTERS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
-import { shapeFields, recordToShapes, measure, surveyMatches } from './shape-fields.js';
+import { shapeFields, recordToShapes, measure, surveyMatches, OWN_COLUMN } from './shape-fields.js';
 import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
 import { sketchFieldHTML, attachSketches } from './sketch.js';
 import { attachMunsell } from './munsell.js';
@@ -1190,6 +1190,13 @@ async function viewRecord(pid, type, rid) {
     </form>`;
 
   const form = document.getElementById('form');
+  form.querySelectorAll('[data-survey]').forEach((b) => (b.onclick = () => {
+    const hide = b.dataset.survey === 'close';
+    surveyHidden.set(record.id, hide);
+    document.getElementById('survey-note').hidden = hide;
+    document.getElementById('survey-mini').hidden = !hide;
+    document.querySelector(hide ? '[data-survey="open"]' : '[data-survey="close"]')?.focus();
+  }));
   if (type === 'trench') await trenchPlan(form, project, record, isNew);
   // Opened from a shape on the Site plan: the shape follows this record if its number changes
   let shapeLink = null;
@@ -1846,20 +1853,43 @@ async function staffList(form, pid, type, record) {
   draw();
 }
 
+// Records whose "Not on the survey yet" note was closed on this phone (newest last, capped)
+const surveyHidden = {
+  list: () => { try { return JSON.parse(pref.get('survey-hidden', '[]')); } catch { return []; } },
+  has: (id) => surveyHidden.list().includes(id),
+  set: (id, hide) => {
+    const l = surveyHidden.list().filter((x) => x !== id);
+    if (hide) l.push(id);
+    pref.set('survey-hidden', JSON.stringify(l.slice(-500)));
+  },
+};
+
 /**
- * A friendly note on forms for records that should be on the survey (contexts, interventions,
- * features, trenches, small finds, samples, drawings) when no surveyed shape carries their number.
+ * Survey status at the top of forms for records that should be on the survey (contexts, interventions,
+ * features, trenches, small finds, samples, drawings):
+ *  - linked: a small line saying which GIS layers carry its number;
+ *  - not linked: a friendly note (closeable; once closed it shrinks to a one-line reminder that reopens it).
  * Says nothing if the phone has no copy of the site's layers, or the site surveys nothing of that kind.
  */
 function surveyNoteHTML(type, def, record, cache) {
   const m = surveyMatches(type, record.number, cache);
-  if (!m || m.hits.length) return '';
+  if (!m) return '';
+  if (m.hits.length) {
+    const total = m.hits.reduce((a, h) => a + h.n, 0);
+    const where = m.hits.map((h) => `${layerLabel(h.layer)}${h.n > 1 ? ` (${h.n})` : ''}`).join(', ');
+    return `<p class="survey-status on" role="note">📍 <strong>On the survey</strong>: linked to ${total} GIS shape${total === 1 ? '' : 's'} in ${esc(where)}.
+      ${OWN_COLUMN[type] ? `Changes saved here update ${total === 1 ? 'that shape' : 'those shapes'} too.` : ''}</p>`;
+  }
   const name = `${def.label.toLowerCase()} ${def.prefix}${record.number}`;
-  return `<div class="panel survey-note" role="note">
+  const hidden = surveyHidden.has(record.id);
+  return `<p class="survey-status off" id="survey-mini"${hidden ? '' : ' hidden'}>
+      <button type="button" class="survey-open" data-survey="open" aria-label="Not on the survey yet: show the note">📍 Not on the survey yet <span aria-hidden="true">›</span></button></p>
+    <div class="panel survey-note" id="survey-note" role="note"${hidden ? ' hidden' : ''}>
+      <button type="button" class="info-close" data-survey="close" aria-label="Close this note">✕</button>
       <p><strong>📍 Not on the survey yet</strong></p>
       <p>No shape on the site plan is numbered as ${esc(name)} yet. Usually that just means it hasn’t been surveyed yet, so nothing to worry about.</p>
       <p>If it has been surveyed, the number may have gone in a little differently on the survey (a slip of the finger happens to everyone). It’s worth a quick check with the surveyor.</p>
-      <p class="muted">Looked in: ${esc(m.layers.map(layerLabel).join(', '))}. Site plan on this phone updated ${esc(whenText(cache.fetched))}. If this ${esc(def.label.toLowerCase())} doesn’t need surveying, you can ignore this note.</p>
+      <p class="muted">Looked in: ${esc(m.layers.map(layerLabel).join(', '))}. Site plan on this phone updated ${esc(whenText(cache.fetched))}. If this ${esc(def.label.toLowerCase())} doesn’t need surveying, close this note.</p>
     </div>`;
 }
 

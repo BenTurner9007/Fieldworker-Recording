@@ -157,7 +157,7 @@ export function recordToShapes(type, before, after, cache) {
 const SURVEY_COLUMN = { ...OWN_COLUMN, feature: 'feature_no' };
 
 /**
- * Where a record shows on the surveyed layers: { layers: [layers that could hold it], hits: [layers that do] }.
+ * Where a record shows on the surveyed layers: { layers: [layers that could hold it], hits: [{ layer, n }: layers that do, and how many shapes] }.
  * null = can't tell (no copy of the site's layers on this phone, or nothing surveyed carries that number type).
  * A small find or sample point carries its context's number but isn't the context, so those layers don't count for contexts.
  */
@@ -173,7 +173,8 @@ export function surveyMatches(type, number, cache) {
     if (!cols.includes(col)) continue;
     if (type === 'context' && (cols.some((c) => c === 'find_no' || c === 'sample_no') || /find|sample/i.test(layer))) continue;
     layers.push(layer);
-    if (feats.some((f) => recordNo(type, f.props?.[col]).toLowerCase() === want)) hits.push(layer);
+    const n = feats.filter((f) => recordNo(type, f.props?.[col]).toLowerCase() === want).length;
+    if (n) hits.push({ layer, n });
   }
   return layers.length ? { layers, hits } : null;
 }
