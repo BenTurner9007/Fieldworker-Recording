@@ -156,27 +156,66 @@ export function recordToShapes(type, before, after, cache) {
 // The shape column that holds each record type's own number. Features are drawn on the site plan.
 const SURVEY_COLUMN = { ...OWN_COLUMN, feature: 'feature_no' };
 
+/** The cached layers that could carry a record type's number (a small find or sample point carries
+ *  its context's number but isn't the context, so those layers don't count for contexts). */
+function surveyLayers(type, cache) {
+  const col = SURVEY_COLUMN[type];
+  if (!col || !cache?.layers) return [];
+  return Object.entries(cache.layers).filter(([layer, feats]) => {
+    if (!Array.isArray(feats)) return false;
+    const cols = cache.forms?.[layer]?.columns?.map((c) => c.name) || Object.keys(feats[0]?.props || {});
+    if (!cols.includes(col)) return false;
+    return !(type === 'context' && (cols.some((c) => c === 'find_no' || c === 'sample_no') || /find|sample/i.test(layer)));
+  }).map(([layer]) => layer);
+}
+
 /**
  * Where a record shows on the surveyed layers: { layers: [layers that could hold it], hits: [{ layer, n }: layers that do, and how many shapes] }.
  * null = can't tell (no copy of the site's layers on this phone, or nothing surveyed carries that number type).
- * A small find or sample point carries its context's number but isn't the context, so those layers don't count for contexts.
  */
 export function surveyMatches(type, number, cache) {
   const col = SURVEY_COLUMN[type];
-  if (!col || !cache?.layers || cache.error && !Object.keys(cache.layers).length) return null;
   const want = recordNo(type, number).toLowerCase();
-  if (!want) return null;
-  const layers = [], hits = [];
-  for (const [layer, feats] of Object.entries(cache.layers)) {
-    if (!Array.isArray(feats)) continue;
-    const cols = cache.forms?.[layer]?.columns?.map((c) => c.name) || Object.keys(feats[0]?.props || {});
-    if (!cols.includes(col)) continue;
-    if (type === 'context' && (cols.some((c) => c === 'find_no' || c === 'sample_no') || /find|sample/i.test(layer))) continue;
-    layers.push(layer);
-    const n = feats.filter((f) => recordNo(type, f.props?.[col]).toLowerCase() === want).length;
+  const layers = surveyLayers(type, cache);
+  if (!want || !layers.length) return null;
+  const hits = [];
+  for (const layer of layers) {
+    const n = cache.layers[layer].filter((f) => recordNo(type, f.props?.[col]).toLowerCase() === want).length;
     if (n) hits.push({ layer, n });
   }
-  return layers.length ? { layers, hits } : null;
+  return { layers, hits };
+}
+
+/**
+ * The whole site at once, for the supervisors' survey check:
+ *  types:   [{ type, layers, total, linked, unlinked: [records with no shape] }] (types the site surveys)
+ *  orphans: [{ type, number, shapes: [{ layer, key, props }] }] — numbers on the survey with no app record
+ * null if the phone has no copy of the site's layers.
+ */
+export function surveyCheck(records, cache) {
+  if (!cache?.layers || !Object.keys(cache.layers).length) return null;
+  const types = [], orphans = [];
+  for (const type of Object.keys(SURVEY_COLUMN)) {
+    const layers = surveyLayers(type, cache);
+    if (!TYPES[type] || !layers.length) continue;
+    const col = SURVEY_COLUMN[type];
+    const onSurvey = new Map();
+    for (const layer of layers) {
+      const key = cache.forms?.[layer]?.key || 'fid';
+      for (const f of cache.layers[layer]) {
+        const n = recordNo(type, f.props?.[col]).toLowerCase();
+        if (!n) continue;
+        if (!onSurvey.has(n)) onSurvey.set(n, []);
+        onSurvey.get(n).push({ layer, key: f.props?.[key], props: f.props || {} });
+      }
+    }
+    const recs = records.filter((r) => r.type === type && !r.deleted);
+    const have = new Set(recs.map((r) => recordNo(type, r.number).toLowerCase()));
+    const unlinked = recs.filter((r) => !onSurvey.has(recordNo(type, r.number).toLowerCase()));
+    for (const [n, shapes] of onSurvey) if (!have.has(n)) orphans.push({ type, number: recordNo(type, shapes[0].props[col]), shapes });
+    types.push({ type, layers, total: recs.length, linked: recs.length - unlinked.length, unlinked });
+  }
+  return { types, orphans };
 }
 
 // ---------- trench dimensions from its outline ----------

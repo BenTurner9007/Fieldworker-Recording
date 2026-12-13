@@ -5,7 +5,7 @@ import { TYPES, RELATIONSHIPS, staffHours } from './schema.js';
 import { downloadFile } from './sync.js';
 import { sketchData, sketchFileName, sketchPNGBlob } from './sketch.js';
 
-function csvCell(v) {
+export function csvCell(v) {
   if (v === undefined || v === null) return '';
   if (typeof v === 'boolean') v = v ? 'Y' : 'N';
   let s = String(v);

@@ -1,7 +1,7 @@
 // OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 import { db, uid, numericSort } from './db.js';
 import { TYPES, PROJECT_FIELDS, PROJECT_REGISTERS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
-import { shapeFields, recordToShapes, measure, surveyMatches, OWN_COLUMN } from './shape-fields.js';
+import { shapeFields, recordToShapes, measure, surveyMatches, surveyCheck, recordNo, OWN_COLUMN } from './shape-fields.js';
 import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
 import { sketchFieldHTML, attachSketches } from './sketch.js';
 import { attachMunsell } from './munsell.js';
@@ -9,7 +9,7 @@ import { renderColours, headColour } from './theme.js';
 import { gpsFieldHTML, attachGPS } from './gps.js';
 import * as walk from './walk.js';
 import { wgs84ToBNG } from './osgb.js';
-import { registerCSV, projectBackup, importBackup, download, photosZip, sketchesZip, drawingScansZip } from './export.js';
+import { registerCSV, projectBackup, importBackup, download, photosZip, sketchesZip, drawingScansZip, csvCell } from './export.js';
 import { checkMatrix } from './matrix.js';
 import { IMPORTABLE, csvTemplate, planImport, mergeRow } from './import.js';
 import * as blocks from './numbers.js';
@@ -475,6 +475,8 @@ function renderMore($el, project, counts, records = []) {
     </div>
     <h2 class="sect-title">🎨 App colours</h2>
     <div class="panel" id="colours"></div>
+    ${isSupervisor() ? `<h2 class="sect-title">📍 Survey check</h2>
+    <div class="panel" id="survey-check"></div>` : ''}
     <h2 class="sect-title">Number blocks</h2>
     <div class="panel" id="blocks"></div>
     <h2 class="sect-title">Export</h2>
@@ -484,7 +486,87 @@ function renderMore($el, project, counts, records = []) {
   document.getElementById('cvd-mode').onchange = (e) => setCvdMode(e.target.value);
   renderColours(document.getElementById('colours'));
   renderBlocks(document.getElementById('blocks'), project);
+  if (isSupervisor()) renderSurveyCheck(document.getElementById('survey-check'), project, records);
   renderExport(document.getElementById('export'), project, counts, records);
+}
+
+// Two numbers one keystroke apart (one digit wrong, missing, extra, or two swapped): a likely typo
+// Short numbers (SF7 / SF8) are always one slip apart, so only numbers of 3+ characters count.
+function oneSlip(a, b) {
+  if (a === b || Math.max(a.length, b.length) < 3) return false;
+  if (a.length === b.length) {
+    const d = [...a].map((c, i) => (c !== b[i] ? i : -1)).filter((i) => i >= 0);
+    return d.length === 1 || (d.length === 2 && d[1] === d[0] + 1 && a[d[0]] === b[d[1]] && a[d[1]] === b[d[0]]);
+  }
+  const [s, l] = a.length < b.length ? [a, b] : [b, a];
+  if (l.length - s.length !== 1) return false;
+  for (let i = 0; i < l.length; i++) if (l.slice(0, i) + l.slice(i + 1) === s) return true;
+  return false;
+}
+
+/**
+ * Supervisors' survey check (More tab): which app records aren't on the survey yet, and which
+ * numbers on the survey have no app record (often a typo), with a likely match for each.
+ */
+async function renderSurveyCheck($el, project, records) {
+  if (!project.siteCode) { $el.innerHTML = '<p class="muted">Give the project a site code to check it against the survey.</p>'; return; }
+  const cache = await db.get('layers', project.siteCode);
+  const res = surveyCheck(records, cache);
+  if (!res || !res.types.length) {
+    $el.innerHTML = `<p class="muted">No survey layers on this phone yet. Open the <a href="#/p/${project.id}/plan">Site plan</a> with signal and tap <strong>↻ Update layers</strong>, then come back.</p>`;
+    return;
+  }
+  const pid = project.id;
+  const bare = (type, v) => recordNo(type, v).toLowerCase();
+  const recLabel = (type, r) => `${TYPES[type].label} ${TYPES[type].prefix}${r.number}`;
+  const unlinked = res.types.flatMap((t) => t.unlinked.map((r) => ({ type: t.type, r })))
+    .sort((a, b) => a.type.localeCompare(b.type) || numericSort(a.r.number, b.r.number));
+  const orphans = [...res.orphans].sort((a, b) => a.type.localeCompare(b.type) || numericSort(a.number, b.number));
+  // likely matches between the two lists, same record type, one slip apart
+  const matchFor = (type, n, list) => list.filter((x) => x.type === type && oneSlip(n, x.n)).map((x) => x.label);
+  const orphanNs = orphans.map((o) => ({ type: o.type, n: bare(o.type, o.number), label: `${TYPES[o.type].prefix}${o.number} on ${[...new Set(o.shapes.map((s) => layerLabel(s.layer)))].join(', ')}` }));
+  const unlinkedNs = unlinked.map(({ type, r }) => ({ type, n: bare(type, r.number), label: recLabel(type, r) }));
+  const rowsU = unlinked.map(({ type, r }) => ({ type, r, match: matchFor(type, bare(type, r.number), orphanNs) }));
+  const rowsO = orphans.map((o) => ({ ...o, match: matchFor(o.type, bare(o.type, o.number), unlinkedNs) }));
+  const by = (o) => [...new Set(o.shapes.map((s) => s.props.edited_by).filter(Boolean))].join(', ');
+
+  $el.innerHTML = `
+    <p>How the app’s records line up with the survey. Site plan on this phone updated ${esc(whenText(cache.fetched))}.</p>
+    <div class="table-wrap"><table class="check-table">
+      <thead><tr><th scope="col">Records</th><th scope="col">On the survey</th><th scope="col">Not yet</th><th scope="col">Layers checked</th></tr></thead>
+      <tbody>${res.types.map((t) => `<tr><th scope="row">${esc(TYPES[t.type].plural)}</th><td>${t.linked} of ${t.total}</td>
+        <td>${t.unlinked.length ? `<strong>${t.unlinked.length}</strong>` : '0'}</td><td>${esc(t.layers.map(layerLabel).join(', '))}</td></tr>`).join('')}</tbody>
+    </table></div>
+
+    <h3>Records not on the survey (${rowsU.length})</h3>
+    ${rowsU.length ? `<p class="muted">Usually just not surveyed yet. A <em>possible match</em> is a number on the survey one keystroke away, so one of the two may be a typo.</p>
+    <div class="table-wrap"><table class="check-table">
+      <thead><tr><th scope="col">Record</th><th scope="col">What it is</th><th scope="col">Recorded</th><th scope="col">Possible match on the survey</th></tr></thead>
+      <tbody>${rowsU.map(({ type, r, match }) => `<tr><th scope="row"><a href="#/p/${pid}/${type}/${r.id}">${esc(recLabel(type, r))}</a></th>
+        <td>${esc(TYPES[type].summary(r) || '')}</td><td>${esc([r.recorder, r.date ? niceDate(r.date) : ''].filter(Boolean).join(', '))}</td>
+        <td>${match.length ? `<span class="warn-text">${esc(match.join('; '))}</span>` : '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody>
+    </table></div>` : '<p class="muted">Every record is on the survey.</p>'}
+
+    <h3>On the survey, but no app record (${rowsO.length})</h3>
+    ${rowsO.length ? `<p class="muted">A number on a surveyed shape that no app record has. Either the record hasn’t been made yet (the Site plan’s <strong>＋ Create</strong> button makes it), or the number went in differently on the survey.</p>
+    <div class="table-wrap"><table class="check-table">
+      <thead><tr><th scope="col">Number on the survey</th><th scope="col">Layer</th><th scope="col">Surveyed / edited by</th><th scope="col">Possible match in the app</th></tr></thead>
+      <tbody>${rowsO.map((o) => `<tr><th scope="row">${esc(TYPES[o.type].label)} ${esc(TYPES[o.type].prefix + o.number)}</th>
+        <td>${esc([...new Set(o.shapes.map((s) => layerLabel(s.layer)))].join(', '))}${o.shapes.length > 1 ? ` (${o.shapes.length} shapes)` : ''}</td>
+        <td>${esc(by(o)) || '<span class="muted">—</span>'}</td>
+        <td>${o.match.length ? `<span class="warn-text">${esc(o.match.join('; '))}</span>` : '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody>
+    </table></div>` : '<p class="muted">Every numbered shape has an app record.</p>'}
+    ${rowsU.length || rowsO.length ? '<button type="button" class="btn small" id="survey-csv">Download as CSV</button>' : ''}`;
+
+  const btn = document.getElementById('survey-csv');
+  if (btn) btn.onclick = () => {
+    const lines = ['problem,record_type,number,detail,recorded_or_edited_by,date,layers,possible_match'];
+    for (const { type, r, match } of rowsU) lines.push(['Not on the survey', TYPES[type].label, TYPES[type].prefix + r.number, TYPES[type].summary(r) || '', r.recorder || '', r.date || '',
+      res.types.find((t) => t.type === type).layers.join('; '), match.join('; ')].map(csvCell).join(','));
+    for (const o of rowsO) lines.push(['No app record', TYPES[o.type].label, TYPES[o.type].prefix + o.number, `${o.shapes.length} shape(s)`, by(o), '',
+      [...new Set(o.shapes.map((s) => s.layer))].join('; '), o.match.join('; ')].map(csvCell).join(','));
+    download(`${String(project.siteCode).replace(/[^A-Za-z0-9_-]+/g, '_')}_survey_check.csv`, '\ufeff' + lines.join('\r\n'), 'text/csv');
+  };
 }
 
 // Number blocks: issue each person a range of register numbers (like handing a
@@ -1094,7 +1176,9 @@ async function viewRecord(pid, type, rid) {
   const pendingImages = []; // images added before save
   const removedImages = [];
   const existingImages = isNew ? [] : await db.filesFor(record.id);
-  const surveyNote = isNew || !project.siteCode ? '' : surveyNoteHTML(type, def, record, await db.get('layers', project.siteCode));
+  // A record made on this phone stays quiet the first time it's reopened (it won't be surveyed yet)
+  const quiet = !isNew && surveyFresh.take(record.id);
+  const surveyNote = isNew || !project.siteCode ? '' : surveyNoteHTML(type, def, record, await db.get('layers', project.siteCode), quiet);
 
   $app.innerHTML = `
     ${refTypes.map((t) => `<datalist id="${t}-list">${registers[t].map((c) =>
@@ -1688,14 +1772,17 @@ async function viewRecord(pid, type, rid) {
     for (const r of moved) await db.save('records', r);
 
     for (const [t, n] of checkOut) {
+      const id = uid();
+      surveyFresh.add(id);
       await db.save('records', {
-        id: uid(), projectId: pid, type: t, number: /^\d+$/.test(n) ? Number(n) : n,
+        id, projectId: pid, type: t, number: /^\d+$/.test(n) ? Number(n) : n,
         recorder: record.recorder || '', date: today(), relationships: [],
         notes: `Number issued from ${def.label.toLowerCase()} ${def.noNumber ? recName(type, record) : def.prefix + number}`,
         ...(t === 'intervention' && record.feature ? { feature: record.feature } : {}),
       });
     }
 
+    if (isNew) surveyFresh.add(record.id);
     await db.save('records', record);
     for (const f of pendingImages) await db.save('files', f);
     for (const id of removedImages) await db.removeFile(id);
@@ -1853,6 +1940,18 @@ async function staffList(form, pid, type, record) {
   draw();
 }
 
+// Records made on this phone and not reopened yet: no "Not on the survey yet" note the first time
+const surveyFresh = {
+  list: () => { try { return JSON.parse(pref.get('survey-fresh', '[]')); } catch { return []; } },
+  add: (id) => pref.set('survey-fresh', JSON.stringify([...surveyFresh.list().filter((x) => x !== id), id].slice(-500))),
+  take: (id) => {
+    const l = surveyFresh.list();
+    if (!l.includes(id)) return false;
+    pref.set('survey-fresh', JSON.stringify(l.filter((x) => x !== id)));
+    return true;
+  },
+};
+
 // Records whose "Not on the survey yet" note was closed on this phone (newest last, capped)
 const surveyHidden = {
   list: () => { try { return JSON.parse(pref.get('survey-hidden', '[]')); } catch { return []; } },
@@ -1871,9 +1970,9 @@ const surveyHidden = {
  *  - not linked: a friendly note (closeable; once closed it shrinks to a one-line reminder that reopens it).
  * Says nothing if the phone has no copy of the site's layers, or the site surveys nothing of that kind.
  */
-function surveyNoteHTML(type, def, record, cache) {
+function surveyNoteHTML(type, def, record, cache, quiet = false) {
   const m = surveyMatches(type, record.number, cache);
-  if (!m) return '';
+  if (!m || (quiet && !m.hits.length)) return '';
   if (m.hits.length) {
     const total = m.hits.reduce((a, h) => a + h.n, 0);
     const where = m.hits.map((h) => `${layerLabel(h.layer)}${h.n > 1 ? ` (${h.n})` : ''}`).join(', ');

@@ -139,6 +139,12 @@ main { max-width: 900px; margin: 0 auto; padding: 16px; }
 .panel.bad { background: var(--bad-bg); }
 .panel.good { background: var(--good-bg); }
 .survey-note { border-left: 5px solid var(--accent); position: relative; }
+.table-wrap { overflow-x: auto; margin: 0 0 1rem; }
+.check-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.check-table th, .check-table td { text-align: left; vertical-align: top; padding: .45rem .5rem; border-bottom: 1px solid var(--line); }
+.check-table thead th { font-size: .8rem; color: var(--muted); font-weight: 600; }
+.check-table tbody th { font-weight: 600; white-space: nowrap; }
+#survey-check h3 { margin: 1.2rem 0 .3rem; }
 .survey-note > p:first-of-type { padding-right: 44px; }
 .survey-status { margin: 0 0 .8rem; font-size: .92rem; border-radius: 10px; }
 .survey-status.on { padding: .55rem .8rem; background: var(--good-bg); border-left: 5px solid var(--good); }
