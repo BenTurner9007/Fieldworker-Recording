@@ -125,6 +125,8 @@ export function recordToShapes(type, before, after, cache) {
     const identity = IDENTITY.find((c) => form.columns.some((x) => x.name === c));
     for (const f of feats) {
       const p = f.props || {};
+      // A level the database labelled itself gets relabelled there; writing to it would mark it as the surveyor's
+      if (isGuess(p)) continue;
       if (p[form.key] == null || !bare(p[own]) || recordNo(type, p[own]) !== bare(before.number)) continue;
       const changes = {};
       if (renumbered && cols[own]) changes[own] = wrapLike(p[own], bare(after.number) + pointSuffix(type, p[own]));
@@ -156,6 +158,10 @@ export function recordToShapes(type, before, after, cache) {
 // The shape column that holds each record type's own number. Features are drawn on the site plan.
 const SURVEY_COLUMN = { ...OWN_COLUMN, feature: 'feature_no' };
 
+/** A level whose context number the database worked out (context_from 'auto: …'), not one the surveyor typed:
+ *  it doesn't show the record was surveyed. */
+const isGuess = (p) => /^auto/i.test(p?.context_from || '');
+
 /** The cached layers that could carry a record type's number (a small find or sample point carries
  *  its context's number but isn't the context, so those layers don't count for contexts). */
 function surveyLayers(type, cache) {
@@ -180,7 +186,7 @@ export function surveyMatches(type, number, cache) {
   if (!want || !layers.length) return null;
   const hits = [];
   for (const layer of layers) {
-    const n = cache.layers[layer].filter((f) => recordNo(type, f.props?.[col]).toLowerCase() === want).length;
+    const n = cache.layers[layer].filter((f) => !isGuess(f.props) && recordNo(type, f.props?.[col]).toLowerCase() === want).length;
     if (n) hits.push({ layer, n });
   }
   return { layers, hits };
@@ -203,6 +209,7 @@ export function surveyCheck(records, cache) {
     for (const layer of layers) {
       const key = cache.forms?.[layer]?.key || 'fid';
       for (const f of cache.layers[layer]) {
+        if (isGuess(f.props)) continue;
         const n = recordNo(type, f.props?.[col]).toLowerCase();
         if (!n) continue;
         if (!onSurvey.has(n)) onSurvey.set(n, []);

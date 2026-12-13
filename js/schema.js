@@ -527,6 +527,7 @@ export const PROJECT_FIELDS = [
     options: ['Evaluation', 'Excavation', 'Strip, map & sample', 'Watching brief', 'Test pitting', 'Fieldwalking', 'Building recording', 'Other'] },
   { key: 'ngr', label: 'Central NGR', type: 'text', hint: 'e.g. SP 12345 67890' },
   { key: 'her', label: 'HER / Planning ref.', type: 'text' },
+  { key: 'naturalContext', label: 'Natural substrate context no.', type: 'text', hint: 'e.g. 1000 — survey levels outside any feature get this number' },
   { key: 'supervisor', label: 'Site supervisor', type: 'text' },
   { key: 'startDate', label: 'Start date', type: 'date' },
   { key: 'lookWidth', label: 'Look width each side (m)', type: 'number', hint: '1',

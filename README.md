@@ -221,6 +221,18 @@ Each project has a **Site plan** tab. It shows every layer in the `gis` schema (
 - **Shape edits flow into the app record:** values entered in a shape's attributes are copied into the matching app record — when it's created and on every later edit. Trench → Trench; intervention / feature / context numbers → the same fields; height → Level (m OD) for finds and samples; finds type → Material (or Object if it isn't a material); sample type → Type; bucket count → No. of tubs; drawing sheet and type. The mapping is in `js/shape-fields.js`.
 - **App edits flow back to the shapes:** saving a record in the app updates every shape on the site that carries its number — e.g. editing find SF7's context, level or material updates the SF7 survey point; changing context 1000's trench updates levels tagged with context 1000; renumbering a record renumbers it on its shapes. It never renumbers a shape that *is* something else (moving context 1000 to another intervention won't renumber the slot). Dropdown values QGIS doesn't list (e.g. a material with no matching finds type) are left alone. Without signal the changes wait and go at the next sync.
 
+**Context numbers on survey levels (automatic):** a level in `gis.levels` with no context number typed in gets one worked out by the database, from where it sits:
+
+1. **Inside an intervention** (a slot in `gis.excavated_slots`): the **lowest cut** in that intervention, from the app's stratigraphic relationships (a recut sits above the cut it cuts, so the first cut wins). No cut recorded yet → the lowest context in the intervention.
+2. **On a site plan feature** (ditch, pit… in `gis.site_plan`) **but outside any slot**: the context at the **top** of the nearest intervention dug through that feature. No intervention in it yet → the feature's own context number.
+3. **Outside every slot and feature:** the **natural substrate** number. Set it once per project in the app: **Edit project details → Natural substrate context no.** (otherwise the first context interpreted as *Natural…*). Exception: a level whose type is *Topsoil* or *Subsoil* gets the context interpreted as topsoil / subsoil.
+
+- `context_from` on each level says where its number came from, e.g. *auto: lowest cut in intervention 5* or *surveyor*.
+- **A number typed in QGIS or QField is never overwritten** (`context_from` = *surveyor*). Clear it to hand the level back to the automatic rules.
+- Automatic numbers update themselves when slots, features, levels, app contexts or relationships change (stamped *OpenTrowel (level contexts)* in `edited_by`). To rerun by hand: `select gis.fw_assign_level_contexts();` in the Supabase SQL Editor.
+- Automatic numbers don't count as "on the survey" for the note and Survey check above (they're a guess, not the surveyor's).
+- Set up by [`supabase/level-contexts.sql`](supabase/level-contexts.sql) (already run on the live database).
+
 **Edit stamps from QGIS / QField:** every layer has `edited_by` and `edited_at`, filled automatically. App edits record the team member's name. For QGIS/QField edits to record a name too, set the `edited_by` field's default value to `@user_full_name` with *Apply default value on update* ticked (Layer Properties → Attributes Form); otherwise they show as "QGIS / database".
 
 **Site boundary:** draw the red line in `gis.site_boundary` and give it the site code. Every shape inside it, in any layer, takes that site code automatically, now and whenever it's added or moved; shapes outside every boundary keep the code typed on them. Nested boundaries: the smallest wins. Set up by [`supabase/site-boundary.sql`](supabase/site-boundary.sql).
@@ -335,6 +347,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `js/matrix.js` | Stratigraphic checks and Harris matrix layout |
 | `js/export.js` | CSV, photos ZIP, drawing scans ZIP and backup |
 | `supabase/drawing-scans.sql` | Drawing sheet scans for QGIS: `fw_drawing_files` and the `gis.drawing_scans` layer |
+| `supabase/level-contexts.sql` | Automatic context numbers on survey levels (lowest cut / top of nearest intervention / natural) |
 | `qgis/download-drawing-scans.py` | QGIS script: downloads the drawing scans next to your project and adds the `drawing_scans` layer |
 | `js/sketch.js` | Hand-drawn plan and section sketches: the drawing pad, preview and PNG |
 | `js/import.js` | CSV import: reads a register CSV and works out what each row would add or change |
