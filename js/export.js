@@ -200,7 +200,9 @@ export function makeZip(entries) {
   const parts = [], central = [];
   let offset = 0, centralSize = 0;
   for (const e of entries) {
-    const name = new TextEncoder().encode(e.name);
+    // A file name is built from typed record numbers: keep it a plain name, so a number like
+    // "../../x" can't make an unzip tool write outside the folder it's unzipping into.
+    const name = new TextEncoder().encode(String(e.name).replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').replace(/^\.+/, '_'));
     const crc = crc32(e.data), size = e.data.length;
     const h = new DataView(new ArrayBuffer(30));
     h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);

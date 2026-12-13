@@ -128,9 +128,21 @@ alter table public.fw_files    enable row level security;
 
 drop policy if exists "team can read team"      on public.fw_team;
 drop policy if exists "admins manage team"      on public.fw_team;
-drop policy if exists "team can do everything"  on public.fw_projects;
-drop policy if exists "team can do everything"  on public.fw_records;
-drop policy if exists "team can do everything"  on public.fw_files;
+drop policy if exists "team can do everything" on public.fw_projects;
+drop policy if exists "team can read" on public.fw_projects;
+drop policy if exists "team can add" on public.fw_projects;
+drop policy if exists "team can change" on public.fw_projects;
+drop policy if exists "admins can remove" on public.fw_projects;
+drop policy if exists "team can do everything" on public.fw_records;
+drop policy if exists "team can read" on public.fw_records;
+drop policy if exists "team can add" on public.fw_records;
+drop policy if exists "team can change" on public.fw_records;
+drop policy if exists "admins can remove" on public.fw_records;
+drop policy if exists "team can do everything" on public.fw_files;
+drop policy if exists "team can read" on public.fw_files;
+drop policy if exists "team can add" on public.fw_files;
+drop policy if exists "team can change" on public.fw_files;
+drop policy if exists "admins can remove" on public.fw_files;
 
 create policy "team can read team" on public.fw_team
   for select to authenticated using (public.fw_is_member());
@@ -139,15 +151,34 @@ create policy "admins manage team" on public.fw_team
 
 -- Nothing is ever hard-deleted from the app: deletions are flagged (deleted = true)
 -- so they reach every phone, and so you can recover them.
-create policy "team can do everything" on public.fw_projects
-  for all to authenticated using (public.fw_is_member()) with check (public.fw_is_member());
+create policy "team can read" on public.fw_projects
+  for select to authenticated using (public.fw_is_member());
+create policy "team can add" on public.fw_projects
+  for insert to authenticated with check (public.fw_is_member());
+create policy "team can change" on public.fw_projects
+  for update to authenticated using (public.fw_is_member()) with check (public.fw_is_member());
+-- Permanent deletion: admins only (the app only ever flags deletions)
+create policy "admins can remove" on public.fw_projects
+  for delete to authenticated using (public.fw_is_admin());
 -- Staff logs (type 'staff') hold personal information: supervisors and admins only.
-create policy "team can do everything" on public.fw_records
-  for all to authenticated
-  using (public.fw_is_member() and (type <> 'staff' or public.fw_is_supervisor()))
-  with check (public.fw_is_member() and (type <> 'staff' or public.fw_is_supervisor()));
-create policy "team can do everything" on public.fw_files
-  for all to authenticated using (public.fw_is_member()) with check (public.fw_is_member());
+create policy "team can read" on public.fw_records
+  for select to authenticated using (public.fw_is_member() and (type <> 'staff' or public.fw_is_supervisor()));
+create policy "team can add" on public.fw_records
+  for insert to authenticated with check (public.fw_is_member() and (type <> 'staff' or public.fw_is_supervisor()));
+create policy "team can change" on public.fw_records
+  for update to authenticated using (public.fw_is_member() and (type <> 'staff' or public.fw_is_supervisor())) with check (public.fw_is_member() and (type <> 'staff' or public.fw_is_supervisor()));
+-- Permanent deletion: admins only (the app only ever flags deletions)
+create policy "admins can remove" on public.fw_records
+  for delete to authenticated using (public.fw_is_admin());
+create policy "team can read" on public.fw_files
+  for select to authenticated using (public.fw_is_member());
+create policy "team can add" on public.fw_files
+  for insert to authenticated with check (public.fw_is_member());
+create policy "team can change" on public.fw_files
+  for update to authenticated using (public.fw_is_member()) with check (public.fw_is_member());
+-- Permanent deletion: admins only (the app only ever flags deletions)
+create policy "admins can remove" on public.fw_files
+  for delete to authenticated using (public.fw_is_admin());
 
 -- Live updates between phones.
 do $$ begin alter publication supabase_realtime add table public.fw_projects;

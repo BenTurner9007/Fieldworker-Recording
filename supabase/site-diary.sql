@@ -12,10 +12,19 @@ $$;
 
 -- Staff logs hold personal information (who was on site, their hours): supervisors and admins only.
 drop policy if exists "team can do everything" on public.fw_records;
-create policy "team can do everything" on public.fw_records
-  for all to authenticated
-  using (public.fw_is_member() and (type <> 'staff' or public.fw_is_supervisor()))
-  with check (public.fw_is_member() and (type <> 'staff' or public.fw_is_supervisor()));
+drop policy if exists "team can read" on public.fw_records;
+drop policy if exists "team can add" on public.fw_records;
+drop policy if exists "team can change" on public.fw_records;
+drop policy if exists "admins can remove" on public.fw_records;
+create policy "team can read" on public.fw_records
+  for select to authenticated using (public.fw_is_member() and (type <> 'staff' or public.fw_is_supervisor()));
+create policy "team can add" on public.fw_records
+  for insert to authenticated with check (public.fw_is_member() and (type <> 'staff' or public.fw_is_supervisor()));
+create policy "team can change" on public.fw_records
+  for update to authenticated using (public.fw_is_member() and (type <> 'staff' or public.fw_is_supervisor())) with check (public.fw_is_member() and (type <> 'staff' or public.fw_is_supervisor()));
+-- Permanent deletion: admins only (the app only ever flags deletions)
+create policy "admins can remove" on public.fw_records
+  for delete to authenticated using (public.fw_is_admin());
 
 -- Site diary: one row per entry
 create or replace view public.fw_site_diary with (security_invoker = true) as

@@ -293,6 +293,15 @@ Don't use the `postgres` admin login in QGIS projects that go to the field. Use 
 
 See the QField docs: [Working with PostgreSQL](https://docs.qfield.org/how-to/project-setup/pg-service/), [Secrets](https://docs.qfield.org/reference/qfieldcloud/secrets/).
 
+### Security
+
+- **Who can see what:** only people on the team list can read or write anything, through row-level security on every table, and only after signing in. The key in `config.js` is the public one and gives nothing on its own. Staff logs are supervisors and admins only. Nobody can permanently delete records through the app; deletions are flagged so they can be recovered.
+- **The `gis` schema is private:** phones only reach it through a few checked functions; QGIS and QField use their own `qfield_editor` login.
+- **In the browser:** everything typed is escaped before it's shown, and a Content Security Policy (in `index.html`) stops the page running or loading anything that isn't the app's own code or Supabase.
+- **Database hardening:** [`supabase/security-hardening.sql`](supabase/security-hardening.sql) (run last; already run on the live database).
+- **Check in the Supabase dashboard:** *Authentication → Sign In / Providers → Allow new users to sign up* must be **off** (sign-in is by team list only, and an open sign-up would let someone register a teammate's email before they do). Set a minimum password length of 10 or more under *Authentication → Policies* or *Providers → Email*.
+- **On site:** use a screen lock on every phone. Offline records are kept on the phone so they work without signal.
+
 ### Good to know (Supabase free plan)
 
 - **A project pauses after 7 days with no use.** A daily GitHub Action (`.github/workflows/keep-alive.yml`) calls the do-nothing `fw_ping()` function ([`supabase/keep-alive.sql`](supabase/keep-alive.sql)) to stop that. If a run fails, GitHub emails the repo owner: open the Supabase dashboard and press **Restore**. GitHub switches scheduled workflows off after 60 days with no commits; re-enable it under **Actions → Keep Supabase awake**. Between jobs, the phones keep everything until it's back.
@@ -347,6 +356,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `js/matrix.js` | Stratigraphic checks and Harris matrix layout |
 | `js/export.js` | CSV, photos ZIP, drawing scans ZIP and backup |
 | `supabase/drawing-scans.sql` | Drawing sheet scans for QGIS: `fw_drawing_files` and the `gis.drawing_scans` layer |
+| `supabase/security-hardening.sql` | Plain ids only, read/add/change rules, admin-only permanent deletes, no unused rights for the public roles |
 | `supabase/level-contexts.sql` | Automatic context numbers on survey levels (lowest cut / top of nearest intervention / natural) |
 | `qgis/download-drawing-scans.py` | QGIS script: downloads the drawing scans next to your project and adds the `drawing_scans` layer |
 | `js/sketch.js` | Hand-drawn plan and section sketches: the drawing pad, preview and PNG |
