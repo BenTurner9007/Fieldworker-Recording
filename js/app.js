@@ -9,7 +9,7 @@ import { renderColours, headColour } from './theme.js';
 import { gpsFieldHTML, attachGPS } from './gps.js';
 import * as walk from './walk.js';
 import { wgs84ToBNG } from './osgb.js';
-import { registerCSV, projectBackup, importBackup, download, photosZip, sketchesZip } from './export.js';
+import { registerCSV, projectBackup, importBackup, download, photosZip, sketchesZip, drawingScansZip } from './export.js';
 import { checkMatrix } from './matrix.js';
 import { IMPORTABLE, csvTemplate, planImport, mergeRow } from './import.js';
 import * as blocks from './numbers.js';
@@ -698,6 +698,11 @@ function renderExport($el, project, counts, records = []) {
         <p>Every plan and section sketch as a picture, named like <code>${esc(safe)}_I3_plan.png</code>. Unzip into a folder next to your QGIS project and the sketch shows when you click the slot (see the README).</p>
         <button class="btn" id="sketches-zip" ${counts.intervention ? '' : 'disabled'}>Download sketches</button>
       </div>
+      <div class="panel">
+        <h3>Drawing sheet scans (ZIP)</h3>
+        <p>Every scan or photo attached to a drawing, full size, named like <code>${esc(safe)}_D4_3f9a1c2e.jpg</code>. Unzip into a <code>drawing_scans</code> folder next to your QGIS project to georeference them (see the README), or use <code>qgis/download-drawing-scans.py</code> in QGIS.${cloud.enabled ? ' Scans from other phones are downloaded, so you need signal.' : ''}</p>
+        <button class="btn" id="scans-zip" ${counts.drawing ? '' : 'disabled'}>Download drawing scans</button>
+      </div>
       <div class="panel" id="backup-panel">
         <h3>Backup</h3>
         <p>A single file containing the whole project, including photos. Use it to move a project between devices or to archive it. <strong>Back up at the end of every day</strong>, and copy the file off the phone (email it to yourself, or save it to OneDrive or Google Drive).</p>
@@ -755,6 +760,19 @@ function renderExport($el, project, counts, records = []) {
     } finally {
       btn.disabled = false;
       btn.textContent = 'Download sketches';
+    }
+  };
+  document.getElementById('scans-zip').onclick = async (e) => {
+    const btn = e.target;
+    btn.disabled = true;
+    try {
+      const { blob, count, missing } = await drawingScansZip(project, (i, n) => (btn.textContent = `Preparing ${i} of ${n}…`));
+      if (!count && !missing) { toast('No scans attached yet — add them on the drawing records', 'err'); return; }
+      download(`${safe}_drawing_scans.zip`, blob);
+      toast(missing ? `${count} scans saved — ${missing} couldn’t be downloaded (no signal?)` : `${count} scan${count === 1 ? '' : 's'} saved`, missing ? 'err' : 'ok');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Download drawing scans';
     }
   };
   document.getElementById('backup').onclick = () => backup(true);
@@ -1153,9 +1171,13 @@ async function viewRecord(pid, type, rid) {
         </fieldset>` : ''}
 
       ${def.hasImages ? `
-        <fieldset class="panel"><legend>Images</legend>
+        <fieldset class="panel"><legend>${esc(def.imagesLabel || 'Images')}</legend>
           <div class="thumbs" id="thumbs"></div>
-          <label class="btn">📷 Take / add photo<input type="file" accept="image/*" capture="environment" id="img" multiple hidden></label>
+          <div class="row wrap">
+            <label class="btn">📷 Take photo<input type="file" accept="image/*" capture="environment" id="img" hidden></label>
+            <label class="btn">🖼️ Upload file<input type="file" accept="image/*" id="img-file" multiple hidden></label>
+          </div>
+          ${def.imageMax ? '<p class="muted">Kept at full size, so you can georeference it in QGIS. Lay the sheet flat and photograph it square-on, or upload a scan.</p>' : ''}
         </fieldset>` : ''}
 
       <div class="actions sticky">
@@ -1496,14 +1518,16 @@ async function viewRecord(pid, type, rid) {
       }
     };
     drawThumbs();
-    document.getElementById('img').onchange = async (e) => {
+    const addImages = async (e) => {
       for (const file of e.target.files) {
-        const blob = await shrink(file);
+        const blob = await shrink(file, def.imageMax || 2000, def.imageMax ? 0.92 : 0.85);
         pendingImages.push({ id: uid(), recordId: record.id, projectId: pid, name: file.name, mime: blob.type || file.type, blob });
       }
       e.target.value = '';
       drawThumbs();
     };
+    document.getElementById('img').onchange = addImages;
+    document.getElementById('img-file').onchange = addImages;
   }
 
   // Save
@@ -1932,7 +1956,7 @@ async function syncReciprocals(pid, before, after, contexts) {
 }
 
 /** Resize photos to max 2000 px so a day's work doesn't fill the device. */
-async function shrink(file, max = 2000) {
+async function shrink(file, max = 2000, quality = 0.85) {
   try {
     const bmp = await createImageBitmap(file);
     if (Math.max(bmp.width, bmp.height) <= max) return file;
@@ -1941,7 +1965,7 @@ async function shrink(file, max = 2000) {
     canvas.width = Math.round(bmp.width * scale);
     canvas.height = Math.round(bmp.height * scale);
     canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    return await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.85));
+    return await new Promise((r) => canvas.toBlob(r, 'image/jpeg', quality));
   } catch {
     return file;
   }

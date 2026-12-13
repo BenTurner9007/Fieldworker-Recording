@@ -96,6 +96,7 @@ To remove someone, tap ✕ next to their name. Their access stops straight away,
 | Live layer in **QGIS** | Layer → Add Layer → **PostgreSQL**. Details are in Supabase under **Connect → Session pooler**. Set SSL mode to *require* and add any `fw_` view. Each view has a `geom` point column in EPSG:27700. |
 | **ArcGIS Pro** | Same connection details, via **Insert → Connections → New Database Connection** (PostgreSQL). |
 | Photos in QGIS | See [Seeing photos in QGIS](#seeing-photos-in-qgis) below |
+| Drawing sheet scans in QGIS (to georeference) | See [Drawing sheet scans in QGIS](#drawing-sheet-scans-in-qgis) below |
 | One project from a phone | In the app: **Export** tab → CSV / photos / backup. This works offline. |
 | Everything, raw | The `fw_projects`, `fw_records` and `fw_files` tables. Photos are in **Storage → fieldwork-photos**. |
 
@@ -118,6 +119,35 @@ Photo images are stored privately, so QGIS can't fetch them directly. Download t
 Optional map tip: in Layer **Properties → Display**, set HTML map tip to `<img src="file:///C:/Sites/LEI26/photos/[% "file_name" %]" width="300">` and turn on **View → Show Map Tips**.
 
 Re-download the ZIP after new photos are taken.
+
+### Drawing sheet scans in QGIS
+
+On a **drawing** record in the app, the **Drawing sheet scans** box takes a picture of the paper
+drawing sheet: **📷 Take photo** (the camera) or **🖼️ Upload file** (a scan or a photo already on the
+phone or computer; you can pick several). Scans are kept **full size** (up to 6000 pixels on the long
+side; smaller images are not touched), so they're good enough to georeference. Lay the sheet flat and
+photograph it square-on, in good even light, with the whole sheet and its registration crosses in view.
+
+To get them into QGIS (to georeference them, or run them through a section clipper plugin):
+
+**A. Download script (easiest, keeps up to date).** Run once in [`supabase/drawing-scans.sql`](supabase/drawing-scans.sql) (already done on the live database).
+
+1. Save your QGIS project. Open **Plugins → Python Console → Show Editor → Open Script**, pick
+   [`qgis/download-drawing-scans.py`](qgis/download-drawing-scans.py) and click **Run Script**.
+2. Sign in with your **app** email and password (not saved anywhere), and enter a site code or leave it empty for every site.
+3. The scans are saved in a **`drawing_scans`** folder next to the project, named like `LEI26_D4_3f9a1c2e.jpg`
+   (site code, drawing number, part of the file id). Files already there are skipped, so run it again whenever new scans are added.
+4. It adds the **`drawing_scans`** layer (group *OpenTrowel*): one point per scan, placed in the middle of that
+   drawing's surveyed points in `gis.drawing_points` (no position if the drawing isn't surveyed yet; it's still in the attribute table).
+   Click a point with **Identify** to see the scan; the **`project_file`** field is set up as an Attachment, and the map tip shows it too.
+
+**B. ZIP from the app.** **Export → Download drawing scans** gives the same files plus `drawing_files.csv`.
+Unzip into a `drawing_scans` folder next to your QGIS project.
+
+**Georeferencing:** **Layer → Georeferencer → Open Raster** → pick the scan from the `drawing_scans` folder.
+Use the surveyed drawing points (`gis.drawing_points`, e.g. D4.1, D4.2…) as control points: in the
+Georeferencer, add a point on the sheet's registration cross, then **From Map Canvas** and click the matching surveyed point.
+A section clipper or other plugin can open the same file from the folder.
 
 ### Fieldwalking finds in QGIS
 
@@ -301,7 +331,9 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `supabase/gis-tidy.sql` | Tidies the QGIS layer names and links them to the app records |
 | `js/osgb.js` | WGS84 → British National Grid conversion |
 | `js/matrix.js` | Stratigraphic checks and Harris matrix layout |
-| `js/export.js` | CSV, photos ZIP and backup |
+| `js/export.js` | CSV, photos ZIP, drawing scans ZIP and backup |
+| `supabase/drawing-scans.sql` | Drawing sheet scans for QGIS: `fw_drawing_files` and the `gis.drawing_scans` layer |
+| `qgis/download-drawing-scans.py` | QGIS script: downloads the drawing scans next to your project and adds the `drawing_scans` layer |
 | `js/sketch.js` | Hand-drawn plan and section sketches: the drawing pad, preview and PNG |
 | `js/import.js` | CSV import: reads a register CSV and works out what each row would add or change |
 | `js/helpers.js` | Recording helpers: colour, inclusions and cut profile pickers; photo board |

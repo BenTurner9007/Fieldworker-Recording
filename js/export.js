@@ -118,6 +118,44 @@ export async function photosZip(project, onProgress = () => {}) {
   return { blob: makeZip(entries), count: items.length - missing, missing };
 }
 
+// ---------- drawing sheet scans ----------
+
+/** File extension for a stored image (scans may be PNG or TIFF). Keep in step with gis.fw_scan_ext(). */
+function imageExt(mime) {
+  const m = String(mime || '').toLowerCase();
+  return /png/.test(m) ? 'png' : /tiff?/.test(m) ? 'tif' : /webp/.test(m) ? 'webp' : 'jpg';
+}
+
+/**
+ * Standard file name for a drawing sheet scan, e.g. "LEI26_D4_3f9a1c2e.jpg".
+ * The same name is built by the fw_drawing_files / gis.drawing_scans views
+ * (supabase/drawing-scans.sql), so QGIS finds the downloaded file. Keep the two in step.
+ */
+export function drawingScanFileName(siteCode, drawingNumber, file) {
+  const site = String(siteCode || 'SITE').replace(/[^A-Za-z0-9_-]+/g, '_');
+  return `${site}_D${drawingNumber}_${String(file.id).slice(0, 8)}.${imageExt(file.mime)}`;
+}
+
+/** ZIP of every drawing sheet scan (named as above) plus drawing_files.csv. Downloads any not yet on this phone. */
+export async function drawingScansZip(project, onProgress = () => {}) {
+  const items = [];
+  for (const d of await db.records(project.id, 'drawing')) {
+    for (const f of await db.filesFor(d.id)) items.push({ d, file: f, name: drawingScanFileName(project.siteCode, d.number, f) });
+  }
+  const entries = [];
+  let missing = 0;
+  for (const [i, it] of items.entries()) {
+    onProgress(i + 1, items.length);
+    const blob = it.file.blob || (await downloadFile(it.file));
+    if (!blob) { missing++; continue; }
+    entries.push({ name: it.name, data: new Uint8Array(await blob.arrayBuffer()) });
+  }
+  const list = ['file_name,drawing,type,scale,sheet,contexts', ...items.map((it) =>
+    [it.name, 'D' + it.d.number, it.d.drawingType, it.d.scale, it.d.sheet, it.d.contexts].map(csvCell).join(','))];
+  entries.push({ name: 'drawing_files.csv', data: new TextEncoder().encode('\ufeff' + list.join('\r\n')) });
+  return { blob: makeZip(entries), count: items.length - missing, missing };
+}
+
 /** ZIP of every intervention sketch as a PNG (e.g. LEI26_I3_plan.png) plus sketch_files.csv.
  *  The names match the sketch_plan_file / sketch_section_file columns on the QGIS linked layers. */
 export async function sketchesZip(project, onProgress = () => {}) {

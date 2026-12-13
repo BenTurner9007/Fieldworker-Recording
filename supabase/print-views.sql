@@ -144,6 +144,9 @@ begin
       gis.register_samples, gis.register_drawings to qfield_editor;
     if to_regclass('gis.register_photos') is not null then grant select on gis.register_photos to qfield_editor; end if;
   end if;
+
+  -- Drawing sheet scans (supabase/drawing-scans.sql), if that has been run
+  if to_regprocedure('gis.fw_build_drawing_scans()') is not null then perform gis.fw_build_drawing_scans(); end if;
 end
 $fn$;
 revoke all on function gis.fw_build_print_views() from public;

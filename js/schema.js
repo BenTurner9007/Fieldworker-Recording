@@ -10,7 +10,7 @@
 //   list (text: suggestions from a datalist the form builds, e.g. 'area-list';
 //         a VOCAB list also shows whether the value is a listed term)
 //
-// Type options: view (database view name, default fw_<plural>), projectTypes (only shown for these project types), hasImages, check(r) (quality prompts at save: a list
+// Type options: view (database view name, default fw_<plural>), projectTypes (only shown for these project types), hasImages (imagesLabel, imageMax: longest side kept, default 2000 px), check(r) (quality prompts at save: a list
 // of things worth a second look), history (fields whose earlier values are
 // kept in interpretationHistory when they change), runField (numbers run
 // separately per value of this field, e.g. per camera), uniqueKey(r) (what
@@ -378,6 +378,11 @@ export const TYPES = {
     prefix: 'D',
     startNumber: 1,
     blockSize: 20,
+    // Photo or scan of the drawing sheet: kept full size (up to 6000 px) so it can be
+    // georeferenced or run through a section clipper in QGIS
+    hasImages: true,
+    imagesLabel: 'Drawing sheet scans',
+    imageMax: 6000,
     summary: (r) => [r.drawingType, r.scale, r.contexts].filter(Boolean).join(' — '),
     fields: [
       { key: 'drawingType', label: 'Type', type: 'select', options: ['Plan', 'Section', 'Elevation', 'Profile', 'Other'] },

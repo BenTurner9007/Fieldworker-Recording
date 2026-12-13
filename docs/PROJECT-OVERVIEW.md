@@ -150,7 +150,7 @@ Type-level options: `label`, `plural`, `prefix` (e.g. `SF`, `D`), `startNumber`,
 | **Bulk find** | None of its own | Bulk finds by context and finds type | Context, finds type/material, count, weight. Keyed as "Context 1001 · Pottery" |
 | **Sample** | Register (block 20) | Environmental and other samples | Type, context, tubs, volume, purpose… |
 | **Photo** | Camera's **JPEG number** (no blocks) | DSLR photo register | Camera, subject, contexts shown, facing (optional, not on the board), scales, recorder, date |
-| **Drawing** | `D` + n (block 20) | Drawing register | Type (plan/section/elevation/profile), scale, sheet, contexts shown, description |
+| **Drawing** | `D` + n (block 20) | Drawing register | Type (plan/section/elevation/profile), scale, sheet, contexts shown, description; **drawing sheet scans** (camera or upload, kept full size up to 6000 px, for georeferencing in QGIS via `qgis/download-drawing-scans.py` and `gis.drawing_scans`) |
 | **Diary** | None | Site diary (several a day) | Name, date, time, area, notes, weather, ground conditions, visitors, H&S, delays, ⚑ follow-up for the PM |
 | **Staff log** | None, one per day | Supervisor/admin-only timesheet | Supervisor, site hours, unpaid break, staff present (name, role, in/out, notes), hours totalled. **Copy attendance** from the last log |
 
@@ -680,7 +680,7 @@ Other points:
 - **Releases.** Bump `const VERSION` in `sw.js` on every change (now **v46**). New JS files must be added to the service worker's `FILES` list (e.g. `helpers.js`). Installed apps pick up the new cache on the next launch, and the update prompt offers a reload.
 - **Local run:** `python3 -m http.server 8000`. There is no build step.
 - **Database changes** are kept as idempotent SQL files in `supabase/` and applied in the Supabase SQL editor or as migrations.
-  - **Order for a new database:** `schema.sql` → `views.sql` → `linked-views.sql` → `site-plan.sql` → `gis-edit.sql` → `gis-fid.sql` → `site-boundary.sql` → `qfield-login.sql` → `site-diary.sql` → `context-labels.sql` → `context-sheet-render.sql` → `context-sheets.sql` → `context-sheets-style.sql` → `print-views.sql` → `sample-sheets-style.sql` (plus `gis-tidy.sql` / `gis-forms-dec26.sql` for an existing survey).
+  - **Order for a new database:** `schema.sql` → `views.sql` → `linked-views.sql` → `site-plan.sql` → `gis-edit.sql` → `gis-fid.sql` → `site-boundary.sql` → `qfield-login.sql` → `site-diary.sql` → `context-labels.sql` → `context-sheet-render.sql` → `context-sheets.sql` → `context-sheets-style.sql` → `print-views.sql` → `sample-sheets-style.sql` → `drawing-scans.sql` (plus `gis-tidy.sql` / `gis-forms-dec26.sql` for an existing survey).
 - **Testing.**
   - **Browser:** headless Chromium (Playwright) against a local server with a **fake Supabase** client. Each feature is tested end-to-end with no page errors. Examples:
     - matrix layout;
