@@ -151,6 +151,33 @@ export function recordToShapes(type, before, after, cache) {
   return edits;
 }
 
+// ---------- is a record on the survey? ----------
+
+// The shape column that holds each record type's own number. Features are drawn on the site plan.
+const SURVEY_COLUMN = { ...OWN_COLUMN, feature: 'feature_no' };
+
+/**
+ * Where a record shows on the surveyed layers: { layers: [layers that could hold it], hits: [layers that do] }.
+ * null = can't tell (no copy of the site's layers on this phone, or nothing surveyed carries that number type).
+ * A small find or sample point carries its context's number but isn't the context, so those layers don't count for contexts.
+ */
+export function surveyMatches(type, number, cache) {
+  const col = SURVEY_COLUMN[type];
+  if (!col || !cache?.layers || cache.error && !Object.keys(cache.layers).length) return null;
+  const want = recordNo(type, number).toLowerCase();
+  if (!want) return null;
+  const layers = [], hits = [];
+  for (const [layer, feats] of Object.entries(cache.layers)) {
+    if (!Array.isArray(feats)) continue;
+    const cols = cache.forms?.[layer]?.columns?.map((c) => c.name) || Object.keys(feats[0]?.props || {});
+    if (!cols.includes(col)) continue;
+    if (type === 'context' && (cols.some((c) => c === 'find_no' || c === 'sample_no') || /find|sample/i.test(layer))) continue;
+    layers.push(layer);
+    if (feats.some((f) => recordNo(type, f.props?.[col]).toLowerCase() === want)) hits.push(layer);
+  }
+  return layers.length ? { layers, hits } : null;
+}
+
 // ---------- trench dimensions from its outline ----------
 
 const ringArea = (r) => Math.abs(r.reduce((a, p, i) => { const q = r[(i + 1) % r.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;

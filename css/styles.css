@@ -138,6 +138,9 @@ main { max-width: 900px; margin: 0 auto; padding: 16px; }
 .panel.warn { background: var(--warn-bg); }
 .panel.bad { background: var(--bad-bg); }
 .panel.good { background: var(--good-bg); }
+.survey-note { border-left: 5px solid var(--accent); }
+.survey-note p { margin: 0 0 .5rem; }
+.survey-note p:last-child { margin-bottom: 0; }
 .panel ul { padding-left: 1.2em; }
 
 /* Forms */

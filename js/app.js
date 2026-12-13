@@ -1,7 +1,7 @@
 // OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 import { db, uid, numericSort } from './db.js';
 import { TYPES, PROJECT_FIELDS, PROJECT_REGISTERS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
-import { shapeFields, recordToShapes, measure } from './shape-fields.js';
+import { shapeFields, recordToShapes, measure, surveyMatches } from './shape-fields.js';
 import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
 import { sketchFieldHTML, attachSketches } from './sketch.js';
 import { attachMunsell } from './munsell.js';
@@ -1094,6 +1094,7 @@ async function viewRecord(pid, type, rid) {
   const pendingImages = []; // images added before save
   const removedImages = [];
   const existingImages = isNew ? [] : await db.filesFor(record.id);
+  const surveyNote = isNew || !project.siteCode ? '' : surveyNoteHTML(type, def, record, await db.get('layers', project.siteCode));
 
   $app.innerHTML = `
     ${refTypes.map((t) => `<datalist id="${t}-list">${registers[t].map((c) =>
@@ -1104,6 +1105,7 @@ async function viewRecord(pid, type, rid) {
     ${def.fields.some((f) => f.list === 'camera-list') ? `<datalist id="camera-list">${[...new Set((await db.records(pid, type))
       .map((r) => String(r.camera ?? '').trim()).filter(Boolean))].map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist>` : ''}
     <form class="form" id="form" novalidate>
+      ${surveyNote}
       ${fieldsHTML(def.fields, record, def.noNumber
         ? `<input id="f-number" name="number" type="hidden" value="${esc(record.number)}">`
         : `<div class="field"><label for="f-number">${def.numberLabel || def.label + ' number'} *</label>
@@ -1842,6 +1844,23 @@ async function staffList(form, pid, type, record) {
   };
   label();
   draw();
+}
+
+/**
+ * A friendly note on forms for records that should be on the survey (contexts, interventions,
+ * features, trenches, small finds, samples, drawings) when no surveyed shape carries their number.
+ * Says nothing if the phone has no copy of the site's layers, or the site surveys nothing of that kind.
+ */
+function surveyNoteHTML(type, def, record, cache) {
+  const m = surveyMatches(type, record.number, cache);
+  if (!m || m.hits.length) return '';
+  const name = `${def.label.toLowerCase()} ${def.prefix}${record.number}`;
+  return `<div class="panel survey-note" role="note">
+      <p><strong>📍 Not on the survey yet</strong></p>
+      <p>No shape on the site plan is numbered as ${esc(name)} yet. Usually that just means it hasn’t been surveyed yet, so nothing to worry about.</p>
+      <p>If it has been surveyed, the number may have gone in a little differently on the survey (a slip of the finger happens to everyone). It’s worth a quick check with the surveyor.</p>
+      <p class="muted">Looked in: ${esc(m.layers.map(layerLabel).join(', '))}. Site plan on this phone updated ${esc(whenText(cache.fetched))}. If this ${esc(def.label.toLowerCase())} doesn’t need surveying, you can ignore this note.</p>
+    </div>`;
 }
 
 /** Area suggestions for the context sheet: area numbers on the QGIS limit of excavation, plus open-area trenches. */
