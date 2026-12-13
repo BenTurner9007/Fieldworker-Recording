@@ -3,7 +3,7 @@
 // Colours are personal: kept on this phone and, when signed in, on your account,
 // so they follow you to any phone you sign in on. Nobody else sees them.
 //
-// Three colours can be chosen: the header bar, buttons and links, and highlights
+// A ready-made scheme (PRESETS) can be picked, and three colours can be chosen on top of it: the header bar, buttons and links, and highlights
 // (focus rings, the line under the header). Munsell value is lightness, so the app
 // keeps text readable by moving a chosen colour lighter or darker on the same hue
 // page when it would be too faint (WCAG contrast 4.5:1 for text, 3:1 for highlights),
@@ -21,6 +21,26 @@ const CHROMAS = [2, 4, 6, 8, 10, 12, 14];
 const VALUES = [9, 8, 7, 6, 5, 4, 3, 2];
 const HUES = Object.keys(CHART).filter((h) => h !== 'N');
 const KEY = 'fr:colours';
+
+// Ready-made colour schemes: a main colour (buttons, links, highlights) and three greys
+// tinted to suit it (page background, lines, header bar). Each was checked for contrast:
+// text on buttons and links 4.5:1 or better on light and dark screens, highlights 3:1.
+// Picking a scheme clears single colours chosen from the chart; any picked after it go on top.
+export const PRESETS = [
+  { id: 'estuary', name: 'Estuary', primary: '#0e6a70', primaryDark: '#6fd0d6', accent: '#2a9aa1', accentDark: '#4fbcc2',
+    greys: { light: '#f1f5f5', mid: '#c3cfd0', dark: '#22302f' } },
+  { id: 'oxford', name: 'Oxford blue', primary: '#1d4e89', primaryDark: '#8db8f0', accent: '#4a7fc0', accentDark: '#6a9ee0',
+    greys: { light: '#f2f4f7', mid: '#c5ccd5', dark: '#232c38' } },
+  { id: 'moss', name: 'Moss', primary: '#2f6a39', primaryDark: '#8fd19a', accent: '#4f9a5b', accentDark: '#6dbb78',
+    greys: { light: '#f2f4f0', mid: '#c7cec5', dark: '#29312a' } },
+  { id: 'heather', name: 'Heather', primary: '#6a3e9e', primaryDark: '#c4a8f0', accent: '#9469c9', accentDark: '#a989dd',
+    greys: { light: '#f4f2f6', mid: '#cdc7d4', dark: '#2f2a36' } },
+  { id: 'terracotta', name: 'Terracotta', primary: '#9a4524', primaryDark: '#f0a586', accent: '#c86a45', accentDark: '#e08a66',
+    greys: { light: '#f6f3f0', mid: '#d3cac3', dark: '#352c27' } },
+  { id: 'graphite', name: 'Graphite', primary: '#3b4350', primaryDark: '#c9d2de', accent: '#7d8794', accentDark: '#8f99a6',
+    greys: { light: '#f4f4f3', mid: '#c9cacc', dark: '#1f2124' } },
+];
+const presetOf = (choice) => PRESETS.find((x) => x.id === choice?.preset) || null;
 
 export const ROLES = {
   head: { label: 'Header bar', hint: 'The bar across the top of every screen.' },
@@ -69,11 +89,21 @@ export function readable(text, bg, min) {
 }
 
 // The page's own background colours (css/styles.css), light and dark
-const SCREEN = { light: { bg: '#f3f3f2' }, dark: { bg: '#151618', surface: '#202226' } };
+const SCREEN = { light: { bg: '#f3f3f2' }, dark: { bg: '#151618', surface: '#202226', line: '#3a3c40' } };
 
 /** CSS for the chosen colours, or '' for the standard ones. */
 export function themeCSS(choice) {
   const light = [], dark = [];
+  // A scheme first; colours picked from the chart afterwards come later, so they win
+  const pre = presetOf(choice);
+  if (pre) {
+    light.push(`--brand:${pre.primary}`, `--brand-text:${textOn(pre.primary)}`, `--accent:${pre.accent}`,
+      `--head:${pre.greys.dark}`, `--head-text:${textOn(pre.greys.dark)}`, `--bg:${pre.greys.light}`, `--line:${pre.greys.mid}`);
+    // Dark screens keep their own dark background and lines (the light greys would wash them out);
+    // the header colour above applies to both
+    dark.push(`--brand:${pre.primaryDark}`, `--brand-text:${textOn(pre.primaryDark)}`, `--accent:${pre.accentDark}`,
+      `--bg:${SCREEN.dark.bg}`, `--line:${SCREEN.dark.line}`);
+  }
   const head = hexOf(choice.head);
   if (head) light.push(`--head:${head}`, `--head-text:${textOn(head)}`);
   if (parse(choice.brand)) {
@@ -102,7 +132,8 @@ function store(choice) {
 /** Colour for the phone's status bar: the header colour, black in sun mode. */
 export function headColour() {
   if (document.documentElement.hasAttribute('data-sun')) return '#000000';
-  return hexOf(load().head) || '#2b2e33';
+  const choice = load();
+  return hexOf(choice.head) || presetOf(choice)?.greys.dark || '#2b2e33';
 }
 
 export function apply(choice = load()) {
@@ -120,6 +151,7 @@ export function apply(choice = load()) {
 export function save(choice) {
   const c = { ...choice, at: new Date().toISOString() };
   for (const r of Object.keys(ROLES)) if (!parse(c[r])) delete c[r];
+  if (!presetOf(c)) delete c.preset;
   store(c);
   apply(c);
   window.dispatchEvent(new CustomEvent('fw:colours', { detail: c }));
@@ -157,7 +189,8 @@ export function renderColours($el) {
       return h ? `<button type="button" class="mun-chip" data-k="${esc(k)}" style="--c:${h}" aria-pressed="${k === cur}" title="${esc(k)}"><span>${isN ? `${v}/` : `${v}/${c}`}</span></button>`
         : '<span class="mun-none"></span>';
     };
-    const swatch = (text) => { const h = hexOf(text); return h ? `<i class="dot" style="background:${h}"></i>` : '<i class="dot std"></i>'; };
+    const fromScheme = { head: presetOf(choice)?.greys.dark, brand: presetOf(choice)?.primary, accent: presetOf(choice)?.accent };
+    const swatch = (text, role) => { const h = hexOf(text) || fromScheme[role]; return h ? `<i class="dot" style="background:${h}"></i>` : '<i class="dot std"></i>'; };
     const pageDot = (h) => {
       if (h === 'N') return hex('N', 5, 0);
       const row = CHART[h][5]?.split(',').filter(Boolean) || [];
@@ -172,13 +205,26 @@ export function renderColours($el) {
       if (said.length) note = `<p class="muted">To keep it easy to read, the app uses ${esc(said.join(' and '))}.</p>`;
     }
 
+    const pre = presetOf(choice);
+    const schemeDots = (x) => `<span class="scheme-dots"><i class="dot big" style="background:${x.primary}"></i>`
+      + [x.greys.light, x.greys.mid, x.greys.dark].map((g) => `<i class="dot" style="background:${g}"></i>`).join('') + '</span>';
+
     $el.innerHTML = `
-      <p class="muted">Choose your own colours from a Munsell-style chart. They’re only yours: kept on this phone and,
-        when you’re signed in, on your account, so they follow you to other phones. Sun mode uses its own colours.</p>
-      <div class="seg colour-roles" role="group" aria-label="Which colour">
-        ${Object.entries(ROLES).map(([r, d]) => `<button type="button" data-role="${r}" aria-pressed="${r === st.role}">${swatch(choice[r])} ${esc(d.label)}</button>`).join('')}
+      <p class="muted">Choose your own colours: a ready-made scheme, or single colours from a Munsell-style chart.
+        They’re only yours: kept on this phone and, when you’re signed in, on your account, so they follow you to
+        other phones. Sun mode uses its own colours.</p>
+      <h3 class="colour-head">Colour schemes</h3>
+      <p class="muted">A main colour for buttons, links and highlights, and three greys to go with it: the page
+        background, lines, and the header bar. On dark screens the background stays dark.</p>
+      <div class="schemes" role="group" aria-label="Colour schemes">
+        ${PRESETS.map((x) => `<button type="button" class="scheme" data-preset="${esc(x.id)}" aria-pressed="${x.id === pre?.id}">${schemeDots(x)}<span>${esc(x.name)}</span></button>`).join('')}
       </div>
-      <p class="colour-now"><strong>${esc(ROLES[st.role].label)}:</strong> ${p ? esc(cur) : 'standard colour'}
+      <h3 class="colour-head">Single colours</h3>
+      <p class="muted">Change one colour${pre ? ` on top of the ${esc(pre.name)} scheme` : ''}, from the chart.</p>
+      <div class="seg colour-roles" role="group" aria-label="Which colour">
+        ${Object.entries(ROLES).map(([r, d]) => `<button type="button" data-role="${r}" aria-pressed="${r === st.role}">${swatch(choice[r], r)} ${esc(d.label)}</button>`).join('')}
+      </div>
+      <p class="colour-now"><strong>${esc(ROLES[st.role].label)}:</strong> ${p ? esc(cur) : pre ? `from the ${esc(pre.name)} scheme` : 'standard colour'}
         <span class="muted">· ${esc(ROLES[st.role].hint)}</span></p>
       ${note}
       <div class="pick-row"><span class="pick-label">Chart page</span><div class="picks">
@@ -193,7 +239,7 @@ export function renderColours($el) {
       </div>
       <div class="row wrap">
         <button type="button" class="btn small" data-reset="one"${p ? '' : ' disabled'}>Standard ${esc(ROLES[st.role].label.toLowerCase())}</button>
-        <button type="button" class="btn small" data-reset="all"${Object.keys(ROLES).some((r) => parse(choice[r])) ? '' : ' disabled'}>Standard colours for everything</button>
+        <button type="button" class="btn small" data-reset="all"${pre || Object.keys(ROLES).some((r) => parse(choice[r])) ? '' : ' disabled'}>Standard colours for everything</button>
       </div>`;
   };
 
@@ -203,6 +249,7 @@ export function renderColours($el) {
     const choice = load();
     if (b.dataset.role) { st.role = b.dataset.role; if (parse(choice[st.role])) st.page = pageOf(choice[st.role]); }
     if (b.dataset.page) st.page = b.dataset.page;
+    if (b.dataset.preset) save({ preset: b.dataset.preset });   // a fresh start: drops single colours picked before
     if (b.dataset.k) save({ ...choice, [st.role]: b.dataset.k });
     if (b.dataset.reset === 'one') save({ ...choice, [st.role]: null });
     if (b.dataset.reset === 'all' && confirm('Go back to the standard colours?')) save({});
