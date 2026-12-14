@@ -258,15 +258,15 @@ export async function renderPlan($el, ctx) {
     <div class="plan-wrap${ctx.full ? ' full' : ''}">
       <div class="plan" id="plan" tabindex="0" aria-label="Site plan. Drag to pan, pinch or scroll to zoom, tap a feature for details."></div>
       <button type="button" class="fab plan-layers-btn" id="plan-layers-btn" aria-expanded="false" aria-controls="plan-sheet">☰ Layers &amp; find</button>
+      <button type="button" class="fab plan-snap-btn" id="plan-snap" aria-label="Snapshot to the notebook" title="Snapshot this view to the notebook" ${ctx.snapshot && !ctx.snapFor ? '' : 'hidden'}>📷<span class="snap-word"> Snapshot</span></button>
       <div class="plan-fabs">
         <button type="button" class="fab" id="plan-in" aria-label="Zoom in">＋</button>
         <button type="button" class="fab" id="plan-out" aria-label="Zoom out">－</button>
         <button type="button" class="fab" id="plan-me" aria-label="Where am I?" title="Where am I?">◎</button>
         <button type="button" class="fab" id="plan-fit" aria-label="Fit all" title="Fit all">⤢</button>
-        <button type="button" class="fab" id="plan-snap" aria-label="Snapshot to the notebook" title="Snapshot to the notebook" ${ctx.snapshot ? '' : 'hidden'}>📷</button>
         <button type="button" class="fab" id="plan-label" aria-label="Add a context label" title="Add a context label" ${ctx.cloud ? '' : 'hidden'}><svg class="tag-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1.6"/></svg></button>
       </div>
-      ${ctx.snapFor ? `<div class="plan-banner snap" id="plan-snapbar"><span>Move the map, then tap 📷 to add this view to <strong>${esc(ctx.snapFor)}</strong></span><button type="button" class="btn small" id="plan-snapbar-x">Cancel</button></div>` : ''}
+      ${ctx.snapFor ? `<div class="plan-banner snap" id="plan-snapbar"><span>Move the map to what you want, then add it to <strong>${esc(ctx.snapFor)}</strong></span><span class="snap-btns"><button type="button" class="btn small" id="plan-snapbar-x">Cancel</button><button type="button" class="btn primary" id="plan-snapbar-go">📷 Add this view</button></span></div>` : ''}
       <div class="plan-banner" id="plan-banner" hidden><span id="plan-banner-msg"></span><button type="button" class="btn small" id="plan-banner-x">Cancel</button></div>
       <div class="plan-sheet" id="plan-sheet" hidden>
         <div class="sheet-head"><strong>Layers &amp; find</strong><button type="button" class="fab small" id="plan-sheet-close" aria-label="Close">✕</button></div>
@@ -730,13 +730,16 @@ export async function renderPlan($el, ctx) {
       return { blob, meta: { extent: [e0, n0, e1, n1].map((v) => Math.round(v * 100) / 100), at: new Date().toISOString(), w: W, h: H } };
     } finally { URL.revokeObjectURL(url); }
   }
-  document.getElementById('plan-snap').onclick = async (e) => {
+  const takeSnap = async (e) => {
     const b = e.currentTarget;
     b.disabled = true;
     try { const shot = await snapshot(); await ctx.snapshot(shot.blob, shot.meta); }
     catch (err) { ctx.toast?.(err.message || String(err), 'err'); }
     finally { b.disabled = false; }
   };
+  document.getElementById('plan-snap').onclick = takeSnap;
+  const $snapGo = document.getElementById('plan-snapbar-go');
+  if ($snapGo) $snapGo.onclick = takeSnap;
   const $snapX = document.getElementById('plan-snapbar-x');
   if ($snapX) $snapX.onclick = () => ctx.snapCancel?.();
 

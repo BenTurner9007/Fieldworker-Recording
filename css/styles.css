@@ -626,7 +626,15 @@ input.ro { background: transparent; border-style: dashed; color: var(--muted); }
 .plan-banner[hidden] { display: none; }
 /* Notebook snapshot: a full-width bar along the bottom of the map */
 .plan-banner.snap { left: 12px; right: 12px; transform: none; max-width: none; white-space: normal; border-radius: 14px; justify-content: space-between; }
-.plan-banner.snap span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* above the feature card, so "Add this view" is never covered */
+.plan-banner.snap { z-index: 8; flex-wrap: wrap; }
+.plan-banner.snap > span:first-child { flex: 1 1 12rem; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.plan-banner.snap .snap-btns { display: flex; gap: .4rem; margin-left: auto; }
+.plan-banner.snap .btn.primary { background: var(--surface); color: var(--text); font-weight: 700; }
+/* 📷 Snapshot: top row, beside Layers & find, clear of the feature card */
+.plan-snap-btn { position: absolute; right: 64px; top: 12px; z-index: 3; padding: 0 .9em; font-size: 1rem; }
+.plan-snap-btn[hidden] { display: none; }
+@media (max-width: 380px) { .plan-snap-btn .snap-word { display: none; } }
 /* Notebook pictures: draw-on and save buttons */
 .thumbs .pen, .thumbs .dl { position: absolute; bottom: 2px; background: var(--surface); border-radius: 50%; width: 36px; height: 36px; font-size: 1.05rem; }
 .thumbs .pen { left: 2px; } .thumbs .dl { left: 42px; }

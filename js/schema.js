@@ -401,6 +401,7 @@ export const TYPES = {
     label: 'Note',
     plural: 'Notebook',
     view: 'fw_notes',
+    email: true, // ✉️ Email this note (share sheet with the pictures, or the email app)
     group: 'notebook',
     prefix: '',
     startNumber: 1,

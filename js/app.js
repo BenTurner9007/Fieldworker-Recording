@@ -396,6 +396,73 @@ function chooseNote(project, all) {
   });
 }
 
+// ---------- Notebook: email a note ----------
+// The share sheet (phones, Safari, Chrome on Windows/ChromeOS) can attach the pictures, with their drawings on.
+// Elsewhere the email app opens with the text and the pictures are saved, ready to attach.
+// Two steps (prepare, then Send) because browsers only allow sharing straight from a tap.
+async function emailNote(project, type, record, pics) {
+  toast('Getting the note ready…');
+  const files = [], missing = [];
+  const base = (s) => String(s || 'picture').replace(/\.[a-z0-9]+$/i, '').replace(/[^\w.-]+/g, '-').slice(0, 60);
+  for (const f of pics) {
+    if (!f.blob) f.blob = await sync.downloadFile(f).catch(() => null);
+    if (!f.blob) { missing.push(f.name || 'picture'); continue; }
+    const marks = record.pics?.[f.id]?.marks;
+    const out = await composeImage(f.blob, marks);
+    let name = `${base(f.name)}${marks ? '-annotated' : ''}`;
+    for (let n = 2; files.some((x) => x.name.startsWith(name + '.')); n++) name = `${base(f.name)}${marks ? '-annotated' : ''}-${n}`;
+    files.push(new File([out], `${name}.${out.type === 'image/png' ? 'png' : 'jpg'}`, { type: out.type }));
+  }
+  const site = [project.siteCode, project.name].filter(Boolean).join(' — ');
+  const subject = `${site ? project.siteCode + ' · ' : ''}${recName(type, record)}`;
+  const plans = Object.values(record.pics || {}).filter((p) => p.plan?.extent).length;
+  const body = [
+    recName(type, record),
+    [niceDate(record.date), record.time, record.recorder].filter(Boolean).join(' · '),
+    site && `Site: ${site}`,
+    '',
+    record.notes || '',
+    '',
+    files.length ? `Pictures attached: ${files.length}${plans ? ` (including ${plans} site plan snapshot${plans === 1 ? '' : 's'}, British National Grid)` : ''}` : '',
+    missing.length ? `Not attached (not downloaded to this device yet): ${missing.join(', ')}` : '',
+    '',
+    'Sent from OpenTrowel',
+  ].filter((l) => l !== false).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  const canShareFiles = files.length && navigator.canShare?.({ files });
+  const mail = (withFiles) => {
+    // Email links can't carry attachments, and long ones get cut off
+    const text = body.length > 1800 ? body.slice(0, 1800) + '…\n(cut short: the full note is in OpenTrowel)' : body;
+    location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+    if (withFiles && files.length) {
+      files.forEach((f, i) => setTimeout(() => download(f.name, f), 400 + i * 300));
+      toast(`${files.length} picture${files.length === 1 ? '' : 's'} saved to Downloads: attach ${files.length === 1 ? 'it' : 'them'} to the email`);
+    }
+  };
+
+  const d = document.createElement('dialog');
+  d.className = 'pick';
+  d.innerHTML = `<form method="dialog"><h3>Email this note</h3>
+    <p><strong>${esc(subject)}</strong><br>${files.length ? `${files.length} picture${files.length === 1 ? '' : 's'}, with drawings on` : 'No pictures'}${missing.length ? ` · ${missing.length} not on this device yet, so left out` : ''}</p>
+    <p class="muted">${canShareFiles || (!files.length && navigator.share) ? 'Send opens your phone’s share menu: pick your email app (Gmail, Outlook, Mail…) and who to send it to.'
+      : files.length ? 'Send opens your email app with the note, and saves the pictures to Downloads for you to attach.' : 'Send opens your email app with the note.'}</p>
+    <div class="row wrap end"><button class="btn" value="cancel">Cancel</button>
+      ${files.length ? '<button type="button" class="btn" id="em-text">Text only</button>' : ''}
+      <button type="button" class="btn primary" id="em-send">✉️ Send</button></div></form>`;
+  document.body.append(d);
+  d.addEventListener('close', () => d.remove());
+  d.querySelector('#em-send').onclick = async () => {
+    if (canShareFiles || (!files.length && navigator.share)) {
+      try { await navigator.share({ title: subject, text: body, ...(files.length ? { files } : {}) }); d.close(); return; }
+      catch (e) { if (e.name === 'AbortError') return; } // cancelled: leave the dialog open
+    }
+    d.close();
+    mail(true);
+  };
+  const t = d.querySelector('#em-text');
+  if (t) t.onclick = () => { d.close(); mail(false); };
+  d.showModal();
+}
+
 // ---------- Walked routes (fieldwalking) ----------
 function walkPanel(project) {
   const w = walk.activeWalk();
@@ -1327,6 +1394,8 @@ async function viewRecord(pid, type, rid) {
           ${def.imageMax ? '<p class="muted">Kept at full size, so you can georeference it in QGIS. Lay the sheet flat and photograph it square-on, or upload a scan.</p>' : ''}
         </fieldset>` : ''}
 
+      ${def.email ? `<div class="row wrap"><button type="button" class="btn" id="note-email">✉️ Email this note</button></div>` : ''}
+
       <div class="actions sticky">
         ${isNew ? '' : '<button type="button" class="btn danger" id="del">Delete</button>'}
         ${def.noNew ? '' : '<button type="button" class="btn" id="save-new">Save &amp; new</button>'}
@@ -1934,6 +2003,11 @@ async function viewRecord(pid, type, rid) {
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (await save()) location.hash = backTo;
+  };
+  if (def.email) document.getElementById('note-email').onclick = async () => {
+    if (!(await save())) return;
+    const pics = def.hasImages ? [...existingImages.filter((f) => !removedImages.includes(f.id)), ...pendingImages] : [];
+    emailNote(project, type, record, pics);
   };
   if (document.getElementById('save-new')) document.getElementById('save-new').onclick = async () => {
     if (!(await save())) return;
