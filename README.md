@@ -60,6 +60,12 @@ An offline-first app for recording archaeological fieldwork on a phone or tablet
   - **Interpretive confidence:** contexts record how sure the interpretation is (Certain / Probable / Possible), *why*, and *what would change it*. Stratigraphic relationships can be marked probable or possible too (tap the chip to change); both contexts carry the same certainty, and the **Matrix** lists the ones still to confirm.
   - **Quality prompts, not rules:** saving a context that looks thin (no colour or inclusions on a deposit, a cut without shape/sides/base, a very short description, no interpretation or confidence, no relationships) lists what's worth a second look. *OK* saves anyway, and the same list isn't asked again.
   - **Interpretation history:** when an interpretation, its confidence or its reasoning changes, the earlier version is kept (with date and recorder) and shown under *Earlier interpretations*. It's in the CSV export and in QGIS as `interpretation_history`.
+  - **Research-ready fields:** a few fields are kept in forms that a computer can count and compare across sites, not just read:
+    - **Inclusions** are still typed (or picked) as words, and are also saved split into parts: frequency, size, shape and material for each one (`occasional sub-angular flint <20 mm` → *occasional · <20 mm · sub-angular · flint*).
+    - **Munsell** is optional, but the form reminds you when a deposit has a colour without one, and flags a code that isn't in the usual form (e.g. `10YR 4/3`). Exports split it into hue, value, chroma and moist/dry.
+    - **Periods** carry their start and end years (Historic England Periods List; BC as negative years).
+    - **Monument type (FISH):** contexts and interventions have a *Monument type* box beside the free-text interpretation. It suggests FISH Thesaurus of Monument Types terms (Ditch, Pit, Posthole…).
+    - **Key observations:** a tick list on every context (burnt, charcoal-rich, waterlogged, root disturbance, truncated, redeposited, possibly intrusive finds…). It's quick to fill in and easy to search.
   - **Word lists:** period fields suggest the Historic England FISH periods, and the small find *Object* field suggests a starter set of FISH object terms. Any value is still allowed; the form says whether it's a listed term. Edit `VOCAB` in `js/schema.js` to extend them, and check the terms against heritage-data.org.uk before archive deposition.
 - **Stratigraphy** reads as a sentence: *Context 1001* **is ABOVE** *context 1000*, **is BELOW** *context 1002* (also CUTS, FILLS, ABUTS…). The other context gets the matching entry on save.
 - In the database/QGIS the context also carries `small_finds`, `bulk_finds` and `samples` lists, built from those forms.
@@ -104,6 +110,7 @@ To remove someone, tap ✕ next to their name. Their access stops straight away,
 | Photos in QGIS | See [Seeing photos in QGIS](#seeing-photos-in-qgis) below |
 | Drawing sheet scans in QGIS (to georeference) | See [Drawing sheet scans in QGIS](#drawing-sheet-scans-in-qgis) below |
 | One project from a phone | In the app: **Export** tab → CSV / photos / backup. This works offline. |
+| Research tables (one row per inclusion, per observation, per dated find) | The `fw_context_research`, `fw_context_inclusions`, `fw_context_observations`, `fw_find_periods` and `fw_vocab_terms` views (`supabase/research-fields.sql`). See [docs/FAIR.md](docs/FAIR.md#research-ready-fields). |
 | **Archive deposit (ADS)** | In the app: **More → Archive deposit pack**: registers, relationships, GIS layers, pictures, data dictionary, metadata, licence and checksums in one ZIP. Fill in the OASIS ID, rights holder and licence in the project details first. See [docs/FAIR.md](docs/FAIR.md). |
 | Everything, raw | The `fw_projects`, `fw_records` and `fw_files` tables. Photos are in **Storage → fieldwork-photos**. |
 
@@ -363,8 +370,11 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `js/matrix.js` | Stratigraphic checks and Harris matrix layout |
 | `js/export.js` | CSV, photos ZIP, drawing scans ZIP and backup |
 | `js/archive.js` | Archive deposit pack: data dictionary, metadata, licence, checksums, CIDOC CRM / CRMarchaeo mapping |
-| `js/fish-terms.js` | Links from the period and object word lists to the Historic England / FISH thesauri (URIs filled in by `tools/fish-lookup.py`) |
+| `js/fish-terms.js` | Links from the period, object and monument type word lists to the Historic England / FISH thesauri (URIs filled in by `tools/fish-lookup.py`) |
 | `tools/fish-lookup.py` | Looks up the FISH thesaurus URIs on heritagedata.org (run on a computer with internet) |
+| `js/research.js` | Splits inclusions into parts, reads Munsell codes, period start/end years and the key-observations list |
+| `tools/make-research-sql.mjs` | Writes `supabase/research-fields.sql` (re-run after `fish-lookup.py` or a word list change) |
+| `supabase/research-fields.sql` | Research views: contexts with monument type, Munsell parts and observations; one row per inclusion, observation and dated find; the word lists with thesaurus links |
 | `tools/make-fish-terms.mjs` | Lists the terms for `fish-lookup.py` (run after changing a word list) |
 | `docs/FAIR.md` | How OpenTrowel supports FAIR data, the deposit pack, thesaurus links and the CRM mapping |
 | `supabase/drawing-scans.sql` | Drawing sheet scans for QGIS: `fw_drawing_files` and the `gis.drawing_scans` layer |

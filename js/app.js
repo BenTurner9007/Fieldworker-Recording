@@ -87,6 +87,11 @@ function fieldHTML(f, value) {
       input = sel();
       break;
     }
+    case 'tags': { // tick any that apply (stored as a list)
+      const on = new Set(Array.isArray(value) ? value : []);
+      return `<fieldset class="field wide tags" data-key="${f.key}"><legend>${esc(f.label)}</legend><div class="tag-list">${f.options.map((o) =>
+        `<label class="tick-chip"><input type="checkbox" name="${f.key}" value="${esc(o)}"${on.has(o) ? ' checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div></fieldset>`;
+    }
     case 'checkbox':
       return `<label class="field check${f.wide ? ' wide' : ''}"><input type="checkbox" id="${id}" name="${f.key}"${value ? ' checked' : ''}> ${esc(f.label)}</label>`;
     case 'number':
@@ -139,6 +144,7 @@ function readForm(form, fields, target) {
     if (f.type === 'staff') { try { target[f.key] = JSON.parse(el.value || '[]'); } catch { target[f.key] = []; } }
     else if (f.type === 'gps') { try { target[f.key] = el.value ? JSON.parse(el.value) : null; } catch { /* keep what was there */ } }
     else if (f.type === 'sketch') { try { target[f.key] = el.value ? JSON.parse(el.value) : null; } catch { /* keep what was there */ } }
+    else if (f.type === 'tags') target[f.key] = [...form.querySelectorAll(`[name="${f.key}"]:checked`)].map((c) => c.value);
     else if (f.type === 'checkbox') target[f.key] = el.checked;
     else if (f.type === 'number') target[f.key] = el.value === '' ? '' : Number(el.value);
     else target[f.key] = el.value.trim();
@@ -1994,6 +2000,7 @@ async function viewRecord(pid, type, rid) {
       });
     }
 
+    def.derive?.(record);
     if (isNew) surveyFresh.add(record.id);
     if (record.pics) for (const id of removedImages) delete record.pics[id];
     await db.save('records', record);

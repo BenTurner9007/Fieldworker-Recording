@@ -44,7 +44,8 @@ different folder layout, or for their own metadata form, which you can fill in f
 ## Thesaurus links (FISH)
 
 The **period** fields (small finds, bulk finds) use the Historic England Periods List. The **object** fields
-(small find object, fieldwalking find type) use the FISH Archaeological Objects Thesaurus. In the deposit
+(small find object, fieldwalking find type) use the FISH Archaeological Objects Thesaurus. The **monument type**
+fields (contexts, interventions) use the FISH Thesaurus of Monument Types. In the deposit
 pack, each of these columns has a `…_fish_uri` column beside it that holds the thesaurus concept, where the
 word matches a thesaurus term exactly.
 
@@ -57,6 +58,29 @@ python3 tools/fish-lookup.py     # on a computer with internet: fills js/fish-te
 
 Then bump `VERSION` in `sw.js` and commit. The script lists any terms with no exact match (for example,
 where the thesaurus uses a different preferred term) for you to check by hand.
+
+## Research-ready fields
+
+A few fields are stored in forms that a computer can count and compare across sites, as well as in the
+words the recorder typed. The words are always kept as they were written.
+
+| Field | Stored as | In the deposit pack | In the database |
+|---|---|---|---|
+| Inclusions | The text, plus one part per inclusion: frequency, size, shape, material | `data/context_inclusions.csv` (one row per inclusion) | `fw_context_inclusions` |
+| Munsell | The code, checked on save | `munsell_hue`, `munsell_value`, `munsell_chroma`, `munsell_moisture` columns | `fw_context_research` |
+| Period | The period name | `period_start_year`, `period_end_year` columns (BC as negative years) | `fw_find_periods` |
+| Monument type | A FISH Monument Types term | `monumentType_fish_uri` column | `fw_context_research` |
+| Key observations | A tick list (burnt, waterlogged, truncated, redeposited…) | `data/context_observations.csv` (one row per tick) | `fw_context_observations` |
+
+`fw_vocab_terms` lists every word list term with its thesaurus URI, so any of these can be joined to the
+thesauri in SQL. After running `fish-lookup.py`, run `node tools/make-research-sql.mjs` and re-apply
+`supabase/research-fields.sql` so the database has the URIs too.
+
+The inclusion parts are read from the words, using the same lists as the inclusion picker. A material that
+isn't on the list is left blank, with the original words beside it to check. Contexts saved before this
+change get their parts in the database when they are next saved. The deposit pack reads the words directly,
+so it covers every context. The period years follow the Historic England Periods List. Check them, and the
+monument terms, against the current lists before publishing.
 
 ## CIDOC CRM / CRMarchaeo mapping
 

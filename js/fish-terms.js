@@ -11,6 +11,7 @@
 export const SCHEMES = {
   'period-list': { name: 'Historic England Periods List', uri: 'http://purl.org/heritagedata/schemes/eh_period' },
   'object-list': { name: 'FISH Archaeological Objects Thesaurus', uri: 'http://purl.org/heritagedata/schemes/mda_obj' },
+  'monument-list': { name: 'FISH Thesaurus of Monument Types', uri: 'http://purl.org/heritagedata/schemes/eh_tmt2' },
 };
 
 // Fields that use a list without a `list:` datalist on the form (a select): field → list
@@ -22,6 +23,7 @@ export const FIELD_LISTS = {
 export const URIS = {
   'period-list': {},
   'object-list': {},
+  'monument-list': {},
 };
 
 /** Which list (if any) a field's values come from */

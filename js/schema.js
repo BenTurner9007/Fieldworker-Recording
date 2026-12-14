@@ -19,6 +19,8 @@
 // record is known by name(r) instead, and keeps a hidden internal number), noNew (records
 // aren't made from a blank form, e.g. walks, which are started from the Records page).
 
+import { parseInclusions, parseMunsell, OBSERVATIONS, PERIOD_RANGES, yearText } from './research.js';
+
 export const CONTEXT_TYPES = ['Cut', 'Fill', 'Layer', 'Deposit', 'Masonry', 'Timber', 'Skeleton', 'Other'];
 
 const isDeposit = (r) => ['Fill', 'Layer', 'Deposit'].includes(r.contextType);
@@ -133,9 +135,16 @@ export const TYPES = {
     blockSize: 100,
     summary: (r) => [r.contextType, r.interpretation && r.interpretation + (r.confidence && r.confidence !== 'Certain' ? ` (${r.confidence.toLowerCase()})` : '')].filter(Boolean).join(' — '),
     history: HISTORY,
+    // Machine-readable copies, worked out at save (for the database, QGIS and research)
+    derive: (r) => {
+      const parts = isDeposit(r) ? parseInclusions(r.inclusions) : null;
+      if (parts) r.inclusionParts = parts; else delete r.inclusionParts;
+    },
     // Prompts, not rules: asked once per set of issues, then the recorder decides
     check: (r) => [
       isDeposit(r) && !r.colour && !r.munsell && 'No colour recorded',
+      isDeposit(r) && r.colour && !r.munsell && 'No Munsell reading (optional, but it makes colours comparable between sites and recorders)',
+      isDeposit(r) && r.munsell && !parseMunsell(r.munsell) && 'Munsell code not in the usual form (e.g. 10YR 4/3)',
       isDeposit(r) && !r.inclusions && 'No inclusions recorded (write “none” if there are none)',
       isCut(r) && !(r.shapePlan && r.sides && r.base) && 'Cut not fully described (shape in plan, sides, base)',
       isSkeleton(r) && !r.bonesPresent && 'No bones marked as present (skeleton)',
@@ -189,12 +198,16 @@ export const TYPES = {
       { key: 'ageGroup', label: 'Age (field estimate)', type: 'select', showIf: isSkeleton, options: ['Adult', 'Adolescent', 'Juvenile', 'Infant', 'Perinate', 'Unknown'] },
       { key: 'burialEvidence', label: 'Coffin / shroud evidence', type: 'text', wide: true, showIf: isSkeleton, hint: 'e.g. coffin nails, wood stain, shroud pin' },
 
+      // Searchable traits (one tap each), alongside the description
+      { key: 'observations', label: 'Key observations', type: 'tags', wide: true, options: OBSERVATIONS },
+
       { key: 'length', label: 'Length (m)', type: 'number', section: 'Dimensions' },
       { key: 'width', label: 'Width / Diam. (m)', type: 'number' },
       { key: 'depth', label: 'Depth / Thick. (m)', type: 'number' },
 
       { key: 'description', label: 'Description', type: 'textarea', wide: true, section: 'Interpretation' },
       { key: 'interpretation', label: 'Interpretation', type: 'text', wide: true },
+      { key: 'monumentType', label: 'Monument type (FISH)', type: 'text', list: 'monument-list', hint: 'What the feature is, e.g. Ditch, Pit, Posthole' },
       ...interpretive,
       { key: 'excavationMethod', label: 'Method', type: 'select',
         options: ['Hand — 50%', 'Hand — 100%', 'Hand — slot', 'Machine', 'Unexcavated'] },
@@ -212,6 +225,7 @@ export const TYPES = {
     summary: (r) => [r.interventionType, r.feature && `feature ${r.feature}`].filter(Boolean).join(' — '),
     fields: [
       { key: 'feature', label: 'Feature no.', type: 'text', hint: 'From the site plan (QGIS feature_no)' },
+      { key: 'monumentType', label: 'Feature type (FISH)', type: 'text', list: 'monument-list', hint: 'e.g. Ditch, Pit, Posthole' },
       { key: 'interventionType', label: 'Type', type: 'select',
         options: ['Slot', 'Box section', 'Segment', 'Terminus', 'Half-section', 'Quadrant', 'Full excavation', 'Sondage', 'Test pit', 'Other'] },
       { key: 'trench', label: 'Trench / Area', type: 'text' },
@@ -609,7 +623,15 @@ export const VOCAB = {
     ['Iron Age', '800 BC – AD 42'], ['Early Iron Age'], ['Middle Iron Age'], ['Late Iron Age'],
     ['Roman', 'AD 43 – 409'], ['Early Medieval', 'AD 410 – 1065'], ['Medieval', 'AD 1066 – 1539'],
     ['Post Medieval', 'AD 1540 – 1900'], ['Modern', 'AD 1901 – present'], ['Unknown'],
-  ],
+  ].map(([t, d]) => [t, d || (PERIOD_RANGES[t] ? `${yearText(PERIOD_RANGES[t][0])} – ${yearText(PERIOD_RANGES[t][1])}` : '')]),
+  // Starter set of FISH Monument Types terms for excavated features (check with tools/fish-lookup.py)
+  'monument-list': [
+    'Ditch', 'Boundary ditch', 'Enclosure ditch', 'Drainage ditch', 'Ring ditch', 'Gully', 'Eaves drip gully', 'Pit', 'Rubbish pit',
+    'Storage pit', 'Quarry pit', 'Cess pit', 'Posthole', 'Stakehole', 'Beam slot', 'Post pad', 'Hearth', 'Oven', 'Kiln',
+    'Corn drying oven', 'Furnace', 'Well', 'Waterhole', 'Pond', 'Grave', 'Inhumation', 'Cremation', 'Roundhouse', 'Building',
+    'Wall', 'Floor', 'Surface', 'Trackway', 'Road', 'Hollow way', 'Ridge and furrow', 'Field boundary', 'Bank', 'Lynchet',
+    'Palisade', 'Fence', 'Midden', 'Tree throw',
+  ].map((t) => [t]),
   'object-list': [
     'Arrowhead', 'Awl', 'Bead', 'Blade', 'Bracelet', 'Brooch', 'Buckle', 'Button', 'Coin', 'Comb', 'Core',
     'Crucible', 'Finger ring', 'Flake', 'Hairpin', 'Hone', 'Horseshoe', 'Jetton', 'Key', 'Knife', 'Loomweight',

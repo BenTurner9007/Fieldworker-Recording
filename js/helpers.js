@@ -2,6 +2,7 @@
 // Recording helpers for site staff: tap-to-build descriptions (colour, inclusions,
 // cut profile pictures) and the photo board (what to write on the whiteboard).
 // Each picker fills the normal text box, so the recorder can always type over it.
+import { INCL_FREQ, INCL_SIZE, INCL_SHAPE, INCL_STUFF } from './research.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -24,11 +25,8 @@ function swatch(shade, tone, base) {
 }
 
 // ---------- Inclusions ----------
-const FREQ = ['rare', 'occasional', 'moderate', 'frequent', 'abundant'];
-const SIZE = ['flecks', '<20 mm', '20–60 mm', '>60 mm'];
-const ANG = ['rounded', 'sub-rounded', 'sub-angular', 'angular'];
-const STUFF = ['charcoal', 'flint', 'chalk', 'gravel', 'pebbles', 'stone', 'sandstone', 'limestone', 'ironstone',
-  'burnt clay', 'burnt stone', 'CBM', 'pottery', 'animal bone', 'shell', 'mortar', 'slag'];
+// Shared with js/research.js, which reads the sentences back into their parts
+const FREQ = INCL_FREQ, SIZE = INCL_SIZE, ANG = INCL_SHAPE, STUFF = INCL_STUFF;
 
 // ---------- Cut profile pictures (48 × 32, drawn in the current text colour) ----------
 const GROUND = 'M1 5H47'; // ground surface in section icons

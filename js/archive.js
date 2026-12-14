@@ -9,6 +9,7 @@ import { registerRows, csvCell, makeZip, photoFileName, drawingScanFileName, ima
 import { downloadFile } from './sync.js';
 import { sketchData, sketchFileName, sketchPNGBlob } from './sketch.js';
 import { SCHEMES, listFor, conceptFor } from './fish-terms.js';
+import { parseInclusions, parseMunsell, periodRange, OBSERVATIONS, INCL_FREQ, INCL_SIZE, INCL_SHAPE, INCL_STUFF } from './research.js';
 
 // Left out of the pack: personal or day-to-day admin (staff hours, the site diary, notebook).
 export const ARCHIVE_SKIP = ['staff', 'diary', 'note'];
@@ -66,11 +67,20 @@ function dictionaryRows(type, cols) {
       allowed: f.options ? f.options.join(' | ') : f.type === 'ref' ? `A number from the ${TYPES[f.refType]?.plural.toLowerCase() || f.refType} register` : '',
       vocabulary: list ? SCHEMES[list].name : '', vocabulary_uri: list ? SCHEMES[list].uri : '',
     });
+    if (/^munsell2?$/.test(c)) out.push(
+      { column: `${c}_hue`, label: `${f.label}: hue`, datatype: 'text', description: 'Munsell hue page, e.g. 10YR, 2.5Y, GLEY1' },
+      { column: `${c}_value`, label: `${f.label}: value`, datatype: 'decimal number', description: 'Munsell value (lightness, 0–10)' },
+      { column: `${c}_chroma`, label: `${f.label}: chroma`, datatype: 'decimal number', description: 'Munsell chroma (strength of colour; 0 for neutral Gley N)' },
+      { column: `${c}_moisture`, label: `${f.label}: moisture`, datatype: 'text', allowed: 'moist | dry | wet', description: 'Blank if not written with the code' });
+    if (list === 'period-list') out.push(
+      { column: `${c}_start_year`, label: `${f.label}: start`, datatype: 'whole number (year)', description: 'Start of the period (Historic England Periods List). BC negative, AD positive, no year 0: -800 = 800 BC' },
+      { column: `${c}_end_year`, label: `${f.label}: end`, datatype: 'whole number (year)', description: 'End of the period, same convention' });
     if (list) out.push({ column: `${c}_fish_uri`, label: `${f.label}: thesaurus concept`, datatype: 'URI',
       description: `The ${SCHEMES[list].name} concept for the value, where it matches a thesaurus term exactly`, vocabulary: SCHEMES[list].name, vocabulary_uri: SCHEMES[list].uri });
   }
   return out;
 }
+const MUNSELL_PARTS = ['hue', 'value', 'chroma', 'moisture'];
 const DICT_COLS = ['file', 'column', 'label', 'datatype', 'units', 'required', 'description', 'allowed', 'vocabulary', 'vocabulary_uri'];
 
 // ---------- CIDOC CRM / CRMarchaeo mapping ----------
@@ -131,17 +141,50 @@ export async function depositPack(project, { types, onProgress = () => {}, appVe
     for (const c of cols) {
       outCols.push(c);
       const f = def.fields.find((x) => x.key === c);
+      // Munsell codes split into their parts, so colours can be sorted and compared
+      if (/^munsell2?$/.test(c)) {
+        outCols.push(...MUNSELL_PARTS.map((k) => `${c}_${k}`));
+        for (const row of rows) { const m = parseMunsell(row[c]); for (const k of MUNSELL_PARTS) row[`${c}_${k}`] = m?.[k] ?? ''; }
+      }
       const list = f && listFor(type, f);
       if (!list) continue;
       outCols.push(`${c}_fish_uri`);
+      if (list === 'period-list') outCols.push(`${c}_start_year`, `${c}_end_year`);
       for (const row of rows) {
         row[`${c}_fish_uri`] = conceptFor(list, row[c])?.uri || '';
-        if (list === 'period-list' && row[c]) periods.add(String(row[c]).trim());
+        if (list === 'period-list' && row[c]) {
+          periods.add(String(row[c]).trim());
+          const r = periodRange(row[c]);
+          if (r) [row[`${c}_start_year`], row[`${c}_end_year`]] = r;
+        }
       }
     }
     const name = `data/${slug(def.plural)}.csv`;
     await add(name, csv(outCols, rows), { mime: 'text/csv', description: `${def.plural} register` });
-    for (const d of dictionaryRows(type, outCols.filter((c) => !c.endsWith('_fish_uri')))) dict.push({ file: name, ...d });
+    for (const d of dictionaryRows(type, cols)) dict.push({ file: name, ...d });
+
+    // Contexts: inclusions and key observations, one per row
+    if (type === 'context') {
+      const inc = [], obs = [];
+      for (const r of records) {
+        for (const [i, p] of (parseInclusions(r.inclusions) || []).entries()) inc.push({ context: r.number, order: i + 1, ...p });
+        for (const o of r.observations || []) obs.push({ context: r.number, observation: o });
+      }
+      const incCols = ['context', 'order', 'frequency', 'size', 'shape', 'material', 'text'];
+      await add('data/context_inclusions.csv', csv(incCols, inc), { mime: 'text/csv', description: 'Inclusions split into their parts (one per row)' });
+      dict.push(
+        { file: 'data/context_inclusions.csv', column: 'context', label: 'Context', datatype: 'text (a register number)' },
+        { file: 'data/context_inclusions.csv', column: 'order', label: 'Order', datatype: 'whole number', description: 'Position in the inclusions box (recorders list the commonest first)' },
+        { file: 'data/context_inclusions.csv', column: 'frequency', label: 'Frequency', datatype: 'text (from a list)', allowed: INCL_FREQ.join(' | ') },
+        { file: 'data/context_inclusions.csv', column: 'size', label: 'Size', datatype: 'text (from a list)', allowed: INCL_SIZE.join(' | ') },
+        { file: 'data/context_inclusions.csv', column: 'shape', label: 'Shape', datatype: 'text (from a list)', allowed: INCL_SHAPE.join(' | ') },
+        { file: 'data/context_inclusions.csv', column: 'material', label: 'Material', datatype: 'text (from a list)', allowed: INCL_STUFF.join(' | '), description: 'Blank if the words did not match the list: see text' },
+        { file: 'data/context_inclusions.csv', column: 'text', label: 'As written', datatype: 'text', description: 'The part of the inclusions box this row was read from' });
+      await add('data/context_observations.csv', csv(['context', 'observation'], obs), { mime: 'text/csv', description: 'Key observations ticked on each context (one per row)' });
+      dict.push(
+        { file: 'data/context_observations.csv', column: 'context', label: 'Context', datatype: 'text (a register number)' },
+        { file: 'data/context_observations.csv', column: 'observation', label: 'Observation', datatype: 'text (from a list)', allowed: OBSERVATIONS.join(' | ') });
+    }
   }
 
   // Stratigraphic relationships, one per row
