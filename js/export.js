@@ -1,7 +1,7 @@
 // OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 // Exports: CSV registers, photos ZIP and full JSON backups.
 import { db } from './db.js';
-import { TYPES, RELATIONSHIPS, staffHours } from './schema.js';
+import { TYPES, RELATIONSHIPS, LICENCES, staffHours } from './schema.js';
 import { downloadFile } from './sync.js';
 import { sketchData, sketchFileName, sketchPNGBlob } from './sketch.js';
 
@@ -23,7 +23,7 @@ export function relationshipText(r) {
 // Length of a walked route in metres (gaps between its sections not counted)
 const walkMetres = (t) => (t?.segs || []).reduce((m, s) => m + s.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - s[i - 1][0], p[1] - s[i - 1][1]) : 0), 0), 0);
 
-function flatten(record, type, walks = {}) {
+export function flatten(record, type, walks = {}) {
   const def = TYPES[type];
   const row = def.noNumber ? (type === 'walk' ? { walk: record.number } : {}) : { number: def.prefix + record.number };
   for (const f of def.fields) {
@@ -43,7 +43,7 @@ function flatten(record, type, walks = {}) {
   return row;
 }
 
-function columns(type) {
+export function columns(type) {
   const def = TYPES[type];
   const cols = [...(def.noNumber ? (type === 'walk' ? ['walk'] : []) : ['number']), ...def.fields.flatMap((f) => (f.type === 'gps'
     ? ['easting', 'northing', 'grid_ref', 'gps_accuracy_m', 'latitude', 'longitude', 'gps_time']
@@ -68,15 +68,34 @@ export async function registerCSV(project, type) {
     }
     return lines.join('\r\n');
   }
-  const cols = columns(type);
-  const lines = [cols.join(',')];
-  const walks = type === 'fieldwalk' ? Object.fromEntries((await db.records(project.id, 'walk')).map((w) => [w.id, w.number])) : {};
-  for (const r of records) {
-    const row = flatten(r, type, walks);
-    lines.push(cols.map((c) => csvCell(row[c])).join(','));
-  }
-  return lines.join('\r\n');
+  const { cols, rows } = await registerRows(project, type, records);
+  return [cols.join(','), ...rows.map((row) => cols.map((c) => csvCell(row[c])).join(','))].join('\r\n');
 }
+
+/** A register as columns and flat rows (CSV exports and the ADS deposit pack) */
+export async function registerRows(project, type, records = null) {
+  records ||= await db.records(project.id, type);
+  const walks = type === 'fieldwalk' ? Object.fromEntries((await db.records(project.id, 'walk')).map((w) => [w.id, w.number])) : {};
+  return { cols: columns(type), rows: records.map((r) => flatten(r, type, walks)) };
+}
+
+/** Who owns the data and how it may be reused, for the top of a ZIP (null when not filled in) */
+export function licenceText(project) {
+  if (!project.licence && !project.rightsHolder) return null;
+  const uri = LICENCES[project.licence] || '';
+  return [
+    `${project.siteCode || ''} ${project.name || ''}`.trim(),
+    project.rightsHolder ? `© ${new Date().getFullYear()} ${project.rightsHolder}` : '',
+    project.licence ? `Licence: ${project.licence}${uri ? ` (${uri})` : ''}` : '',
+    project.oasisId ? `OASIS ID: ${project.oasisId}` : '',
+    project.archive ? `Archive: ${project.archive}${project.accession ? `, accession ${project.accession}` : ''}` : '',
+  ].filter(Boolean).join('\r\n') + '\r\n';
+}
+const withLicence = (project, entries) => {
+  const t = licenceText(project);
+  if (t) entries.push({ name: 'LICENCE.txt', data: new TextEncoder().encode(t) });
+  return entries;
+};
 
 // ---------- photos ----------
 
@@ -85,6 +104,7 @@ export async function registerCSV(project, type) {
  * The same name is built by the fw_photo_files database view (tools/make-views.mjs),
  * so QGIS can match database points to the downloaded files. Keep the two in step.
  */
+export { imageExt };
 export function photoFileName(siteCode, photoNumber, file) {
   const site = String(siteCode || 'SITE').replace(/[^A-Za-z0-9_-]+/g, '_');
   const ext = /png/i.test(file.mime || '') ? 'png' : 'jpg';
@@ -115,7 +135,7 @@ export async function photosZip(project, onProgress = () => {}) {
   const list = ['file_name,photo,subject,facing,contexts', ...items.map((it) =>
     [it.name, 'P' + it.photo.number, it.photo.subject, it.photo.facing, it.photo.contexts].map(csvCell).join(','))];
   entries.push({ name: 'photo_files.csv', data: enc.encode('\ufeff' + list.join('\r\n')) });
-  return { blob: makeZip(entries), count: items.length - missing, missing };
+  return { blob: makeZip(withLicence(project, entries)), count: items.length - missing, missing };
 }
 
 // ---------- drawing sheet scans ----------
@@ -153,7 +173,7 @@ export async function drawingScansZip(project, onProgress = () => {}) {
   const list = ['file_name,drawing,type,scale,sheet,contexts', ...items.map((it) =>
     [it.name, 'D' + it.d.number, it.d.drawingType, it.d.scale, it.d.sheet, it.d.contexts].map(csvCell).join(','))];
   entries.push({ name: 'drawing_files.csv', data: new TextEncoder().encode('\ufeff' + list.join('\r\n')) });
-  return { blob: makeZip(entries), count: items.length - missing, missing };
+  return { blob: makeZip(withLicence(project, entries)), count: items.length - missing, missing };
 }
 
 /** ZIP of every intervention sketch as a PNG (e.g. LEI26_I3_plan.png) plus sketch_files.csv.
@@ -175,7 +195,7 @@ export async function sketchesZip(project, onProgress = () => {}) {
   const list = ['file_name,intervention,sketch,feature', ...items.map((it) =>
     [it.name, it.r.number, it.kind, it.r.feature].map(csvCell).join(','))];
   entries.push({ name: 'sketch_files.csv', data: new TextEncoder().encode('\ufeff' + list.join('\r\n')) });
-  return { blob: makeZip(entries), count: items.length };
+  return { blob: makeZip(withLicence(project, entries)), count: items.length };
 }
 
 // Minimal ZIP writer (no compression — JPEGs don't compress anyway).
@@ -200,9 +220,12 @@ export function makeZip(entries) {
   const parts = [], central = [];
   let offset = 0, centralSize = 0;
   for (const e of entries) {
-    // A file name is built from typed record numbers: keep it a plain name, so a number like
-    // "../../x" can't make an unzip tool write outside the folder it's unzipping into.
-    const name = new TextEncoder().encode(String(e.name).replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').replace(/^\.+/, '_'));
+    // A file name is built from typed record numbers: keep each folder and file name plain, so a
+    // number like "../../x" can't make an unzip tool write outside the folder it's unzipping into.
+    // "/" separates the pack's own folders; no part may be empty or start with a dot.
+    const name = new TextEncoder().encode(String(e.name).split('/')
+      .map((part) => part.replace(/[\\:*?"<>|\x00-\x1f]+/g, '_').replace(/^\.+/, '_'))
+      .filter(Boolean).join('/'));
     const crc = crc32(e.data), size = e.data.length;
     const h = new DataView(new ArrayBuffer(30));
     h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);

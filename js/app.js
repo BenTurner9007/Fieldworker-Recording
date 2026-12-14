@@ -14,6 +14,7 @@ import { checkMatrix } from './matrix.js';
 import { IMPORTABLE, csvTemplate, planImport, mergeRow } from './import.js';
 import * as blocks from './numbers.js';
 import { renderPlan, layerLabel } from './plan.js';
+import { depositPack, archiveTypes } from './archive.js';
 import * as sync from './sync.js';
 
 const { cloud } = sync;
@@ -910,6 +911,14 @@ function renderExport($el, project, counts, records = []) {
         <p>Every scan or photo attached to a drawing, full size, named like <code>${esc(safe)}_D4_3f9a1c2e.jpg</code>. Unzip into a <code>drawing_scans</code> folder next to your QGIS project to georeference them (see the README), or use <code>qgis/download-drawing-scans.py</code> in QGIS.${cloud.enabled ? ' Scans from other phones are downloaded, so you need signal.' : ''}</p>
         <button class="btn" id="scans-zip" ${counts.drawing ? '' : 'disabled'}>Download drawing scans</button>
       </div>
+      <div class="panel">
+        <h3>Archive deposit pack (ZIP)</h3>
+        <p>Everything an archive such as the ADS needs in one ZIP: every register as CSV, the stratigraphic relationships, the GIS layers (GeoJSON, British National Grid), all pictures and sketches, a <strong>data dictionary</strong>, project metadata (DataCite-style and Dublin Core), the licence, a CIDOC CRM / CRMarchaeo mapping and a file list with checksums.
+          Staff timesheets, the site diary and the notebook are left out.</p>
+        ${project.licence && project.rightsHolder ? '' : `<p class="warn-text">Fill in the <a href="#/project/${project.id}">project details</a> first: ${[!project.rightsHolder && 'rights holder', !project.licence && 'data licence', !project.oasisId && 'OASIS ID'].filter(Boolean).join(', ')}.</p>`}
+        ${cloud.enabled ? '<p class="muted">Pictures from other phones are downloaded, so you need signal. Open the Site plan once first so the GIS layers are up to date.</p>' : ''}
+        <button class="btn" id="deposit-zip">Make deposit pack</button>
+      </div>
       <div class="panel" id="backup-panel">
         <h3>Backup</h3>
         <p>A single file containing the whole project, including photos. Use it to move a project between devices or to archive it. <strong>Back up at the end of every day</strong>, and copy the file off the phone (email it to yourself, or save it to OneDrive or Google Drive).</p>
@@ -980,6 +989,21 @@ function renderExport($el, project, counts, records = []) {
     } finally {
       btn.disabled = false;
       btn.textContent = 'Download drawing scans';
+    }
+  };
+  document.getElementById('deposit-zip').onclick = async (e) => {
+    const btn = e.target;
+    btn.disabled = true;
+    try {
+      const { blob, files, missing } = await depositPack(project, { types: archiveTypes(project, canSee),
+        onProgress: (i, n) => (btn.textContent = `Adding picture ${i} of ${n}…`) });
+      download(`${safe}_archive.zip`, blob);
+      toast(missing ? `Deposit pack saved (${files} files) — ${missing} picture${missing === 1 ? '' : 's'} couldn’t be downloaded (no signal?)` : `Deposit pack saved (${files} files)`, missing ? 'err' : 'ok');
+    } catch (err) {
+      toast(`Couldn’t make the pack: ${err.message || err}`, 'err');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Make deposit pack';
     }
   };
   document.getElementById('backup').onclick = () => backup(true);

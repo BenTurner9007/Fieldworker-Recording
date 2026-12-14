@@ -546,6 +546,14 @@ export const PROJECT_REGISTERS = {
   Fieldwalking: ['fieldwalk', 'walk', 'conditions', 'diary', 'staff'],
 };
 
+// Licences offered for a project's data. The URI goes into the deposit pack's metadata.
+export const LICENCES = {
+  'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/',
+  'CC BY-NC 4.0': 'https://creativecommons.org/licenses/by-nc/4.0/',
+  'CC0 1.0 (public domain)': 'https://creativecommons.org/publicdomain/zero/1.0/',
+  'All rights reserved': '',
+};
+
 export const PROJECT_FIELDS = [
   { key: 'siteCode', label: 'Site code', type: 'text', required: true, hint: 'e.g. ABC26' },
   { key: 'name', label: 'Site name', type: 'text', required: true, wide: true },
@@ -559,6 +567,13 @@ export const PROJECT_FIELDS = [
   { key: 'startDate', label: 'Start date', type: 'date' },
   { key: 'lookWidth', label: 'Look width each side (m)', type: 'number', hint: '1',
     showIf: (p) => p.projectType === 'Fieldwalking' },
+  // Archive and reuse (FAIR): carried into the ADS deposit pack and the ZIP exports
+  { key: 'oasisId', label: 'OASIS ID', type: 'text', hint: 'e.g. yourorg1-123456' },
+  { key: 'rightsHolder', label: 'Rights holder', type: 'text', hint: 'Organisation that owns the copyright' },
+  { key: 'licence', label: 'Data licence', type: 'select', options: Object.keys(LICENCES),
+    hint: 'Check what your archive accepts' },
+  { key: 'archive', label: 'Archive / repository', type: 'text', hint: 'e.g. Archaeology Data Service, or the county museum' },
+  { key: 'accession', label: 'Archive accession no.', type: 'text' },
 ];
 
 /** How a record is named on screen: "SF12", "Context 1001 · Pottery"… */

@@ -104,6 +104,7 @@ To remove someone, tap ✕ next to their name. Their access stops straight away,
 | Photos in QGIS | See [Seeing photos in QGIS](#seeing-photos-in-qgis) below |
 | Drawing sheet scans in QGIS (to georeference) | See [Drawing sheet scans in QGIS](#drawing-sheet-scans-in-qgis) below |
 | One project from a phone | In the app: **Export** tab → CSV / photos / backup. This works offline. |
+| **Archive deposit (ADS)** | In the app: **More → Archive deposit pack**: registers, relationships, GIS layers, pictures, data dictionary, metadata, licence and checksums in one ZIP. Fill in the OASIS ID, rights holder and licence in the project details first. See [docs/FAIR.md](docs/FAIR.md). |
 | Everything, raw | The `fw_projects`, `fw_records` and `fw_files` tables. Photos are in **Storage → fieldwork-photos**. |
 
 Deleting in the app only flags a record (`deleted = true`), so it can be recovered from the database.
@@ -361,6 +362,11 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `js/osgb.js` | WGS84 → British National Grid conversion |
 | `js/matrix.js` | Stratigraphic checks and Harris matrix layout |
 | `js/export.js` | CSV, photos ZIP, drawing scans ZIP and backup |
+| `js/archive.js` | Archive deposit pack: data dictionary, metadata, licence, checksums, CIDOC CRM / CRMarchaeo mapping |
+| `js/fish-terms.js` | Links from the period and object word lists to the Historic England / FISH thesauri (URIs filled in by `tools/fish-lookup.py`) |
+| `tools/fish-lookup.py` | Looks up the FISH thesaurus URIs on heritagedata.org (run on a computer with internet) |
+| `tools/make-fish-terms.mjs` | Lists the terms for `fish-lookup.py` (run after changing a word list) |
+| `docs/FAIR.md` | How OpenTrowel supports FAIR data, the deposit pack, thesaurus links and the CRM mapping |
 | `supabase/drawing-scans.sql` | Drawing sheet scans for QGIS: `fw_drawing_files` and the `gis.drawing_scans` layer |
 | `supabase/security-hardening.sql` | Plain ids only, read/add/change rules, admin-only permanent deletes, no unused rights for the public roles |
 | `supabase/notebook.sql` | Notebook export view (`fw_notes`) |
