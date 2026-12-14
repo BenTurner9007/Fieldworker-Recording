@@ -1,7 +1,7 @@
 // OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 import { db, uid, numericSort } from './db.js';
 import { TYPES, PROJECT_FIELDS, PROJECT_REGISTERS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
-import { shapeFields, recordToShapes, measure, surveyMatches, surveyCheck, recordNo, OWN_COLUMN } from './shape-fields.js';
+import { shapeFields, recordToShapes, measure, surveyMatches, surveyMatcher, surveyCheck, recordNo, OWN_COLUMN } from './shape-fields.js';
 import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
 import { sketchFieldHTML, attachSketches } from './sketch.js';
 import { attachMunsell } from './munsell.js';
@@ -333,7 +333,7 @@ async function viewProject(pid, tab) {
   if (tab === 'records') return renderTiles($tab, project, counts, all);
   if (tab === 'more') return renderMore($tab, project, counts, all);
   if (tab === 'matrix') return renderMatrix($tab, project, all.filter((r) => r.type === 'context'));
-  if (tab === 'plan') return renderPlan($tab, planCtx(project, all, { full: true }));
+  if (tab === 'plan') return renderPlan($tab, planCtx(project, all, { full: true, focus: await takeMapFocus(project) }));
   renderList($tab, project, tab, all.filter((r) => r.type === tab));
   if (tab === 'walk') { $tab.insertAdjacentHTML('afterbegin', walkPanel(project)); attachWalkPanel($tab, project); }
 }
@@ -1281,6 +1281,14 @@ async function viewRecord(pid, type, rid) {
     document.getElementById('survey-mini').hidden = !hide;
     document.querySelector(hide ? '[data-survey="open"]' : '[data-survey="close"]')?.focus();
   }));
+  // "Show on the map": the link goes to the Site plan, which zooms to this record's shapes
+  let edited = false;
+  form.addEventListener('input', () => (edited = true));
+  form.addEventListener('change', () => (edited = true));
+  form.querySelector('[data-survey-map]')?.addEventListener('click', (e) => {
+    if (edited && !confirm('Leave this form without saving your changes?')) return e.preventDefault();
+    setMapFocus(type, record);
+  });
   if (type === 'trench') await trenchPlan(form, project, record, isNew);
   // Opened from a shape on the Site plan: the shape follows this record if its number changes
   let shapeLink = null;
@@ -1970,6 +1978,20 @@ const surveyHidden = {
  *  - not linked: a friendly note (closeable; once closed it shrinks to a one-line reminder that reopens it).
  * Says nothing if the phone has no copy of the site's layers, or the site surveys nothing of that kind.
  */
+// "Show on the map" from a record: the record goes in sessionStorage, the Site plan tab picks it up once
+// and zooms to its shapes (the same ones the "On the survey" line counts).
+const MAP_FOCUS = 'fw:map-focus';
+function setMapFocus(type, record) {
+  try { sessionStorage.setItem(MAP_FOCUS, JSON.stringify({ type, number: String(record.number ?? ''), projectId: record.projectId })); } catch {}
+}
+async function takeMapFocus(project) {
+  let f = null;
+  try { f = JSON.parse(sessionStorage.getItem(MAP_FOCUS) || 'null'); sessionStorage.removeItem(MAP_FOCUS); } catch {}
+  if (!f || f.projectId !== project.id || !TYPES[f.type]) return undefined;
+  const match = surveyMatcher(f.type, f.number, await db.get('layers', project.siteCode));
+  return match ? { match, fresh: true } : undefined;
+}
+
 function surveyNoteHTML(type, def, record, cache, quiet = false) {
   const m = surveyMatches(type, record.number, cache);
   if (!m || (quiet && !m.hits.length)) return '';
@@ -1977,7 +1999,8 @@ function surveyNoteHTML(type, def, record, cache, quiet = false) {
     const total = m.hits.reduce((a, h) => a + h.n, 0);
     const where = m.hits.map((h) => `${layerLabel(h.layer)}${h.n > 1 ? ` (${h.n})` : ''}`).join(', ');
     return `<p class="survey-status on" role="note">📍 <strong>On the survey</strong>: linked to ${total} GIS shape${total === 1 ? '' : 's'} in ${esc(where)}.
-      ${OWN_COLUMN[type] ? `Changes saved here update ${total === 1 ? 'that shape' : 'those shapes'} too.` : ''}</p>`;
+      ${OWN_COLUMN[type] ? `Changes saved here update ${total === 1 ? 'that shape' : 'those shapes'} too.` : ''}
+      <a class="survey-map" href="#/p/${record.projectId}/plan" data-survey-map>Show on the map ›</a></p>`;
   }
   const name = `${def.label.toLowerCase()} ${def.prefix}${record.number}`;
   const hidden = surveyHidden.has(record.id);

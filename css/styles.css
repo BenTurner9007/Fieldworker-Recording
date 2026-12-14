@@ -148,6 +148,7 @@ main { max-width: 900px; margin: 0 auto; padding: 16px; }
 .survey-note > p:first-of-type { padding-right: 44px; }
 .survey-status { margin: 0 0 .8rem; font-size: .92rem; border-radius: 10px; }
 .survey-status.on { padding: .55rem .8rem; background: var(--good-bg); border-left: 5px solid var(--good); }
+.survey-map { display: inline-block; margin-left: .25rem; font-weight: 600; white-space: nowrap; padding: .35rem 0; }
 .survey-open { min-height: var(--tap); padding: 0 .8em; border: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent); border-radius: 99px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
 .survey-note p { margin: 0 0 .5rem; }
 .survey-note p:last-child { margin-bottom: 0; }

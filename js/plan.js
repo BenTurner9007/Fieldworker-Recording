@@ -215,9 +215,11 @@ export async function renderPlan($el, ctx) {
   };
   // Remember the view and selection while this tab is open, so coming back from
   // editing a linked record shows the same place.
+  // A fresh focus (a record's "Show on the map" link) zooms there now and is then remembered as the
+  // Site plan tab's own view, so coming back from a linked record returns to the same place.
   const focus = ctx.focus;
-  const VIEW_KEY = 'fw:plan:' + project.id + (focus ? `:${focus.layer}:${focus.value}` : '');
-  const saved = (() => { try { return JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null'); } catch { return null; } })();
+  const VIEW_KEY = 'fw:plan:' + project.id + (focus && !focus.fresh ? `:${focus.layer}:${focus.value}` : '');
+  const saved = focus?.fresh ? null : (() => { try { return JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null'); } catch { return null; } })();
   const remember = () => { try { sessionStorage.setItem(VIEW_KEY, JSON.stringify({ view: state.view, selected: state.selected })); } catch {} };
   const setLayers = (rec) => {
     state.layerInfo = rec;
@@ -678,7 +680,7 @@ export async function renderPlan($el, ctx) {
     if (bulkBtn) bulkBtn.onclick = () => open(bulkBtn, 'context_no', 'bulk');
     for (const b of $info.querySelectorAll('[data-create]')) b.onclick = () => open(b, b.dataset.create, LINKS.find(([k]) => k === b.dataset.create)[1]);
     document.getElementById('plan-zoomto').onclick = () => {
-      zoomToFeature(f);
+      zoomToFeature(f, cardHeight());
       draw();
       $plan.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     };
@@ -764,11 +766,15 @@ export async function renderPlan($el, ctx) {
     };
   }
 
-  function zoomToFeature(f) {
+  // below = pixels covered at the bottom of the map (the feature card): fit the shape into the part still showing
+  function zoomToFeature(f, below = 0) {
     const W = $plan.clientWidth, H = $plan.clientHeight, b = f.bbox;
+    below = Math.min(Math.max(below, 0), H * 0.6);
     const w = Math.max(b[2] - b[0], 4), h = Math.max(b[3] - b[1], 4);
-    state.view = { cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2, k: clampK(Math.min((W - 80) / w, (H - 80) / h, 80)) };
+    const k = clampK(Math.min((W - 80) / w, (H - below - 80) / h, 80));
+    state.view = { cx: (b[0] + b[2]) / 2, cy: (b[1] + b[3]) / 2 - below / 2 / k, k };
   }
+  const cardHeight = () => ($info.offsetParent ? $info.offsetHeight + 8 : 0);
 
   // A readable name for each feature in the "Find" list
   const KIND_COLS = ['level_type', 'line_type', 'finds_type', 'sample_type', 'plan_type', 'slope_type', 'drawing_type', 'trench_no'];
@@ -1050,6 +1056,7 @@ export async function renderPlan($el, ctx) {
   // Opened from a record (e.g. a trench form): zoom to its shape, or else to
   // everything tagged with it (levels, slots… with that trench number)
   function focusOn() {
+    if (focus?.match) return focusShapes();
     if (!focus || !bare(focus.value)) return false;
     const match = (f) => bare(val(f.props, focus.column)) === bare(focus.value);
     const l = state.layers.find((x) => x.name === focus.layer);
@@ -1066,6 +1073,22 @@ export async function renderPlan($el, ctx) {
     if (!b) return false;
     zoomToFeature({ bbox: b });
     draw();
+    return true;
+  }
+
+  // Opened from a record's "Show on the map": every shape that is that record (focus.match(layer, props)).
+  // One shape → zoom to it and select it; several (a context on slots and labels) → fit them all, select the first.
+  function focusShapes() {
+    if (!$plan.clientWidth) return false;
+    const hits = [];
+    for (const l of state.layers) for (const f of l.feats) if (focus.match(l.name, f.props)) hits.push([l, f]);
+    if (!hits.length) return false;
+    for (const [l] of hits) state.show['gis:' + l.name] = true; // a switched-off layer would hide the very shape
+    const b = hits.reduce((a, [, f]) => (a ? [Math.min(a[0], f.bbox[0]), Math.min(a[1], f.bbox[1]), Math.max(a[2], f.bbox[2]), Math.max(a[3], f.bbox[3])] : [...f.bbox]), null);
+    state.selected = { kind: 'gis', layer: hits[0][0].name, i: hits[0][1].i };
+    drawLayerChips(); showInfo();
+    zoomToFeature({ bbox: b }, cardHeight()); // after the card is up, so the shape lands above it
+    draw(); remember();
     return true;
   }
 

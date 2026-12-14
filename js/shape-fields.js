@@ -176,6 +176,18 @@ function surveyLayers(type, cache) {
 }
 
 /**
+ * (layer, props) → is this shape the record? The same rule as surveyMatches, for zooming the Site plan to it.
+ * null if nothing surveyed could carry that number.
+ */
+export function surveyMatcher(type, number, cache) {
+  const col = SURVEY_COLUMN[type];
+  const want = recordNo(type, number).toLowerCase();
+  const layers = new Set(surveyLayers(type, cache));
+  if (!want || !layers.size) return null;
+  return (layer, props) => layers.has(layer) && !isGuess(props) && recordNo(type, props?.[col]).toLowerCase() === want;
+}
+
+/**
  * Where a record shows on the surveyed layers: { layers: [layers that could hold it], hits: [{ layer, n }: layers that do, and how many shapes] }.
  * null = can't tell (no copy of the site's layers on this phone, or nothing surveyed carries that number type).
  */
