@@ -395,6 +395,32 @@ export const TYPES = {
   },
 
   // ---------- Site management (forms only: no numbers, no map) ----------
+  // Notebook: free notes for the project (thoughts, to-dos, sketches over site plan snapshots).
+  // Its own tab in the bottom menu, not a register tile. Shared with the team like everything else.
+  note: {
+    label: 'Note',
+    plural: 'Notebook',
+    view: 'fw_notes',
+    group: 'notebook',
+    prefix: '',
+    startNumber: 1,
+    noNumber: true,
+    blockSize: 0,
+    hasImages: true,
+    imagesLabel: 'Pictures and site plan snapshots',
+    annotate: true, // pictures can be drawn on (marks kept as lines in the record, the picture untouched)
+    name: (r) => r.title || `Note ${niceDate(r.date)}`,
+    sort: (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.time || '').localeCompare(String(a.time || '')),
+    summary: (r) => [niceDate(r.date), r.recorder, clip(r.notes, 80)].filter(Boolean).join(' — '),
+    fields: [
+      { key: 'title', label: 'Title', type: 'text', required: true, wide: true, hint: 'e.g. Ditch terminus: questions for tomorrow' },
+      { key: 'recorder', label: 'Name', type: 'text', required: true, hint: 'Your name' },
+      { key: 'date', label: 'Date', type: 'date', required: true },
+      { key: 'time', label: 'Time', type: 'time' },
+      { key: 'notes', label: 'Notes', type: 'textarea', wide: true, rows: 10, hint: 'Anything worth jotting down: ideas, to-dos, questions, what to check next' },
+    ],
+  },
+
   diary: {
     label: 'Diary entry',
     plural: 'Site diary',

@@ -624,6 +624,14 @@ input.ro { background: transparent; border-style: dashed; color: var(--muted); }
   padding: .45rem .5rem .45rem .9rem; border-radius: 999px; background: var(--brand); color: var(--brand-text); font-weight: 600;
   box-shadow: 0 2px 8px rgba(0,0,0,.25); max-width: calc(100% - 32px); }
 .plan-banner[hidden] { display: none; }
+/* Notebook snapshot: a full-width bar along the bottom of the map */
+.plan-banner.snap { left: 12px; right: 12px; transform: none; max-width: none; white-space: normal; border-radius: 14px; justify-content: space-between; }
+.plan-banner.snap span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* Notebook pictures: draw-on and save buttons */
+.thumbs .pen, .thumbs .dl { position: absolute; bottom: 2px; background: var(--surface); border-radius: 50%; width: 36px; height: 36px; font-size: 1.05rem; }
+.thumbs .pen { left: 2px; } .thumbs .dl { left: 42px; }
+dialog.pick ul.choose li { margin-bottom: .5rem; }
+dialog.pick ul.choose .btn.wide { width: 100%; justify-content: flex-start; text-align: left; }
 .plan.placing { cursor: crosshair; }
 .label-new { fill: none; stroke: #e4002b; stroke-width: 2.5; stroke-dasharray: 4 3; }
 .label-new-dot { fill: #e4002b; }

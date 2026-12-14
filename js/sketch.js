@@ -30,7 +30,7 @@ export function sketchFieldHTML(f, value) {
 }
 
 /** Draw a sketch onto a canvas, scaled to fit width × height (CSS pixels). */
-function paint(cv, data, cssW, cssH, { grid = true, bg = '#ffffff', dpr = window.devicePixelRatio || 1 } = {}) {
+function paint(cv, data, cssW, cssH, { grid = true, bg = '#ffffff', dpr = window.devicePixelRatio || 1, img = null } = {}) {
   cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr);
   cv.style.width = `${cssW}px`; cv.style.height = `${cssH}px`;
   const g = cv.getContext('2d');
@@ -38,7 +38,8 @@ function paint(cv, data, cssW, cssH, { grid = true, bg = '#ffffff', dpr = window
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = bg; g.fillRect(0, 0, cv.width, cv.height);
   g.setTransform(k, 0, 0, k, 0, 0);
-  if (grid) { // faint squares, like gridded drafting film (not to scale)
+  if (img) g.drawImage(img, 0, 0, data.w, data.h); // annotating a picture: it is the background
+  else if (grid) { // faint squares, like gridded drafting film (not to scale)
     g.strokeStyle = '#dfe6ee'; g.lineWidth = 1.5;
     for (let x = 50; x < data.w; x += 50) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, data.h); g.stroke(); }
     for (let y = 50; y < data.h; y += 50) { g.beginPath(); g.moveTo(0, y); g.lineTo(data.w, y); g.stroke(); }
@@ -139,7 +140,7 @@ async function savePNG(data, heading) {
 }
 
 /** The full-screen drawing pad. Changes go back into the form's hidden input on Done. */
-function openPad(f, input, onDone) {
+function openPad(f, input, onDone, img = null) {
   const data = JSON.parse(JSON.stringify(parse(input.value, f)));
   const undo = [];
   let ink = INKS[0][0], size = SIZES[0][0], tool = 'pen';
@@ -169,10 +170,10 @@ function openPad(f, input, onDone) {
   const layout = () => {
     const r = stage.getBoundingClientRect();
     cssW = Math.min(r.width, r.height * data.w / data.h);
-    paint(cv, data, cssW, cssW * data.h / data.w);
+    paint(cv, data, cssW, cssW * data.h / data.w, { img });
   };
   const ro = new ResizeObserver(layout); ro.observe(stage);
-  const tips = { pen: 'Draw with your finger or a stylus. Not to scale: show shapes, edges and what’s next to what.', text: 'Tap where the label goes (e.g. a context number).', erase: 'Tap or drag over a line or label to remove it.' };
+  const tips = { pen: img ? 'Draw on the picture with your finger or a stylus: ring things, add arrows, label them.' : 'Draw with your finger or a stylus. Not to scale: show shapes, edges and what’s next to what.', text: 'Tap where the label goes (e.g. a context number).', erase: 'Tap or drag over a line or label to remove it.' };
   const sync = () => {
     el.querySelectorAll('[data-ink]').forEach((b) => b.setAttribute('aria-pressed', String(tool !== 'erase' && b.dataset.ink === ink)));
     el.querySelectorAll('[data-size]').forEach((b) => b.setAttribute('aria-pressed', String(tool === 'pen' && +b.dataset.size === size)));
@@ -246,4 +247,42 @@ function openPad(f, input, onDone) {
     }
     sync();
   };
+}
+
+// ---------- drawing on pictures (notebook) ----------
+// The marks are kept as lines and labels in the record, like a sketch, sized to the picture
+// (1000 units across); the picture itself is never changed, so marks can be edited later.
+
+const loadImage = (blob) => new Promise((resolve, reject) => {
+  const url = URL.createObjectURL(blob);
+  const im = new Image();
+  im.onload = () => resolve(im); // the URL stays valid while the picture is in use
+  im.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not open the picture')); };
+  im.src = url;
+});
+
+/** Open the drawing pad over a picture. Resolves with the marks ({ v, w, h, s }), or null if none. */
+export async function annotateImage(blob, marks, title = 'Draw on the picture') {
+  const im = await loadImage(blob);
+  const aspect = im.naturalHeight / im.naturalWidth;
+  const start = marks?.s?.length ? { v: 1, w: W, h: Math.round(W * aspect), s: marks.s } : null;
+  const input = { value: start ? JSON.stringify(start) : '', dispatchEvent() {} };
+  return new Promise((resolve) => openPad({ label: title, aspect }, input, () => {
+    resolve(input.value ? JSON.parse(input.value) : null);
+  }, im));
+}
+
+/** The picture with its marks drawn on, at up to maxPx across (JPEG for photos, PNG for site plan snapshots). */
+export async function composeImage(blob, marks, { maxPx = 2400, type = blob.type === 'image/png' ? 'image/png' : 'image/jpeg' } = {}) {
+  if (!marks?.s?.length) return blob;
+  const im = await loadImage(blob);
+  const w = Math.min(im.naturalWidth, maxPx), h = Math.round(w * im.naturalHeight / im.naturalWidth);
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  g.drawImage(im, 0, 0, w, h);
+  const k = w / (marks.w || W);
+  g.setTransform(k, 0, 0, k, 0, 0);
+  for (const s of marks.s) drawItem(g, s);
+  return new Promise((resolve) => cv.toBlob((b) => resolve(b || blob), type, 0.9));
 }

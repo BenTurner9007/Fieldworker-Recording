@@ -25,6 +25,11 @@ An offline-first app for recording archaeological fieldwork on a phone or tablet
 - **Photo board:** the photo form draws the whiteboard as it should be written (site code and trench/area, contexts as [cut] / (deposit), date), live as the form is filled, with a short checklist (two shots: the first with the board, the second without; north arrow out pointing north, scale, nothing in shot, JPEG number matches).
 - **Contexts shown** (photos and drawings): tick contexts off the context register (filter by number, type or interpretation); the chosen ones show as [cut] / (fill) chips, tap × to remove. Typing numbers in the box still works.
 - **Site diary:** dated notes from anyone on site (name, date, time, area, free-text notes), plus weather, ground conditions, visitors, health & safety, delays and a ⚑ follow-up flag for the PM. Several entries a day are fine.
+- **Notebook** (✎ Notebook in the bottom bar): notes for the project (title, name, date, time, free text) with pictures. Notes sync to the project team like other records, newest first.
+  - **Site plan snapshots:** on the Site plan, tap 📷 and pick ＋ New note or a recent note. Or, in a note, tap **🗺️ Site plan snapshot**, move the map, then tap 📷. The picture has the site code, date and time, and the British National Grid centre printed along the bottom, plus the north arrow and scale bar.
+  - **Draw on pictures:** the pad opens straight after a snapshot; later, tap ✎ on any picture (snapshots or photos). Pens, labels, rubber and undo work as on the sketch pad. The drawing is kept as lines in the note, not burnt into the picture, so it can be changed later.
+  - **⤓** on a picture saves it with its drawing on.
+  - Export: the `fw_notes` view (counts of pictures, snapshots and pictures drawn on). Database setup: run `supabase/notebook.sql`.
 - **Staff log (supervisors and admins only):** one per day: supervisor, site hours, unpaid break, and the staff present (name, role, time in/out, notes) with hours totalled. **Copy attendance** brings in everyone from the last log (e.g. Friday's on a Monday) on today's site hours; remove anyone who isn't in. Give people the **Supervisor** role in Team. The database blocks other users from reading staff logs. Export: More → Staff log CSV (one row per person per day), or the `fw_staff_attendance` / `fw_staff_log` / `fw_site_diary` views. Database setup: run `supabase/site-diary.sql`.
 - **App colours** (More → App colours): pick a colour scheme (Estuary, Oxford blue, Moss, Heather, Terracotta or Graphite: a main colour and three matching greys), or single colours from a Munsell-style chart, or both. Personal: kept on the phone and on your account. Dark screens keep their dark background.
 - **Colour vision modes** (More → Colour vision): red–green or blue–yellow colourblind-safe colours (Okabe–Ito) for warnings and the Site plan, with marker shapes and dashed lines so colour is never the only clue. Set per phone; QGIS styles can still be switched on.
@@ -357,9 +362,10 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `js/export.js` | CSV, photos ZIP, drawing scans ZIP and backup |
 | `supabase/drawing-scans.sql` | Drawing sheet scans for QGIS: `fw_drawing_files` and the `gis.drawing_scans` layer |
 | `supabase/security-hardening.sql` | Plain ids only, read/add/change rules, admin-only permanent deletes, no unused rights for the public roles |
+| `supabase/notebook.sql` | Notebook export view (`fw_notes`) |
 | `supabase/level-contexts.sql` | Automatic context numbers on survey levels (lowest cut / top of nearest intervention / natural) |
 | `qgis/download-drawing-scans.py` | QGIS script: downloads the drawing scans next to your project and adds the `drawing_scans` layer |
-| `js/sketch.js` | Hand-drawn plan and section sketches: the drawing pad, preview and PNG |
+| `js/sketch.js` | Hand-drawn plan and section sketches: the drawing pad, preview and PNG; drawing on notebook pictures |
 | `js/import.js` | CSV import: reads a register CSV and works out what each row would add or change |
 | `js/helpers.js` | Recording helpers: colour, inclusions and cut profile pickers; photo board |
 | `js/munsell.js` | Optional Munsell chart picker on the context sheet, with approximate screen colours |

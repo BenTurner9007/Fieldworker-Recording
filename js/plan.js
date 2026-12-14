@@ -263,8 +263,10 @@ export async function renderPlan($el, ctx) {
         <button type="button" class="fab" id="plan-out" aria-label="Zoom out">－</button>
         <button type="button" class="fab" id="plan-me" aria-label="Where am I?" title="Where am I?">◎</button>
         <button type="button" class="fab" id="plan-fit" aria-label="Fit all" title="Fit all">⤢</button>
+        <button type="button" class="fab" id="plan-snap" aria-label="Snapshot to the notebook" title="Snapshot to the notebook" ${ctx.snapshot ? '' : 'hidden'}>📷</button>
         <button type="button" class="fab" id="plan-label" aria-label="Add a context label" title="Add a context label" ${ctx.cloud ? '' : 'hidden'}><svg class="tag-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1.6"/></svg></button>
       </div>
+      ${ctx.snapFor ? `<div class="plan-banner snap" id="plan-snapbar"><span>Move the map, then tap 📷 to add this view to <strong>${esc(ctx.snapFor)}</strong></span><button type="button" class="btn small" id="plan-snapbar-x">Cancel</button></div>` : ''}
       <div class="plan-banner" id="plan-banner" hidden><span id="plan-banner-msg"></span><button type="button" class="btn small" id="plan-banner-x">Cancel</button></div>
       <div class="plan-sheet" id="plan-sheet" hidden>
         <div class="sheet-head"><strong>Layers &amp; find</strong><button type="button" class="fab small" id="plan-sheet-close" aria-label="Close">✕</button></div>
@@ -685,6 +687,58 @@ export async function renderPlan($el, ctx) {
       $plan.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     };
   }
+
+  // ---------- snapshot of the plan for the notebook ----------
+  // The map is one SVG: copy it with every colour and line style written in (the page's stylesheet
+  // doesn't travel with it), draw it onto a canvas and add a caption line.
+  const SNAP_PROPS = ['fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-linecap',
+    'stroke-linejoin', 'opacity', 'font-family', 'font-size', 'font-weight', 'font-style', 'paint-order', 'text-anchor', 'dominant-baseline',
+    'letter-spacing', 'visibility', 'display'];
+  async function snapshot() {
+    const svg = $plan.querySelector('svg');
+    if (!svg || !state.view) throw new Error('Nothing on the plan to capture yet');
+    const W = $plan.clientWidth, H = $plan.clientHeight;
+    const copy = svg.cloneNode(true);
+    const from = [svg, ...svg.querySelectorAll('*')], to = [copy, ...copy.querySelectorAll('*')];
+    from.forEach((el, i) => {
+      const cs = getComputedStyle(el);
+      to[i].setAttribute('style', SNAP_PROPS.map((k) => `${k}:${cs.getPropertyValue(k)}`).join(';'));
+      to[i].removeAttribute('class');
+    });
+    copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    copy.setAttribute('width', W); copy.setAttribute('height', H);
+    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: 'image/svg+xml' }));
+    try {
+      const im = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(new Error('Could not capture the plan')); i.src = url; });
+      const r = 2, foot = 30; // twice the screen's pixels, and a caption line under the map
+      const cv = document.createElement('canvas');
+      cv.width = W * r; cv.height = (H + foot) * r;
+      const g = cv.getContext('2d');
+      g.scale(r, r);
+      const bg = getComputedStyle($plan).backgroundColor;
+      g.fillStyle = !bg || /rgba\(0, 0, 0, 0\)|transparent/.test(bg) ? '#ffffff' : bg;
+      g.fillRect(0, 0, W, H);
+      g.drawImage(im, 0, 0, W, H);
+      g.fillStyle = '#ffffff'; g.fillRect(0, H, W, foot);
+      g.fillStyle = '#222222'; g.font = '600 13px system-ui, sans-serif'; g.textBaseline = 'middle';
+      const [e0, n1] = toMap(0, 0), [e1, n0] = toMap(W, H);
+      const when = new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      g.fillText(`${project.siteCode || ''} site plan · ${when} · centre E ${Math.round((e0 + e1) / 2)} N ${Math.round((n0 + n1) / 2)}`, 10, H + foot / 2);
+      const blob = await new Promise((resolve) => cv.toBlob(resolve, 'image/png'));
+      if (!blob) throw new Error('Could not capture the plan');
+      // where it shows, in British National Grid (so it could be placed back on a map later)
+      return { blob, meta: { extent: [e0, n0, e1, n1].map((v) => Math.round(v * 100) / 100), at: new Date().toISOString(), w: W, h: H } };
+    } finally { URL.revokeObjectURL(url); }
+  }
+  document.getElementById('plan-snap').onclick = async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    try { const shot = await snapshot(); await ctx.snapshot(shot.blob, shot.meta); }
+    catch (err) { ctx.toast?.(err.message || String(err), 'err'); }
+    finally { b.disabled = false; }
+  };
+  const $snapX = document.getElementById('plan-snapbar-x');
+  if ($snapX) $snapX.onclick = () => ctx.snapCancel?.();
 
   // ---------- context labels placed from the app ----------
   const $banner = document.getElementById('plan-banner');

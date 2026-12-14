@@ -3,7 +3,7 @@ import { db, uid, numericSort } from './db.js';
 import { TYPES, PROJECT_FIELDS, PROJECT_REGISTERS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
 import { shapeFields, recordToShapes, measure, surveyMatches, surveyMatcher, surveyCheck, recordNo, OWN_COLUMN } from './shape-fields.js';
 import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
-import { sketchFieldHTML, attachSketches } from './sketch.js';
+import { sketchFieldHTML, attachSketches, annotateImage, composeImage } from './sketch.js';
 import { attachMunsell } from './munsell.js';
 import { renderColours, headColour } from './theme.js';
 import { gpsFieldHTML, attachGPS } from './gps.js';
@@ -312,15 +312,15 @@ async function viewProject(pid, tab) {
   if (tab === 'matrix' && !hasMatrix()) tab = 'records';
   pref.set('tab', tab);
   // A register list goes back to the record tiles; the tiles go back to the projects
-  setHeader(TYPES[tab] ? `${project.siteCode} · ${TYPES[tab].plural}` : project.siteCode, TYPES[tab] ? `#/p/${pid}/records` : '#/');
+  setHeader(TYPES[tab] ? `${project.siteCode} · ${TYPES[tab].plural}` : project.siteCode, TYPES[tab] && tab !== 'note' ? `#/p/${pid}/records` : '#/');
   try { sessionStorage.removeItem('fw:back'); sessionStorage.removeItem('fw:link'); } catch {} // records opened from here go back to their list
 
   const all = await db.records(pid);
   const counts = Object.fromEntries(Object.keys(TYPES).map((t) => [t, all.filter((r) => r.type === t).length]));
 
   // Bottom navigation: four big thumb-reach buttons
-  const section = TYPES[tab] ? 'records' : tab;
-  const nav = [['records', '▦', 'Records'], ['plan', '◩', 'Site plan'], ['matrix', '⋮⋮', 'Matrix'], ['more', '•••', 'More']]
+  const section = tab === 'note' ? 'note' : TYPES[tab] ? 'records' : tab;
+  const nav = [['records', '▦', 'Records'], ['plan', '◩', 'Site plan'], ['note', '✎', 'Notebook'], ['matrix', '⋮⋮', 'Matrix'], ['more', '•••', 'More']]
     .filter(([t]) => t !== 'matrix' || hasMatrix());
   document.body.classList.add('has-nav');
   document.body.classList.toggle('fullmap', tab === 'plan');
@@ -333,9 +333,67 @@ async function viewProject(pid, tab) {
   if (tab === 'records') return renderTiles($tab, project, counts, all);
   if (tab === 'more') return renderMore($tab, project, counts, all);
   if (tab === 'matrix') return renderMatrix($tab, project, all.filter((r) => r.type === 'context'));
-  if (tab === 'plan') return renderPlan($tab, planCtx(project, all, { full: true, focus: await takeMapFocus(project) }));
+  if (tab === 'plan') return renderPlan($tab, planCtx(project, all, { full: true, focus: await takeMapFocus(project), ...snapCtx(project, all) }));
   renderList($tab, project, tab, all.filter((r) => r.type === tab));
   if (tab === 'walk') { $tab.insertAdjacentHTML('afterbegin', walkPanel(project)); attachWalkPanel($tab, project); }
+}
+
+// ---------- Notebook: site plan snapshots ----------
+// "🗺️ Site plan snapshot" on a note sets SNAP_NOTE and opens the plan; the 📷 button
+// there saves the picture into that note (or asks which note) and opens it for drawing on.
+const SNAP_NOTE = 'fw:snap-note', ANNOTATE = 'fw:annotate';
+const ss = { get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} }, del: (k) => { try { sessionStorage.removeItem(k); } catch {} } };
+const stamp = () => { const d = new Date(); return `${d.toISOString().slice(0, 10)} ${d.toTimeString().slice(0, 5)}`; };
+
+function snapCtx(project, all) {
+  const pid = project.id;
+  const target = all.find((r) => r.id === ss.get(SNAP_NOTE) && r.type === 'note' && !r.deleted);
+  if (!target) ss.del(SNAP_NOTE);
+  return {
+    snapFor: target ? recName('note', target) : '',
+    snapCancel: () => { ss.del(SNAP_NOTE); location.hash = `#/p/${pid}/note/${target.id}`; },
+    snapshot: async (blob, meta) => {
+      let note = target || await chooseNote(project, all);
+      if (note === null) return;
+      if (!note) {
+        note = { id: uid(), projectId: pid, type: 'note', number: Math.max(0, ...all.filter((r) => r.type === 'note').map((r) => parseInt(r.number, 10) || 0)) + 1,
+          title: `Site plan snapshot ${stamp()}`, recorder: pref.get('recorder') || cloud.member?.initials || '', date: today(),
+          time: new Date().toTimeString().slice(0, 5), relationships: [] };
+      }
+      const fileId = uid();
+      await db.save('files', { id: fileId, recordId: note.id, projectId: pid, name: `${project.siteCode || 'site'}-plan-${stamp().replace(/[: ]/g, '-')}.png`, mime: 'image/png', blob });
+      note.pics = { ...note.pics, [fileId]: { plan: meta } };
+      await db.save('records', note);
+      sync.syncSoon();
+      ss.del(SNAP_NOTE);
+      ss.set(ANNOTATE, fileId);
+      location.hash = `#/p/${pid}/note/${note.id}`;
+    },
+  };
+}
+
+// Which note does a snapshot go in? undefined = a new note, null = cancelled
+function chooseNote(project, all) {
+  const notes = all.filter((r) => r.type === 'note' && !r.deleted).sort(TYPES.note.sort).slice(0, 8);
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog');
+    d.className = 'pick';
+    d.innerHTML = `<form method="dialog"><h3>Snapshot to the notebook</h3>
+      <p>Put this view of the site plan in a note, then draw on it.</p>
+      <ul class="choose">
+        <li><button class="btn primary wide" value="new">＋ New note</button></li>
+        ${notes.map((n, i) => `<li><button class="btn wide" value="${i}">${esc(recName('note', n))}<small class="muted"> · ${esc(niceDate(n.date))}</small></button></li>`).join('')}
+      </ul>
+      <div class="row wrap end"><button class="btn" value="cancel">Cancel</button></div></form>`;
+    document.body.append(d);
+    d.addEventListener('close', () => {
+      const v = d.returnValue;
+      d.remove();
+      resolve(v === 'new' ? undefined : /^\d+$/.test(v) ? notes[+v] : null);
+    });
+    d.showModal();
+  });
 }
 
 // ---------- Walked routes (fieldwalking) ----------
@@ -1145,6 +1203,7 @@ async function viewRecord(pid, type, rid) {
   const issue = isNew ? await nextNumber(project, type, run) : null;
   const record = isNew
     ? { id: uid(), projectId: pid, type, number: issue.n, recorder, date: today(), relationships: [], ...(def.runField ? { [def.runField]: run } : {}),
+        ...(type === 'note' ? { time: new Date().toTimeString().slice(0, 5) } : {}),
         ...(def.fields.some((f) => f.key === 'site') ? { site: [project.siteCode, project.name].filter(Boolean).join(' — ') } : {}) }
     : await db.get('records', rid);
   if (!record || record.deleted) return notFound();
@@ -1262,7 +1321,9 @@ async function viewRecord(pid, type, rid) {
           <div class="row wrap">
             <label class="btn">📷 Take photo<input type="file" accept="image/*" capture="environment" id="img" hidden></label>
             <label class="btn">🖼️ Upload file<input type="file" accept="image/*" id="img-file" multiple hidden></label>
+            ${def.annotate ? '<button type="button" class="btn" id="img-snap">🗺️ Site plan snapshot</button>' : ''}
           </div>
+          ${def.annotate ? '<p class="muted">Tap ✎ on a picture to draw on it. The picture itself is kept as it was, so you can change the drawing later.</p>' : ''}
           ${def.imageMax ? '<p class="muted">Kept at full size, so you can georeference it in QGIS. Lay the sheet flat and photograph it square-on, or upload a scan.</p>' : ''}
         </fieldset>` : ''}
 
@@ -1592,17 +1653,42 @@ async function viewRecord(pid, type, rid) {
         const fig = document.createElement('figure');
         const img = document.createElement('img');
         img.alt = f.name || 'Photo';
+        // Notebook pictures show with their drawing on
+        const show = async (blob) => {
+          const marks = def.annotate ? record.pics?.[f.id]?.marks : null;
+          img.src = URL.createObjectURL(marks ? await composeImage(blob, marks) : blob);
+        };
         if (f.blob) {
-          img.src = URL.createObjectURL(f.blob);
+          show(f.blob);
         } else {
           // Taken on another phone: download it now (and keep it for offline).
           fig.classList.add('loading');
           sync.downloadFile(f).then((blob) => {
             fig.classList.remove('loading');
-            if (blob) { f.blob = blob; img.src = URL.createObjectURL(blob); } else fig.classList.add('offline');
+            if (blob) { f.blob = blob; show(blob); } else fig.classList.add('offline');
           });
         }
         img.onclick = () => img.src && window.open(img.src, '_blank');
+        if (def.annotate) {
+          const pen = document.createElement('button');
+          pen.type = 'button';
+          pen.className = 'pen';
+          pen.textContent = '✎';
+          pen.title = pen.ariaLabel = 'Draw on this picture';
+          pen.onclick = () => annotate(f);
+          const dl = document.createElement('button');
+          dl.type = 'button';
+          dl.className = 'dl';
+          dl.textContent = '⤓';
+          dl.title = dl.ariaLabel = 'Save the picture with its drawing';
+          dl.onclick = async () => {
+            if (!f.blob) return toast('Not downloaded yet', 'err');
+            const out = await composeImage(f.blob, record.pics?.[f.id]?.marks);
+            const ext = out.type === 'image/png' ? 'png' : 'jpg';
+            download(`${(f.name || 'picture').replace(/\.[a-z0-9]+$/i, '')}${record.pics?.[f.id]?.marks ? '-annotated' : ''}.${ext}`, out);
+          };
+          fig.append(pen, dl);
+        }
         const x = document.createElement('button');
         x.type = 'button';
         x.className = 'x';
@@ -1618,7 +1704,32 @@ async function viewRecord(pid, type, rid) {
         $thumbs.append(fig);
       }
     };
+    // Draw on a notebook picture. The lines are kept in the note (pics[file id].marks), not in the picture.
+    const annotate = async (f) => {
+      if (!f.blob) return toast('Not downloaded yet', 'err');
+      const marks = await annotateImage(f.blob, record.pics?.[f.id]?.marks, recName(type, record) || 'Draw on the picture');
+      const pic = { ...record.pics?.[f.id] };
+      if (marks) pic.marks = marks; else delete pic.marks;
+      record.pics = { ...record.pics, [f.id]: pic };
+      // Already saved: keep the drawing straight away (the rest of the form still waits for Save)
+      if (!isNew && !pendingImages.includes(f)) {
+        const stored = await db.get('records', record.id);
+        if (stored) { stored.pics = { ...stored.pics, [f.id]: pic }; await db.save('records', stored); sync.syncSoon(); if (original) original.pics = structuredClone(stored.pics); }
+      }
+      drawThumbs();
+    };
     drawThumbs();
+    if (def.annotate) {
+      const want = ss.get(ANNOTATE);
+      ss.del(ANNOTATE);
+      const f = want && existingImages.find((x) => x.id === want);
+      if (f) setTimeout(() => annotate(f), 50);
+      document.getElementById('img-snap').onclick = async () => {
+        if (!(await save())) return;
+        ss.set(SNAP_NOTE, record.id);
+        location.hash = `#/p/${pid}/plan`;
+      };
+    }
     const addImages = async (e) => {
       for (const file of e.target.files) {
         const blob = await shrink(file, def.imageMax || 2000, def.imageMax ? 0.92 : 0.85);
@@ -1791,6 +1902,7 @@ async function viewRecord(pid, type, rid) {
     }
 
     if (isNew) surveyFresh.add(record.id);
+    if (record.pics) for (const id of removedImages) delete record.pics[id];
     await db.save('records', record);
     for (const f of pendingImages) await db.save('files', f);
     for (const id of removedImages) await db.removeFile(id);
