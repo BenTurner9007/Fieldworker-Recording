@@ -15,6 +15,18 @@ An offline-first app for recording archaeological fieldwork on a phone or tablet
   - **Walked routes:** tap **▶ Start walk** on the Records page and the phone logs the line you walk (a bar at the top shows the distance, time and GPS accuracy, with **■ Stop walk**). Fixes worse than ± 15 m are skipped. Keep the app open with the screen on: the app asks the phone to keep the screen awake, because phones stop the GPS for pages in the background. If the page is closed or reloaded, the walk carries on as a new section when the app opens again. Walks are numbered by the walker's initials (BT1, BT2…), so phones offline don't clash. Finds recorded during a walk are tagged with it. The **Site plan** shows everyone's routes as strips the project's **look width** each side (set on the project's Edit page as *Look width each side (m)*, default 1 m), so gaps that haven't been walked stand out.
   - **Walk conditions:** a dated form like the site diary for each field and day: ground surface, weathering, soil moisture, light, % of the surface visible, weather and notes. These are what affect how many finds are seen.
   - **Fields / areas:** draw the fields in QGIS on the **`gis.fieldwalking_areas`** layer with an `area_no` (e.g. F1). The app then fills in the **Field / area** on finds and walk conditions from where you are standing (you can type over it), and the Site plan shows the outlines.
+- **Metal detecting survey** (only on projects whose **Project type** is *Metal detecting*; those projects show just **Metal detecting finds**, **Walked routes**, **Walk conditions**, **Site diary** and **Staff log**, and no Matrix tab): it works like fieldwalking.
+  - **Metal detecting finds** are numbered in order (MD1, MD2…, in number blocks). The phone takes the **GPS position** as the form opens, with the same accuracy colours, **Hold this position** and save warnings.
+  - Each find has a **find type** from a controlled list of FISH terms grouped as coins & tokens, dress & personal, trade & seals, horse equipment, weapons & ammunition, tools & household, fittings, casting waste & scrap and other. It also has a **material**, **quantity**, **period** and **description**.
+  - **Find spot:** depth (cm), what it was **found in** (surface, topsoil, subsoil, spoil heap), the detector signal, completeness, condition, and what happened to it (kept, discarded as modern, left in situ, returned to the landowner).
+  - **Reporting:** a **⚑ Possible Treasure** flag, **Reported to the FLO** and the **PAS record ID**.
+  - **Photos:** in situ and of the find.
+  - **Save prompts:** saving reminds you that possible Treasure must be reported to the coroner within 14 days. A find from **below the topsoil** prompts you to stop and tell the supervisor, as it may be in situ archaeology.
+  - **Bag label:** the same as fieldwalking's: site code, field, MD number and grid position.
+  - **Walked routes:** **▶ Start walk** logs the detecting route as for fieldwalking, and finds recorded during it are tagged with the walk. The project's *Look / sweep width each side* sets the strip drawn on the Site plan, so gaps that haven't been swept stand out. A detecting walk also records the **detector**, **search coil** and **mode / discrimination**.
+  - **Walk conditions** add **detector interference** (power lines, fences, scrap).
+  - **Fields / areas:** these come from the same `gis.fieldwalking_areas` layer.
+  - **Export and QGIS:** finds export to CSV with easting, northing, grid reference and accuracy. They appear in QGIS / QField as **`gis.metal_detecting_finds`** (see [Metal detecting finds in QGIS](#metal-detecting-finds-in-qgis)).
 - **Sketches on the intervention:** a hand-drawn **plan sketch** (the slot and the features round it, north arrow, where the section is) and a **section sketch** (cut, fills and layers). Tap the box to draw full-screen with a finger or stylus: black, red and blue pens, thin or thick lines, **Aa** labels for context numbers, a rubber that removes a whole line, undo and clear. Sketches are not to scale. They're kept in the record as drawn lines, so they're small, sync with the team, work offline and can be added to later; **⤓ Save as image** makes a PNG (headed with site, intervention and sketch name) for reports. The CSV export says `drawn`, and QGIS gets `intervention_sketch_plan_drawn` / `intervention_sketch_section_drawn` on the linked layers, e.g. to colour slots that still need a sketch. You can also **see the sketches in QGIS and QField** (see [Seeing sketches in QGIS](#seeing-sketches-in-qgis)).
 - **Recording helpers** on the context sheet, so everyone uses the same terms. Each opens under its box (tap to open) and fills the box, which can still be typed over:
   - **Pick the colour:** shade (light/mid/dark), tone (greyish, reddish…) and colour, with a rough preview swatch → "mid greyish brown".
@@ -194,6 +206,20 @@ Only `fieldwalking_areas` is editable; the rest are read-only views that update 
 - **Find types:** the list is in `js/schema.js` (`FIELDWALK_GROUPS`). To add, rename or recolour, edit it there and run `node tools/make-fieldwalking.mjs > supabase/fieldwalking.sql`, then run that file in Supabase. The app and the QGIS categories then match.
 - **Check the terms:** the find types are FISH thesaurus preferred terms written in sentence case, from memory. Check them against the current FISH Archaeological Objects Thesaurus before relying on them.
 
+### Metal detecting finds in QGIS
+
+Run [`supabase/fieldwalking.sql`](supabase/fieldwalking.sql) (again, if it's already on the database), then [`supabase/metal-detecting.sql`](supabase/metal-detecting.sql). Both are safe to re-run.
+
+- **`gis.metal_detecting_finds`:** one point per find with a GPS position. Its columns are:
+  - `find_no` (MD1…), `find_type`, `find_group`, `material`, `quantity`, `period`, `description`
+  - `depth_cm`, `found_in`, `detector_signal`, `completeness`, `condition`, `kept`
+  - `possible_treasure`, `reported_to_flo`, `pas_id`, `found_by`, `record_date`
+  - `gps_accuracy_m`, `grid_ref`, `area_no` and `walk_no`
+
+  It is styled like the fieldwalking finds: categorised by find type, coloured and shaped by group, with a dashed GPS accuracy ring, and labelled with the MD number. It is read-only; edit the finds in the app.
+- **Shared layers:** detecting routes are walks, so they appear in `gis.walked_routes` and `gis.walked_coverage` with `survey = 'detecting'` and the `detector`. `gis.fieldwalking_area_coverage` counts metal detecting finds too.
+- **Find types:** the list is in `js/schema.js` (`DETECT_GROUPS`). To change it, edit it there, run `node tools/make-metal-detecting.mjs > supabase/metal-detecting.sql`, then run that file in Supabase. Check the terms against the current FISH Archaeological Objects Thesaurus.
+
 ### Shading contexts by soil colour in QGIS
 
 Contexts with a Munsell reading get `context_munsell`, `context_munsell_2` and `context_munsell_hex` (an approximate screen colour such as `#735c41`) on every linked layer, e.g. `gis.excavated_slots_linked`.
@@ -363,6 +389,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `supabase/views.sql` | Export views (generated by `tools/make-views.mjs`) |
 | `supabase/sketches.sql` | Turns intervention sketches into pictures (and file names) for QGIS: run before `views.sql` |
 | `supabase/munsell.sql` | Munsell code → approximate screen colour for QGIS (`fw_munsell_hex`): run before `views.sql` |
+| `supabase/metal-detecting.sql` | Metal detecting: the `fw_metal_detecting_finds` export view and the `gis.metal_detecting_finds` layer with its QGIS style (generated by `tools/make-metal-detecting.mjs`; run after `fieldwalking.sql`) |
 | `supabase/fieldwalking.sql` | Fieldwalking: export views, the `gis.fieldwalking_areas` layer you draw, and the finds, walked routes, coverage and area-coverage layers with their QGIS styles (generated by `tools/make-fieldwalking.mjs`) |
 | `supabase/site-plan.sql` | Lets the app read the QGIS layers for the Site plan |
 | `js/plan.js` | The Site plan tab |

@@ -17,6 +17,7 @@ export const SCHEMES = {
 // Fields that use a list without a `list:` datalist on the form (a select): field → list
 export const FIELD_LISTS = {
   'fieldwalk.findType': 'object-list',
+  'detect.findType': 'object-list',
 };
 
 // list → { term (lower case) → { label, uri } }. Generated: don't edit by hand.

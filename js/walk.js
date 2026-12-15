@@ -1,7 +1,7 @@
 // OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
-// Walked routes (fieldwalking): the phone logs the line the walker takes.
+// Walked routes (fieldwalking and metal detecting): the phone logs the line the walker takes.
 //
-// Start a walk from the Records page of a fieldwalking project. The GPS track is
+// Start a walk from the Records page of a fieldwalking or metal detecting project. The GPS track is
 // kept on a 'walk' record as track = { lookWidth, segs: [[[easting, northing,
 // accuracy, seconds], …], …] }, saved every few seconds and sent to the team every minute, so the
 // Site plan shows everyone's routes buffered by the look width (the strip each
@@ -63,6 +63,7 @@ export async function startWalk(project, { recorder = '', initials = '' } = {}) 
   const rec = {
     id: uid(), projectId: project.id, type: 'walk', number: `${ini}${Math.max(0, ...mine) + 1}`,
     recorder, date: now.toISOString().slice(0, 10), startTime: hhmm(now), active: true, relationships: [],
+    ...(project.projectType === 'Metal detecting' ? { survey: 'detecting' } : {}),
     track: { lookWidth: Number(project.lookWidth) > 0 ? Number(project.lookWidth) : 1, segs: [] },
   };
   await db.save('records', rec);

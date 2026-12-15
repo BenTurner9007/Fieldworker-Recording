@@ -80,10 +80,13 @@ end $$;
 
 -- The area a point (or the middle of a shape) lies in: the smallest area of that site containing it.
 -- Runs with the owner's rights so the app's views can use it without access to the gis schema.
+-- Calls through the app's API (session user "authenticator") only answer team members;
+-- direct database logins (QGIS / QField as qfield_editor) are already limited by their own grants.
 create or replace function public.fw_fieldwalk_area(p_site_code text, g extensions.geometry) returns text
 language sql stable security definer set search_path = '' as $$
   select a.area_no from gis.fieldwalking_areas a
    where g is not null and a.site_code = p_site_code
+     and (session_user::text <> 'authenticator' or public.fw_is_member())
      and extensions.st_intersects(a.geom, extensions.st_pointonsurface(g))
    order by extensions.st_area(a.geom) limit 1
 $$;
@@ -248,7 +251,12 @@ select
   nullif(r.data ->> 'notes', '') as notes,
   (r.data ->> 'active')::boolean is true as in_progress,
   public.fw_walk_line(r.data -> 'track') as geom,
-  r.updated_by, r.updated_at
+  r.updated_by, r.updated_at,
+  -- metal detecting walks: the detector and how it was set up
+  coalesce(nullif(r.data ->> 'survey', ''), 'fieldwalking') as survey,
+  nullif(r.data ->> 'detector', '') as detector,
+  nullif(r.data ->> 'coil', '') as search_coil,
+  nullif(r.data ->> 'settings', '') as detector_settings
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
 where r.type = 'walk' and not r.deleted and not p.deleted;
@@ -264,14 +272,16 @@ select
   nullif(r.data ->> 'endTime', '') as end_time,
   coalesce(nullif(r.data -> 'track' ->> 'lookWidth', '')::numeric, 1) as look_width_m,
   round(extensions.st_length(w.geom)::numeric) as length_m,
-  (select count(*) from public.fw_records f where f.type = 'fieldwalk' and not f.deleted and f.data ->> 'walkId' = r.id::text) as finds,
+  (select count(*) from public.fw_records f where f.type in ('fieldwalk', 'detect') and not f.deleted and f.data ->> 'walkId' = r.id::text) as finds,
   (r.data ->> 'active')::boolean is true as in_progress,
-  w.geom
+  w.geom,
+  coalesce(nullif(r.data ->> 'survey', ''), 'fieldwalking') as survey,
+  nullif(r.data ->> 'detector', '') as detector
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
 cross join lateral (select public.fw_walk_line(r.data -> 'track') as geom) w
 where r.type = 'walk' and not r.deleted and not p.deleted and w.geom is not null;
-comment on view gis.walked_routes is 'Routes walked during fieldwalking, logged by the phones in OpenTrowel. Read-only.';
+comment on view gis.walked_routes is 'Routes walked during fieldwalking or metal detecting, logged by the phones in OpenTrowel. Read-only.';
 
 create or replace view gis.walked_coverage as
 select fid, record_id, site_code, walk_no, recorder, record_date, look_width_m,
@@ -293,7 +303,8 @@ select
   nullif(r.data ->> 'visibility', '')::numeric as visibility_pct,
   nullif(r.data ->> 'weather', '') as weather,
   nullif(r.data ->> 'notes', '') as notes,
-  nullif(r.data ->> 'recorder', '') as recorder
+  nullif(r.data ->> 'recorder', '') as recorder,
+  nullif(r.data ->> 'interference', '') as detector_interference
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
 where r.type = 'conditions' and not r.deleted and not p.deleted;
@@ -323,7 +334,7 @@ cross join lateral (
 cross join lateral (
   select count(*) as finds, coalesce(sum(coalesce(nullif(r.data ->> 'quantity', '')::numeric, 1)), 0) as items
     from public.fw_records r join public.fw_projects p on p.id = r.project_id
-   where r.type = 'fieldwalk' and not r.deleted and p.site_code = a.site_code and r.geom is not null
+   where r.type in ('fieldwalk', 'detect') and not r.deleted and p.site_code = a.site_code and r.geom is not null
      and extensions.st_intersects(a.geom, r.geom)) f;
 comment on view gis.fieldwalking_area_coverage is 'Each fieldwalking area: how much of it the walked swaths cover, finds and items, items per walked hectare, and walk conditions recorded for it.';
 

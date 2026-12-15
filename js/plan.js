@@ -3,7 +3,7 @@
 // lines…) plus the app's own GPS-tagged records, drawn in British National Grid
 // on a plain background. Works offline from the copy saved at the last sync.
 import { db } from './db.js';
-import { TYPES, recName, bulkSurveyType, bulkMaterialFor, fieldwalkGroup } from './schema.js';
+import { TYPES, recName, bulkSurveyType, bulkMaterialFor, findGroup } from './schema.js';
 import { wgs84ToBNG } from './osgb.js';
 import * as sync from './sync.js';
 import * as walk from './walk.js';
@@ -39,7 +39,7 @@ const ORDER = Object.keys(LOOK);
 // The app's own records with a GPS point.
 const POINT_LAYERS_STD = [
   ['context', '#2f4f3a'], ['intervention', '#c2410c'],
-  ['find', '#0e7490'], ['sample', '#a16207'], ['fieldwalk', '#7a3e9d'],
+  ['find', '#0e7490'], ['sample', '#a16207'], ['fieldwalk', '#7a3e9d'], ['detect', '#b45309'],
 ];
 
 // Colourblind mode (More → Colour vision): Okabe–Ito colours, which stay apart for
@@ -58,9 +58,9 @@ const CVD_LOOK = {
 const CVD_PALETTE = [OI.sky, OI.pink, OI.green, OI.orange, OI.blue, OI.red];
 const POINT_LAYERS_CVD = [
   ['context', OI.green, 'circle'], ['intervention', OI.red, 'triangle'],
-  ['find', OI.blue, 'diamond'], ['sample', OI.orange, 'plus'], ['fieldwalk', OI.pink, 'square'],
+  ['find', OI.blue, 'diamond'], ['sample', OI.orange, 'plus'], ['fieldwalk', OI.pink, 'square'], ['detect', OI.orange, 'diamond'],
 ];
-// Fieldwalking finds: coloured and shaped by find-type group (as in the QGIS style), with a GPS accuracy ring
+// Fieldwalking and metal detecting finds: coloured and shaped by find-type group (as in the QGIS style), with a GPS accuracy ring
 const FW_SHAPE = { triangle: 'triangle', circle: 'circle', square: 'square', diamond: 'diamond', pentagon: 'circle', star: 'diamond', hexagon: 'square', cross_fill: 'plus' };
 const cvd = () => !!document.documentElement.dataset.cvd;
 let POINT_LAYERS = POINT_LAYERS_STD;
@@ -199,8 +199,8 @@ export async function renderPlan($el, ctx) {
 
   const state = {
     layers: [],
-    // App records with their own GPS point (fieldwalking finds); everything else is positioned by the QGIS / QField layers
-    points: records.filter((r) => !r.deleted && Number.isFinite(r.location?.easting) && Number.isFinite(r.location?.northing) && r.type === 'fieldwalk'),
+    // App records with their own GPS point (fieldwalking and metal detecting finds); everything else is positioned by the QGIS / QField layers
+    points: records.filter((r) => !r.deleted && Number.isFinite(r.location?.easting) && Number.isFinite(r.location?.northing) && (r.type === 'fieldwalk' || r.type === 'detect')),
     // Walked routes (fieldwalking): everyone's, drawn as strips the look width each side
     walks: records.filter((r) => !r.deleted && r.type === 'walk' && r.track?.segs?.some((sg) => sg.length > 1)),
     show: { ...Object.fromEntries(POINT_LAYERS.map(([t]) => ['rec:' + t, t !== 'photo'])), 'rec:walk': true },
@@ -488,8 +488,8 @@ export async function renderPlan($el, ctx) {
         const [sx, sy] = toScreen(r.location.easting, r.location.northing);
         if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue;
         const isSel = sel?.kind === 'rec' && sel.id === r.id;
-        if (t === 'fieldwalk') {
-          const g = fieldwalkGroup(r.findType);
+        if (t === 'fieldwalk' || t === 'detect') {
+          const g = findGroup(t, r.findType);
           const c = g?.colour || colour;
           const acc = r.location.accuracy * k;
           if (acc > 4) dots += `<circle class="acc-ring" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${acc.toFixed(1)}" stroke="${c}"/>`;

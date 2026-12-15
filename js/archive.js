@@ -105,6 +105,7 @@ export const CRM_MAPPING = [
   ['Small find', 'E22 Human-Made Object (E19 Physical Object if natural)', 'found in its context: A7 Embedding; P45 consists of → E57 Material; P2 has type → E55 (FISH object URI)', 'check A7 properties'],
   ['Bulk find', 'E19 Physical Object (an assemblage)', 'P57 has number of parts (count); P43 has dimension → E54 (weight, g); P45 consists of → E57 Material', ''],
   ['Fieldwalking find', 'E22 Human-Made Object', 'found by CRMsci S19 Encounter Event at an E53 Place (the GPS point)', 'check'],
+  ['Metal detecting find', 'E22 Human-Made Object', 'found by CRMsci S19 Encounter Event at an E53 Place (the GPS point); depth as P43 has dimension → E54 (cm)', 'check'],
   ['Sample', 'CRMsci S13 Sample', 'taken by S2 Sample Taking from the A2 context', 'check S2 properties'],
   ['Photo', 'E38 Image (carried by the digital file)', 'P138 represents / P62 depicts → the units shown; P2 has type → facing', ''],
   ['Drawing (and sheet scan)', 'E31 Document + E36 Visual Item', 'P70 documents → the units drawn; scan as E38 Image', ''],

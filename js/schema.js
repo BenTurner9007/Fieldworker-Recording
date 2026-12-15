@@ -93,6 +93,30 @@ export const FIELDWALK_GROUPS = [
 export const FIELDWALK_TYPES = FIELDWALK_GROUPS.flatMap((g) => g.types);
 export const fieldwalkGroup = (t) => FIELDWALK_GROUPS.find((g) => g.types.includes(t));
 
+// Metal detecting find types (FISH Archaeological Objects Thesaurus terms, in sentence
+// case), grouped by what they were for. The groups set each type's colour and marker
+// shape on the Site plan and in the QGIS style (tools/make-fieldwalking.mjs →
+// supabase/metal-detecting.sql). CHECK against the current FISH thesaurus before relying
+// on them; edit here, then re-run the tool so QGIS gets matching categories.
+export const DETECT_GROUPS = [
+  { group: 'Coins & tokens', colour: '#e69f00', shape: 'circle', types: ['Coin', 'Token', 'Jetton', 'Coin weight'] },
+  { group: 'Dress & personal', colour: '#cc79a7', shape: 'diamond',
+    types: ['Brooch', 'Buckle', 'Buckle plate', 'Strap end', 'Belt fitting', 'Button', 'Hooked tag', 'Dress pin', 'Aglet', 'Finger ring', 'Bracelet', 'Cufflink', 'Thimble'] },
+  { group: 'Trade & seals', colour: '#0072b2', shape: 'square', types: ['Weight', 'Steelyard weight', 'Seal matrix', 'Bale seal', 'Spindle whorl'] },
+  { group: 'Horse equipment', colour: '#8c6d46', shape: 'pentagon', types: ['Horseshoe', 'Harness fitting', 'Harness pendant', 'Stirrup', 'Spur', 'Bit'] },
+  { group: 'Weapons & ammunition', colour: '#d55e00', shape: 'triangle', types: ['Musket ball', 'Pistol ball', 'Bullet', 'Cartridge case', 'Arrowhead', 'Spearhead'] },
+  { group: 'Tools & household', colour: '#009e73', shape: 'hexagon', types: ['Knife', 'Key', 'Padlock', 'Vessel', 'Spoon', 'Axehead'] },
+  { group: 'Fittings', colour: '#56b4e9', shape: 'star', types: ['Mount', 'Stud', 'Book clasp', 'Hinge', 'Nail'] },
+  { group: 'Casting waste & scrap', colour: '#111111', shape: 'cross_fill', types: ['Casting waste', 'Lead waste', 'Scrap'] },
+  { group: 'Other', colour: '#999999', shape: 'circle', types: ['Toy', 'Unidentified object', 'Other (describe)'] },
+];
+export const DETECT_TYPES = DETECT_GROUPS.flatMap((g) => g.types);
+export const detectGroup = (t) => DETECT_GROUPS.find((g) => g.types.includes(t));
+/** Find types coloured on the Site plan by group: fieldwalking and metal detecting finds */
+export const findGroup = (type, t) => (type === 'detect' ? detectGroup(t) : type === 'fieldwalk' ? fieldwalkGroup(t) : null);
+/** Project types that walk the ground logging a GPS route (fieldwalking, metal detecting) */
+export const WALKED_PROJECTS = ['Fieldwalking', 'Metal detecting'];
+
 export const TYPES = {
   trench: {
     label: 'Trench',
@@ -290,6 +314,54 @@ export const TYPES = {
     ],
   },
 
+  // Metal detecting: one point per find, position from the phone's GPS, tagged with the
+  // walk (detecting route) in progress. Only shown when the project type is Metal detecting.
+  detect: {
+    label: 'Metal detecting find',
+    plural: 'Metal detecting finds',
+    view: 'fw_metal_detecting_finds',
+    prefix: 'MD',
+    startNumber: 1,
+    blockSize: 100,
+    projectTypes: ['Metal detecting'],
+    hasImages: true,
+    imagesLabel: 'Photos (in situ and the find)',
+    summary: (r) => [r.findType, r.material, r.period, r.quantity > 1 && `× ${r.quantity}`, r.treasure && '⚑ possible Treasure',
+      r.location?.accuracy != null && `± ${Math.round(r.location.accuracy)} m`].filter(Boolean).join(' — '),
+    check: (r) => [
+      !r.location && 'No GPS position: tap “Take position” at the find spot',
+      r.location?.accuracy > 10 && `GPS accuracy is only ± ${Math.round(r.location.accuracy)} m (try again standing still over the hole)`,
+      r.findType === 'Other (describe)' && !(r.description || '').trim() && 'Find type is “Other”: say what it is in the description',
+      r.horizon === 'Subsoil / below topsoil' && 'Found below the topsoil: this may be in situ archaeology. Stop digging there and tell the supervisor',
+      r.treasure && !r.flo && 'Possible Treasure: it must be reported to the coroner within 14 days, usually through the Finds Liaison Officer',
+      r.depth > 30 && !r.horizon && 'Found deeper than 30 cm: say which layer it came from',
+    ].filter(Boolean),
+    fields: [
+      { key: 'findType', label: 'Find type', type: 'select', required: true, options: DETECT_TYPES,
+        groups: DETECT_GROUPS.map((g) => [g.group, g.types]) },
+      { key: 'material', label: 'Material', type: 'select', required: true,
+        options: ['Copper alloy', 'Lead / lead alloy', 'Iron', 'Silver', 'Gold', 'Pewter / tin alloy', 'Zinc', 'Aluminium', 'Mixed metals', 'Other'] },
+      { key: 'quantity', label: 'Quantity', type: 'number', required: true, hint: '1' },
+      { key: 'period', label: 'Period (field ID)', type: 'text', list: 'period-list' },
+      { key: 'description', label: 'Description', type: 'textarea', wide: true, hint: 'e.g. cut halfpenny, Edward I; D-shaped buckle frame, cast' },
+      { key: 'location', label: 'Position (GPS)', type: 'gps', hint: 'Taken automatically. Stand over the hole until it settles, ideally ± 5 m or better.' },
+      { key: 'area', label: 'Field / area', type: 'text', list: 'area-list', hint: 'Filled in from the survey areas in QGIS' },
+      { key: 'depth', label: 'Depth (cm)', type: 'number', hint: 'Below the ground surface', section: 'Find spot' },
+      { key: 'horizon', label: 'Found in', type: 'select', options: ['On the surface', 'Topsoil / ploughsoil', 'Subsoil / below topsoil', 'Spoil heap', 'Unknown'] },
+      { key: 'signal', label: 'Detector signal', type: 'text', hint: 'e.g. VDI 78, strong and repeatable' },
+      { key: 'completeness', label: 'Completeness', type: 'select', options: ['Complete', 'Nearly complete', 'Fragment'] },
+      { key: 'condition', label: 'Condition', type: 'select', options: ['Good', 'Worn', 'Corroded', 'Heavily corroded', 'Damaged by cultivation'] },
+      { key: 'kept', label: 'What happened to it', type: 'select', wide: true,
+        options: ['Kept, bagged and labelled', 'Recorded and discarded (modern)', 'Left in situ', 'Returned to the landowner'] },
+      { key: 'treasure', label: '⚑ Possible Treasure (Treasure Act 1996)', type: 'checkbox', wide: true, section: 'Reporting' },
+      { key: 'flo', label: 'Reported to the Finds Liaison Officer', type: 'checkbox' },
+      { key: 'pasId', label: 'PAS record ID', type: 'text', hint: 'e.g. LEIC-123ABC' },
+      { key: 'recorder', label: 'Found by', type: 'text', hint: 'Initials' },
+      common.date,
+      { key: 'walkId', label: 'Walk', type: 'text', hidden: true },
+    ],
+  },
+
   // Walked routes: logged by the phone's GPS (js/walk.js). Started from the Records
   // page, not from a form; the form shows the route and takes notes.
   walk: {
@@ -301,7 +373,7 @@ export const TYPES = {
     noNumber: true,
     noNew: true, // started with "Start walk", not a blank form
     blockSize: 0,
-    projectTypes: ['Fieldwalking'],
+    projectTypes: WALKED_PROJECTS,
     name: (r) => `${r.number} · ${niceDate(r.date)}`,
     sort: (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.startTime || '').localeCompare(String(a.startTime || '')),
     summary: (r) => [r.active && '● in progress', r.recorder, r.startTime && `${r.startTime}${r.endTime ? `–${r.endTime}` : ''}`, walkLength(r.track)].filter(Boolean).join(' — '),
@@ -311,6 +383,11 @@ export const TYPES = {
       { key: 'date', label: 'Date', type: 'date', required: true },
       { key: 'startTime', label: 'Started', type: 'time' },
       { key: 'endTime', label: 'Finished', type: 'time' },
+      // Metal detecting walks: the detector and how it was set up (set by js/walk.js from the project type)
+      { key: 'survey', label: 'Survey', type: 'text', hidden: true },
+      { key: 'detector', label: 'Detector (make and model)', type: 'text', hint: 'e.g. XP Deus II', showIf: (r) => r.survey === 'detecting' },
+      { key: 'coil', label: 'Search coil', type: 'text', hint: 'e.g. 28 cm round', showIf: (r) => r.survey === 'detecting' },
+      { key: 'settings', label: 'Mode / discrimination', type: 'text', wide: true, hint: 'e.g. all metal; iron discriminated out', showIf: (r) => r.survey === 'detecting' },
       { key: 'notes', label: 'Notes', type: 'textarea', wide: true, hint: 'e.g. stopped early for rain; skirted the wet corner' },
     ],
   },
@@ -471,7 +548,7 @@ export const TYPES = {
     plural: 'Walk conditions',
     view: 'fw_walk_conditions',
     group: 'site',
-    projectTypes: ['Fieldwalking'],
+    projectTypes: WALKED_PROJECTS,
     prefix: '',
     startNumber: 1,
     noNumber: true,
@@ -492,6 +569,9 @@ export const TYPES = {
       { key: 'light', label: 'Light', type: 'select', wide: true, options: ['Bright sun', 'Bright overcast', 'Dull overcast', 'Low sun', 'Poor / dusk'] },
       { key: 'visibility', label: 'Surface visible (%)', type: 'number', hint: 'e.g. 80' },
       { key: 'weather', label: 'Weather', type: 'select', options: ['Dry', 'Sunny', 'Overcast', 'Showers', 'Heavy rain', 'Windy', 'Frost / snow'] },
+      { key: 'interference', label: 'Detector interference', type: 'text', wide: true, hint: 'Metal detecting: e.g. power line along the north edge; scrap near the gate',
+        showIf: (r) => r.survey === 'detecting' },
+      { key: 'survey', label: 'Survey', type: 'text', hidden: true },
       { key: 'notes', label: 'Notes', type: 'textarea', wide: true, hint: 'e.g. rain overnight washed the surface; low sun from the south-west; headland not walked' },
     ],
   },
@@ -558,6 +638,7 @@ export function staffTotals(r) {
 // projects (records already made stay in the project and its exports' backup).
 export const PROJECT_REGISTERS = {
   Fieldwalking: ['fieldwalk', 'walk', 'conditions', 'diary', 'staff'],
+  'Metal detecting': ['detect', 'walk', 'conditions', 'diary', 'staff'],
 };
 
 // Licences offered for a project's data. The URI goes into the deposit pack's metadata.
@@ -573,14 +654,14 @@ export const PROJECT_FIELDS = [
   { key: 'name', label: 'Site name', type: 'text', required: true, wide: true },
   { key: 'client', label: 'Client', type: 'text' },
   { key: 'projectType', label: 'Project type', type: 'select',
-    options: ['Evaluation', 'Excavation', 'Strip, map & sample', 'Watching brief', 'Test pitting', 'Fieldwalking', 'Building recording', 'Other'] },
+    options: ['Evaluation', 'Excavation', 'Strip, map & sample', 'Watching brief', 'Test pitting', 'Fieldwalking', 'Metal detecting', 'Building recording', 'Other'] },
   { key: 'ngr', label: 'Central NGR', type: 'text', hint: 'e.g. SP 12345 67890' },
   { key: 'her', label: 'HER / Planning ref.', type: 'text' },
   { key: 'naturalContext', label: 'Natural substrate context no.', type: 'text', hint: 'e.g. 1000 — survey levels outside any feature get this number' },
   { key: 'supervisor', label: 'Site supervisor', type: 'text' },
   { key: 'startDate', label: 'Start date', type: 'date' },
-  { key: 'lookWidth', label: 'Look width each side (m)', type: 'number', hint: '1',
-    showIf: (p) => p.projectType === 'Fieldwalking' },
+  { key: 'lookWidth', label: 'Look / sweep width each side (m)', type: 'number', hint: '1 (metal detecting: half the width of a sweep)',
+    showIf: (p) => WALKED_PROJECTS.includes(p.projectType) },
   // Archive and reuse (FAIR): carried into the ADS deposit pack and the ZIP exports
   { key: 'oasisId', label: 'OASIS ID', type: 'text', hint: 'e.g. yourorg1-123456' },
   { key: 'rightsHolder', label: 'Rights holder', type: 'text', hint: 'Organisation that owns the copyright' },

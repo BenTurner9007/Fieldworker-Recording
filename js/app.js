@@ -471,7 +471,7 @@ async function emailNote(project, type, record, pics) {
   d.showModal();
 }
 
-// ---------- Walked routes (fieldwalking) ----------
+// ---------- Walked routes (fieldwalking and metal detecting) ----------
 function walkPanel(project) {
   const w = walk.activeWalk();
   const here = w && w.projectId === project.id;
@@ -1307,6 +1307,7 @@ async function viewRecord(pid, type, rid) {
   const record = isNew
     ? { id: uid(), projectId: pid, type, number: issue.n, recorder, date: today(), relationships: [], ...(def.runField ? { [def.runField]: run } : {}),
         ...(type === 'note' ? { time: new Date().toTimeString().slice(0, 5) } : {}),
+        ...(type === 'conditions' && project.projectType === 'Metal detecting' ? { survey: 'detecting' } : {}),
         ...(def.fields.some((f) => f.key === 'site') ? { site: [project.siteCode, project.name].filter(Boolean).join(' — ') } : {}) }
     : await db.get('records', rid);
   if (!record || record.deleted) return notFound();
@@ -1546,11 +1547,12 @@ async function viewRecord(pid, type, rid) {
   if (type === 'photo' || type === 'drawing') contextPicker(form, contexts);
   // GPS position (fieldwalking finds): starts by itself on a new record
   if (def.fields.some((f) => f.type === 'gps')) attachGPS(form, def.fields, isNew);
-  // Fieldwalking: tag a new find with the walk in progress, and fill in the field / area
-  // from the fieldwalking areas drawn in QGIS (until the recorder types their own)
-  if (type === 'fieldwalk' || type === 'conditions') {
+  // Fieldwalking and metal detecting: tag a new find with the walk in progress, and fill in
+  // the field / area from the fieldwalking areas drawn in QGIS (until the recorder types their own)
+  const walkedFind = type === 'fieldwalk' || type === 'detect';
+  if (walkedFind || type === 'conditions') {
     const w = walk.activeWalk();
-    if (isNew && type === 'fieldwalk' && w?.projectId === pid && field(form, 'walkId')) field(form, 'walkId').value = w.id;
+    if (isNew && walkedFind && w?.projectId === pid && field(form, 'walkId')) field(form, 'walkId').value = w.id;
     const $area = field(form, 'area');
     let typed = !isNew || !!$area?.value;
     $area?.addEventListener('input', () => { typed = true; });
@@ -1559,7 +1561,7 @@ async function viewRecord(pid, type, rid) {
       const a = await fieldwalkAreaAt(project, e, n);
       if (a && !typed) $area.value = a;
     };
-    if (type === 'fieldwalk') form.addEventListener('change', (ev) => {
+    if (walkedFind) form.addEventListener('change', (ev) => {
       if (ev.target.name !== 'location') return;
       try { const p = JSON.parse(ev.target.value || 'null'); if (p) fill(p.easting, p.northing); } catch {}
     });
@@ -1653,7 +1655,7 @@ async function viewRecord(pid, type, rid) {
       const frags = v('count') ? `x${v('count')}` : '';
       const day = /^\d{4}-\d{2}-\d{2}$/.test(v('date')) ? v('date').split('-').reverse().join('/') : v('date');
       if (type === 'bulk') rows.push([[cno, 'context'], [v('material'), 'finds type']], [[frags, 'count'], [day, 'date']]);
-      if (type === 'fieldwalk') {
+      if (type === 'fieldwalk' || type === 'detect') {
         // Site code and field; the find number; the grid position (backup if the record and bag get parted)
         let pos = null;
         try { pos = JSON.parse(v('location') || 'null'); } catch {}
@@ -2066,7 +2068,7 @@ async function viewRecord(pid, type, rid) {
 }
 
 // Record types that go in a labelled finds bag or sample tub
-const BAG_TYPES = ['bulk', 'find', 'sample', 'fieldwalk'];
+const BAG_TYPES = ['bulk', 'find', 'sample', 'fieldwalk', 'detect'];
 // "SF12", "12", "[1000]" and "(1001)" match 12, 1000 and 1001: brackets are the [cut] / (deposit) convention
 const bareNo = (v) => String(v ?? '').trim().replace(/^[[(]\s*|\s*[\])]$/g, '').replace(/^[A-Za-z]+\s*/, '').toLowerCase();
 
