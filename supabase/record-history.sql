@@ -103,8 +103,11 @@ create policy "team can read history" on public.fw_record_changes
   for select to authenticated using (public.fw_is_member() and (type <> 'staff' or public.fw_is_supervisor()));
 
 -- Export view: one row per changed field, easy to filter in Excel or QGIS
-create or replace view public.fw_change_history with (security_invoker = true) as
-select c.id as change_id, p.site_code, c.type as register, c.number as record_no, c.record_id, c.action,
+-- QGIS uses a view's first column as its row ID and refuses the layer if it repeats, so each
+-- view that has several rows per record starts with a unique fid.
+drop view if exists public.fw_change_history;
+create view public.fw_change_history with (security_invoker = true) as
+select (row_number() over (order by c.id, f.key))::int as fid, c.id as change_id, p.site_code, c.type as register, c.number as record_no, c.record_id, c.action,
        c.edited_by, c.edited_at, c.synced_by, c.synced_at, c.replaced_by, c.replaced_at,
        f.key as field, f.value ->> 'from' as value_from, f.value ->> 'to' as value_to
   from public.fw_record_changes c

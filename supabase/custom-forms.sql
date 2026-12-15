@@ -74,8 +74,12 @@ from public.fw_records r
 join public.fw_custom_forms f on f.project_id = r.project_id and f.form_code = r.type
 where r.type ~ '^cf[a-z]{8}$' and not r.deleted;
 
-create or replace view public.fw_custom_values with (security_invoker = true) as
+-- QGIS uses a view's first column as its row ID and refuses the layer if it repeats, so each
+-- view that has several rows per record starts with a unique fid.
+drop view if exists public.fw_custom_values;
+create view public.fw_custom_values with (security_invoker = true) as
 select
+  (row_number() over (order by r.id, fld.pos))::int as fid,
   r.id                                    as record_id,
   r.project_id,
   r.site_code,

@@ -73,23 +73,27 @@ where r.type = 'staff' and not r.deleted and not p.deleted;
 grant select on public.fw_staff_log to authenticated;
 
 -- Staff attendance: one row per person per day (for timesheets and totals)
-create or replace view public.fw_staff_attendance with (security_invoker = true) as
+-- QGIS uses a view's first column as its row ID and refuses the layer if it repeats, so each
+-- view that has several rows per record starts with a unique fid.
+drop view if exists public.fw_staff_attendance;
+create view public.fw_staff_attendance with (security_invoker = true) as
 select
+  (row_number() over (order by r.id, s.ord))::int as fid,
   r.id as log_id,
   p.site_code,
   nullif(r.data ->> 'date', '')::date as log_date,
   nullif(r.data ->> 'recorder', '') as supervisor,
-  s ->> 'name' as name,
-  nullif(s ->> 'role', '') as role,
-  nullif(s ->> 'in', '') as time_in,
-  nullif(s ->> 'out', '') as time_out,
-  case when nullif(s ->> 'in', '') is not null and nullif(s ->> 'out', '') is not null
-            and (s ->> 'out')::time > (s ->> 'in')::time
-       then round(greatest(0, extract(epoch from ((s ->> 'out')::time - (s ->> 'in')::time)) / 3600
+  s.v ->> 'name' as name,
+  nullif(s.v ->> 'role', '') as role,
+  nullif(s.v ->> 'in', '') as time_in,
+  nullif(s.v ->> 'out', '') as time_out,
+  case when nullif(s.v ->> 'in', '') is not null and nullif(s.v ->> 'out', '') is not null
+            and (s.v ->> 'out')::time > (s.v ->> 'in')::time
+       then round(greatest(0, extract(epoch from ((s.v ->> 'out')::time - (s.v ->> 'in')::time)) / 3600
             - coalesce(nullif(r.data ->> 'breakMins', '')::numeric, 0) / 60)::numeric, 2) end as hours,
-  nullif(s ->> 'notes', '') as notes
+  nullif(s.v ->> 'notes', '') as notes
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
-cross join lateral jsonb_array_elements(coalesce(r.data -> 'staff', '[]'::jsonb)) s
-where r.type = 'staff' and not r.deleted and not p.deleted and nullif(s ->> 'name', '') is not null;
+cross join lateral jsonb_array_elements(coalesce(r.data -> 'staff', '[]'::jsonb)) with ordinality as s(v, ord)
+where r.type = 'staff' and not r.deleted and not p.deleted and nullif(s.v ->> 'name', '') is not null;
 grant select on public.fw_staff_attendance to authenticated;

@@ -41,11 +41,19 @@ const sql = `-- OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Iden
 -- Inclusion parts are worked out when a context is saved: contexts saved before this
 -- version appear once they are next saved (the deposit pack reads them from the words).
 
-create or replace view public.fw_vocab_terms with (security_invoker = true) as
-${parts.join('\nunion all\n')};
+-- QGIS uses a view's first column as its row ID and refuses the layer if it repeats, so each
+-- view that has several rows per record starts with a unique fid.
+-- (Dropping fw_vocab_terms also drops fw_context_research and fw_find_periods: made again below.)
+drop view if exists public.fw_vocab_terms, public.fw_context_inclusions, public.fw_context_observations cascade;
 
-create or replace view public.fw_context_inclusions with (security_invoker = true) as
+create view public.fw_vocab_terms with (security_invoker = true) as
+select (row_number() over ())::int as fid, t.* from (
+${parts.join('\nunion all\n')}
+) t;
+
+create view public.fw_context_inclusions with (security_invoker = true) as
 select
+  (row_number() over (order by r.id, i.ord))::int as fid,
   r.id as context_id,
   p.site_code,
   r.number as context,
@@ -60,15 +68,16 @@ join public.fw_projects p on p.id = r.project_id
 cross join lateral jsonb_array_elements(case when jsonb_typeof(r.data -> 'inclusionParts') = 'array' then r.data -> 'inclusionParts' else '[]'::jsonb end) with ordinality as i(x, ord)
 where r.type = 'context' and not r.deleted and not p.deleted;
 
-create or replace view public.fw_context_observations with (security_invoker = true) as
+create view public.fw_context_observations with (security_invoker = true) as
 select
+  (row_number() over (order by r.id, o.ord))::int as fid,
   r.id as context_id,
   p.site_code,
   r.number as context,
   o.value as observation
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
-cross join lateral jsonb_array_elements_text(case when jsonb_typeof(r.data -> 'observations') = 'array' then r.data -> 'observations' else '[]'::jsonb end) as o(value)
+cross join lateral jsonb_array_elements_text(case when jsonb_typeof(r.data -> 'observations') = 'array' then r.data -> 'observations' else '[]'::jsonb end) with ordinality as o(value, ord)
 where r.type = 'context' and not r.deleted and not p.deleted;
 
 create or replace view public.fw_context_research with (security_invoker = true) as

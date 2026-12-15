@@ -80,13 +80,14 @@ sql += `
 drop view if exists public.fw_relationships;
 create view public.fw_relationships with (security_invoker = true) as
 select
+  (row_number() over (order by r.id, x.ord))::int as fid, -- QGIS needs a unique first column
   p.site_code,
   r.number as context,
-  case x ->> 'rel' ${relLabels} else x ->> 'rel' end as relationship,
-  x ->> 'target' as other_context
+  case x.v ->> 'rel' ${relLabels} else x.v ->> 'rel' end as relationship,
+  x.v ->> 'target' as other_context
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
-cross join lateral jsonb_array_elements(coalesce(r.data -> 'relationships', '[]'::jsonb)) x
+cross join lateral jsonb_array_elements(coalesce(r.data -> 'relationships', '[]'::jsonb)) with ordinality as x(v, ord)
 where r.type = 'context' and not r.deleted and not p.deleted;
 grant select on public.fw_relationships to authenticated;
 `;

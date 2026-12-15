@@ -14,7 +14,13 @@
 -- Inclusion parts are worked out when a context is saved: contexts saved before this
 -- version appear once they are next saved (the deposit pack reads them from the words).
 
-create or replace view public.fw_vocab_terms with (security_invoker = true) as
+-- QGIS uses a view's first column as its row ID and refuses the layer if it repeats, so each
+-- view that has several rows per record starts with a unique fid.
+-- (Dropping fw_vocab_terms also drops fw_context_research and fw_find_periods: made again below.)
+drop view if exists public.fw_vocab_terms, public.fw_context_inclusions, public.fw_context_observations cascade;
+
+create view public.fw_vocab_terms with (security_invoker = true) as
+select (row_number() over ())::int as fid, t.* from (
 select 'period-list'::text as list, 'Historic England Periods List'::text as thesaurus, 'http://purl.org/heritagedata/schemes/eh_period'::text as thesaurus_uri, u.term, u.start_year, u.end_year, u.concept_uri
 from unnest(
   array['Prehistoric', 'Palaeolithic', 'Mesolithic', 'Neolithic', 'Early Neolithic', 'Middle Neolithic', 'Late Neolithic', 'Bronze Age', 'Early Bronze Age', 'Middle Bronze Age', 'Late Bronze Age', 'Iron Age', 'Early Iron Age', 'Middle Iron Age', 'Late Iron Age', 'Roman', 'Early Medieval', 'Medieval', 'Post Medieval', 'Modern', 'Unknown']::text[],
@@ -37,10 +43,12 @@ from unnest(
   array_fill(null::int, array[43]),
   array_fill(null::int, array[43]),
   array_fill(null::text, array[43])
-) as u(term, start_year, end_year, concept_uri);
+) as u(term, start_year, end_year, concept_uri)
+) t;
 
-create or replace view public.fw_context_inclusions with (security_invoker = true) as
+create view public.fw_context_inclusions with (security_invoker = true) as
 select
+  (row_number() over (order by r.id, i.ord))::int as fid,
   r.id as context_id,
   p.site_code,
   r.number as context,
@@ -55,15 +63,16 @@ join public.fw_projects p on p.id = r.project_id
 cross join lateral jsonb_array_elements(case when jsonb_typeof(r.data -> 'inclusionParts') = 'array' then r.data -> 'inclusionParts' else '[]'::jsonb end) with ordinality as i(x, ord)
 where r.type = 'context' and not r.deleted and not p.deleted;
 
-create or replace view public.fw_context_observations with (security_invoker = true) as
+create view public.fw_context_observations with (security_invoker = true) as
 select
+  (row_number() over (order by r.id, o.ord))::int as fid,
   r.id as context_id,
   p.site_code,
   r.number as context,
   o.value as observation
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
-cross join lateral jsonb_array_elements_text(case when jsonb_typeof(r.data -> 'observations') = 'array' then r.data -> 'observations' else '[]'::jsonb end) as o(value)
+cross join lateral jsonb_array_elements_text(case when jsonb_typeof(r.data -> 'observations') = 'array' then r.data -> 'observations' else '[]'::jsonb end) with ordinality as o(value, ord)
 where r.type = 'context' and not r.deleted and not p.deleted;
 
 create or replace view public.fw_context_research with (security_invoker = true) as
