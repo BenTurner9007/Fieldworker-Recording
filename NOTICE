@@ -20,6 +20,11 @@ Third-party components (used under their own licences, which are kept with them)
 
 - supabase-js (js/vendor/supabase.js): MIT licence, Copyright (c) Supabase.
   https://github.com/supabase/supabase-js/blob/master/LICENSE
+- Background map (js/basemap.js): map data © OpenStreetMap contributors,
+  available under the Open Database Licence (ODbL 1.0):
+  https://www.openstreetmap.org/copyright. Tiles are fetched at run time from
+  tile.openstreetmap.org under the OSMF tile usage policy; none are included
+  in this repository.
 - Period terms in js/schema.js are drawn from the FISH Periods thesaurus
   (Historic England / Forum on Information Standards in Heritage). Check the
   current FISH terms of use and attribution before redistributing.

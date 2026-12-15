@@ -784,3 +784,29 @@ Other points:
   - `fieldwalking.sql` (regenerated) appends `survey`, `detector`, `search_coil` and `detector_settings` to `fw_walks`, and `survey` and `detector` to `gis.walked_routes`. It appends `detector_interference` to `fw_walk_conditions`, and counts `detect` finds in `walked_routes.finds` and the area coverage.
   - The generator was first brought back in line with the hand-made security-hardening edit to `fw_fieldwalk_area()`.
   - Tested on a local PostGIS database: it upgrades from the previous `fieldwalking.sql`, re-runs cleanly, and the views return the expected rows.
+
+### OpenStreetMap background (v81, `js/basemap.js`)
+
+- **Maps covered:** both maps are `renderPlan()` (the Site plan and the trench map). `basemapSVG()` converts the screen corners to WGS84 with `bngToWgs84()`, a Newton inverse of `wgs84ToBNG`.
+- **Tiles:** it picks the zoom where a tile pixel is about a screen pixel (at most z19), with a cap of 64 tiles. Each tile is an `<image>` with `matrix()` mapping the unit square onto where three of its corners land in BNG, which takes care of grid convergence. The worst error tested is 0.001 px.
+- **Toggle:** localStorage `fr:basemap` (on unless `off`), set from the Layers & find chip or the More switch.
+- **Snapshots:** an SVG drawn as an image can't load external tiles, so `drawBasemapOnCanvas()` draws them onto the canvas (`crossOrigin = anonymous`). The attribution is printed on.
+- **CSP and caching:** `img-src` allows `https://tile.openstreetmap.org`. The service worker ignores cross-origin requests, so tiles are never kept for offline use.
+- **Accuracy:** the Helmert WGS84 → BNG conversion (about 5 m) and OSM's own accuracy mean the background can sit a few metres off surveyed layers.
+
+### Change history (v82, `js/history.js`, `supabase/record-history.sql`)
+
+- **On the phone:**
+  - `logChanges()` runs in the form's `save()` (with the number as it will be saved) and in the CSV import.
+  - It appends `{ at, by, created?, changes: [[key, from, to]] }` to `record.changeLog`, keeping at most 200 entries.
+  - Values are compared as short text via `valueText()`. `SKIP` leaves out housekeeping, `interpretationHistory`, `track`, `active` and `pics`.
+  - A save with no differences adds nothing.
+- **On the form:** `historyHTML()` sits above the save bar. Opening it with cloud on loads `sync.recordChanges(id)` into `#db-history` (`dbHistoryHTML()`, which flags not-applied edits and replaced versions).
+- **Database:**
+  - `fw_record_changes` is filled by the security-definer BEFORE trigger `fw_records_audit`. It sorts before `fw_records_write`, so an older edit that `fw_on_write` drops is still logged as `not applied`.
+  - The upsert's BEFORE INSERT is skipped for ids already present.
+  - It compares top-level `data` keys by their text (`fw_change_text`) and the number column. Identical re-uploads are not logged.
+  - RLS allows select for members (the staff log for supervisors only). There are no write rights for app roles.
+  - `fw_change_history` is the per-field export view.
+  - Tested on local PostGIS: create, re-upload, another user's edit, a late older edit (`not applied`, newer data kept), delete, a re-run, RLS.
+- **Exports:** More → Export → Change history (CSV), and `data/change_history.csv` plus its dictionary rows in the deposit pack (with the email domain removed).
