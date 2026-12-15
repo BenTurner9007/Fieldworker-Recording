@@ -245,6 +245,10 @@ begin
   end if;
   -- QGIS styles: each linked layer gets its base layer's style
   if to_regclass('public.layer_styles') is not null then perform gis.fw_copy_linked_styles(); end if;
+  -- Plain-English descriptions for the QGIS Browser tooltips (layer-descriptions.sql)
+  if to_regprocedure('gis.fw_describe_layers()') is not null then
+    begin perform gis.fw_describe_layers(); exception when others then null; end;
+  end if;
   return array_to_string(built, E'\n');
 end
 $fn$;
