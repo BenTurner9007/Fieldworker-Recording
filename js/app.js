@@ -14,6 +14,7 @@ import { checkMatrix } from './matrix.js';
 import { IMPORTABLE, csvTemplate, planImport, mergeRow } from './import.js';
 import * as blocks from './numbers.js';
 import { renderPlan, layerLabel } from './plan.js';
+import { basemapOn, setBasemap } from './basemap.js';
 import { depositPack, archiveTypes } from './archive.js';
 import * as sync from './sync.js';
 import * as cforms from './custom-forms.js';
@@ -605,6 +606,8 @@ function renderMore($el, project, counts, records = []) {
             .map(([v, l]) => `<option value="${v}"${cvdMode() === v ? ' selected' : ''}>${l}</option>`).join('')}
         </select>
         <small class="muted">Safer colours for warnings and the Site plan, with shapes and line patterns so colour isn’t the only clue. This phone only.</small></div>
+      <label class="field check"><input type="checkbox" id="osm-base" ${basemapOn() ? 'checked' : ''}> 🗺 OpenStreetMap background on the maps
+        <small class="muted">Streets, fields and buildings under the Site plan and trench maps. Needs signal; map data © OpenStreetMap contributors. This phone only.</small></label>
       ${cloud.enabled ? '<a class="btn" href="#/team">👥 Team &amp; account</a>' : ''}
       <a class="btn" href="#/">⌂ All projects</a>
     </div>
@@ -621,6 +624,7 @@ function renderMore($el, project, counts, records = []) {
     <p class="muted copyright">OpenTrowel · © 2026 Ben Turner · Free software under the <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GNU GPL v3</a> or later · <a href="https://github.com/BenTurner9007/Fieldworker-Recording" target="_blank" rel="noopener">Source code</a></p>`;
   document.getElementById('sun-mode').onchange = (e) => setSunMode(e.target.checked);
   document.getElementById('cvd-mode').onchange = (e) => setCvdMode(e.target.value);
+  document.getElementById('osm-base').onchange = (e) => { setBasemap(e.target.checked); toast(e.target.checked ? 'Map background on' : 'Map background off'); };
   renderColours(document.getElementById('colours'));
   renderBlocks(document.getElementById('blocks'), project);
   renderFormsPanel(document.getElementById('custom-forms'), project, counts);

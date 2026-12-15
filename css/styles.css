@@ -388,6 +388,9 @@ body.fullmap .plan-wrap.full .plan { border: 0; border-radius: 0; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; }
 .plan-info { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 4; max-height: 50%; overflow: auto; border-radius: var(--radius); }
 .plan-info:empty { display: none; }
+.plan-attrib { position: absolute; right: 4px; bottom: 4px; z-index: 2; font-size: 11px; line-height: 1.4; padding: 1px 6px;
+  border-radius: 4px; background: rgba(255, 255, 255, 0.85); color: #222; text-decoration: none; }
+.plan-attrib[hidden] { display: none; }
 .plan-info > .panel { margin: 0; position: relative; box-shadow: 0 6px 20px rgb(0 0 0 / .28); }
 .plan-info > .panel > h3 { padding-right: 48px; }
 .info-close {

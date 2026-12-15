@@ -7,6 +7,7 @@ import { TYPES, recName, bulkSurveyType, bulkMaterialFor, findGroup } from './sc
 import { wgs84ToBNG } from './osgb.js';
 import * as sync from './sync.js';
 import * as walk from './walk.js';
+import { basemapOn, setBasemap, basemapSVG, drawBasemapOnCanvas, ATTRIBUTION, COPYRIGHT_URL } from './basemap.js';
 import { shapeFields, recordNo } from './shape-fields.js';
 import { symbolFor, drawSymbol, styleColour, mainColour, evalLabel, drawLabel } from './qgis-style.js';
 
@@ -278,9 +279,11 @@ export async function renderPlan($el, ctx) {
         <div class="row wrap plan-buttons">
           <button type="button" class="btn" id="plan-refresh" ${ctx.cloud ? '' : 'hidden'}>↻ Update layers</button>
           <label class="chip on" id="plan-qgis-chip" hidden><input type="checkbox" id="plan-qgis" checked>QGIS styles</label>
+          <label class="chip${basemapOn() ? ' on' : ''}" id="plan-osm-chip"><input type="checkbox" id="plan-osm" ${basemapOn() ? 'checked' : ''}>🗺 OpenStreetMap background</label>
         </div>
         <p class="muted plan-status" id="plan-status"></p>
       </div>
+      <a class="plan-attrib" id="plan-attrib" href="${COPYRIGHT_URL}" target="_blank" rel="noopener" ${basemapOn() ? '' : 'hidden'}>${ATTRIBUTION}</a>
       <div class="plan-info" id="plan-info"></div>
     </div>`;
   const $sheet = document.getElementById('plan-sheet');
@@ -517,7 +520,9 @@ export async function renderPlan($el, ctx) {
       <g class="north" transform="translate(${W - 26} 30)"><path d="M0,-16 L8,8 L0,3 L-8,8Z"/><text x="0" y="24" text-anchor="middle">N</text></g>`;
 
     remember();
-    $plan.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">${grid}${swaths}${hl}${shapes}${walkLines}${lines}${far}${dots}${labels}${me}${furniture}</svg>`;
+    // OpenStreetMap tiles underneath everything (js/basemap.js), unless switched off on this phone
+    const base = basemapOn() ? basemapSVG(W, H, k, toMap, toScreen) : '';
+    $plan.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img">${base}${grid}${swaths}${hl}${shapes}${walkLines}${lines}${far}${dots}${labels}${me}${furniture}</svg>`;
   }
 
   // ---------- tap for details ----------
@@ -699,7 +704,8 @@ export async function renderPlan($el, ctx) {
     if (!svg || !state.view) throw new Error('Nothing on the plan to capture yet');
     const W = $plan.clientWidth, H = $plan.clientHeight;
     const copy = svg.cloneNode(true);
-    const from = [svg, ...svg.querySelectorAll('*')], to = [copy, ...copy.querySelectorAll('*')];
+    copy.querySelector('.basemap')?.remove(); // drawn onto the canvas separately (an SVG image can't load them)
+    const from = [svg, ...[...svg.querySelectorAll('*')].filter((el) => !el.closest('.basemap'))], to = [copy, ...copy.querySelectorAll('*')];
     from.forEach((el, i) => {
       const cs = getComputedStyle(el);
       to[i].setAttribute('style', SNAP_PROPS.map((k) => `${k}:${cs.getPropertyValue(k)}`).join(';'));
@@ -718,7 +724,14 @@ export async function renderPlan($el, ctx) {
       const bg = getComputedStyle($plan).backgroundColor;
       g.fillStyle = !bg || /rgba\(0, 0, 0, 0\)|transparent/.test(bg) ? '#ffffff' : bg;
       g.fillRect(0, 0, W, H);
+      const withOSM = await drawBasemapOnCanvas(g, svg);
       g.drawImage(im, 0, 0, W, H);
+      if (withOSM) { // the licence asks for the attribution wherever the map is shown
+        g.font = '11px system-ui, sans-serif'; g.textBaseline = 'bottom';
+        const w = g.measureText(ATTRIBUTION).width + 10;
+        g.fillStyle = 'rgba(255,255,255,0.85)'; g.fillRect(W - w, H - 18, w, 18);
+        g.fillStyle = '#222222'; g.fillText(ATTRIBUTION, W - w + 5, H - 4);
+      }
       g.fillStyle = '#ffffff'; g.fillRect(0, H, W, foot);
       g.fillStyle = '#222222'; g.font = '600 13px system-ui, sans-serif'; g.textBaseline = 'middle';
       const [e0, n1] = toMap(0, 0), [e1, n0] = toMap(W, H);
@@ -1037,6 +1050,13 @@ export async function renderPlan($el, ctx) {
     state.qgis = e.target.checked;
     e.target.closest('.chip').classList.toggle('on', state.qgis);
     applyColours(); drawLayerChips(); draw(); showInfo();
+  };
+  // OpenStreetMap background: on or off for every map on this phone
+  document.getElementById('plan-osm').onchange = (e) => {
+    setBasemap(e.target.checked);
+    e.target.closest('.chip').classList.toggle('on', e.target.checked);
+    document.getElementById('plan-attrib').hidden = !e.target.checked;
+    draw();
   };
   $goto.onchange = () => {
     const key = $goto.value;
