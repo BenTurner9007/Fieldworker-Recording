@@ -1,0 +1,435 @@
+-- OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
+-- Plain-English descriptions of the fields (columns) in every table and view. QGIS shows them
+-- in Layer Properties → Fields (Comment column), as tooltips on the attribute table's column
+-- headers and form labels, and under each layer's Fields in the Browser panel.
+--
+-- gis.fw_describe_fields() looks each column up in the list below:
+--   1. 'table.column' (a description for that one table), then
+--   2. 'column' (the same description wherever the column appears), then
+--   3. for app fields added onto the *_linked layers and print sheets (context_colour,
+--      find_material, sample_volume…): the description of the field without its prefix,
+--      starting "Context:", "Small find:" and so on.
+-- Columns not in the list keep whatever description they had.
+--
+-- It runs from gis.fw_describe_layers() (layer-descriptions.sql), so rebuilt views get their
+-- field descriptions back. Run this file again after editing a description.
+
+create or replace function gis.fw_describe_fields() returns integer
+language plpgsql set search_path = '' as $fn$
+declare
+  d jsonb := (select jsonb_object_agg(k, v) from (values
+    -- ── Appear in most layers ──────────────────────────────────────────────────────
+    ('fid', 'Row number QGIS uses to tell the rows apart. Filled in for you.'),
+    ('id', 'Unique ID that links this row to other tables. Filled in for you: you won''t normally need it.'),
+    ('record_id', 'Unique ID of the app record this row comes from. Filled in for you.'),
+    ('project_id', 'Unique ID of the project (site) this belongs to. Filled in for you.'),
+    ('geom', 'The shape or point on the map (British National Grid).'),
+    ('site_code', 'The site code. On drawn layers it is filled in from the site boundary the shape sits inside.'),
+    ('number', 'The record''s number, as shown in the app.'),
+    ('record_no', 'The record''s number, as shown in the app.'),
+    ('recorder', 'Who recorded it.'),
+    ('record_date', 'The date it was recorded.'),
+    ('record_time', 'The time it was recorded.'),
+    ('description', 'Written description.'),
+    ('notes', 'Any extra notes.'),
+    ('interpretation', 'What the recorder thinks it is.'),
+    ('period', 'Date or period (e.g. Roman, Medieval).'),
+    ('edited_by', 'Who last changed this shape in QGIS or QField. Filled in for you.'),
+    ('edited_at', 'When this shape was last changed in QGIS or QField. Filled in for you.'),
+    ('updated_by', 'Who last saved the record in the app.'),
+    ('updated_at', 'When the record was last saved in the app.'),
+    ('synced_by', 'Who sent this version up from their phone.'),
+    ('synced_at', 'When this version reached the database from a phone.'),
+    ('deleted', 'Yes if the record has been deleted in the app.'),
+    ('survey_date', 'The date the survey was done.'),
+    ('source_layer', 'The CAD layer or file this shape was imported from, if any.'),
+    ('import_note', 'Note made when this was imported.'),
+    ('last_user', 'Who last edited this row.'),
+    ('cad_layer', 'The CAD layer this shape came from, if any.'),
+    ('easting', 'Easting (British National Grid, metres).'),
+    ('northing', 'Northing (British National Grid, metres).'),
+    ('height', 'Height above sea level (m OD).'),
+    ('latitude', 'Latitude (WGS84, as from a phone''s GPS).'),
+    ('longitude', 'Longitude (WGS84, as from a phone''s GPS).'),
+    ('grid_ref', 'Grid reference (British National Grid).'),
+    ('gps_accuracy_m', 'How accurate the phone said its GPS position was, in metres. Smaller is better.'),
+    ('gps_time', 'When the GPS position was taken.'),
+    ('area_m2', 'Area in square metres, worked out from the shape.'),
+    ('length_m', 'Length in metres.'),
+    ('width', 'Width in metres.'),
+    ('depth', 'Depth or thickness in metres.'),
+    ('pictures', 'Photos attached to the record.'),
+
+    -- ── Record numbers that link a shape to the app ───────────────────────────────
+    ('trench_no', 'Trench number. Use the same number as in the app to link the two.'),
+    ('area_no', 'Area number. Use the same number as in the app to link the two.'),
+    ('context_no', 'Context number. Use the same number as in the app to link the two.'),
+    ('feature_no', 'Feature number. Use the same number as in the app to link the two.'),
+    ('intervention_no', 'Intervention (slot or section) number. Use the same number as in the app to link the two.'),
+    ('find_no', 'Find number. Use the same number as in the app to link the two.'),
+    ('sample_no', 'Sample number. Use the same number as in the app to link the two.'),
+    ('drawing_no', 'Drawing number. Use the same number as in the app to link the two. 3.1, 3.2… are points on drawing 3.'),
+    ('walk_no', 'Walk number.'),
+    ('point_no', 'Survey point number.'),
+    ('sheet_no', 'Drawing sheet number.'),
+    ('trench', 'The trench it is in.'),
+    ('area', 'The area of the site it is in.'),
+    ('feature', 'The feature it belongs to.'),
+    ('intervention', 'The intervention (slot or section) it was dug in.'),
+    ('context', 'The context it came from.'),
+    ('contexts', 'The contexts it includes or shows.'),
+
+    -- ── Drawn layers ──────────────────────────────────────────────────────────────
+    ('site_name', 'The site''s name.'),
+    ('plan_type', 'What the line or shape shows (e.g. cut, limit of excavation, hachure).'),
+    ('phase', 'The phase it belongs to.'),
+    ('slope_type', 'Top or bottom of the slope.'),
+    ('level_type', 'What the level was taken on (e.g. ground surface, top of natural, base of feature).'),
+    ('context_from', 'Why the level has this context number: "surveyor" (typed in, never changed automatically) or "auto: …" (worked out from the slots, site plan and matrix; clear context_no to go back to automatic).'),
+    ('finds_type', 'Type of finds (e.g. pottery, bone).'),
+    ('bag_count', 'Number of bags.'),
+    ('bucket_count', 'Number of buckets or tubs.'),
+    ('excavated_date', 'The date it was dug.'),
+    ('line_type', 'What the line shows (e.g. cut, fill, limit of excavation).'),
+    ('cut_label', 'Label for the cut.'),
+    ('fill_label', 'Label for the fill.'),
+    ('drawing_info', 'Drawing details for the label (number, sheet, contexts).'),
+    ('scale', 'Drawing scale (e.g. 1:20).'),
+    ('archaeology_present', 'Was any archaeology found?'),
+    ('archaeology_recorded', 'Was the archaeology recorded?'),
+    ('backfilled', 'Has it been backfilled?'),
+    ('name', 'Name.'),
+
+    -- ── Linked layers: extras worked out from the app ─────────────────────────────
+    ('drawing_point', 'The point number on the drawing: the "1" in drawing point 3.1.'),
+    ('contexts_recorded', 'How many contexts have been recorded in the app for this area or trench.'),
+    ('contexts_in_area', 'The context numbers recorded in the app for this area.'),
+    ('contexts_in_slot', 'The context numbers recorded in the app for this slot.'),
+    ('slot_contexts', 'The contexts in the excavated slots that sit inside this shape.'),
+    ('slot_interventions', 'The interventions (slots) that sit inside this shape.'),
+    ('slot_fid', 'Row number of the slot shape this row comes from.'),
+    ('context_sheet', 'The context''s full record, laid out as text for a label or print.'),
+    ('context_matrix_svg', 'The context''s place in the Harris matrix, as a small picture for printing.'),
+    ('bulk_recorded', 'Yes if bulk finds of this type have been recorded in the app for this context.'),
+    ('bulk_materials', 'The bulk finds materials recorded in the app.'),
+    ('bulk_count', 'Total fragment count recorded in the app.'),
+    ('bulk_weight_g', 'Total weight recorded in the app, in grams.'),
+    ('bulk_bagged', 'Yes if all the bulk finds have been bagged.'),
+    ('bulk_period', 'The periods given for the bulk finds.'),
+    ('bulk_description', 'Descriptions of the bulk finds.'),
+    ('located_by', 'Where the sample''s position comes from (the survey point or the phone''s GPS).'),
+
+    -- ── Trenches ──────────────────────────────────────────────────────────────────
+    ('trench_type', 'Type of trench (e.g. evaluation, test pit).'),
+    ('purpose', 'Why it was dug or taken: what it was aimed at.'),
+    ('depth_max', 'Greatest depth in metres.'),
+    ('orientation', 'Which way it lines up (e.g. N–S).'),
+    ('topsoil_depth', 'Depth of topsoil in metres.'),
+    ('subsoil_depth', 'Depth of subsoil in metres.'),
+    ('level_top', 'Height at the top, in metres above sea level (m OD).'),
+    ('level_natural', 'Height of the top of the natural geology (m OD).'),
+    ('natural', 'The natural geology found.'),
+    ('machine', 'The machine and bucket used.'),
+    ('date_opened', 'The date it was opened.'),
+
+    -- ── Contexts ──────────────────────────────────────────────────────────────────
+    ('context_type', 'Cut, fill, layer, structure and so on.'),
+    ('colour', 'Colour, in words.'),
+    ('munsell', 'Munsell colour code.'),
+    ('munsell_2', 'A second Munsell colour, for mottled deposits.'),
+    ('munsell_hex', 'The Munsell colour as a screen colour (for map styling).'),
+    ('munsell_hue', 'The hue part of the Munsell code (e.g. 10YR).'),
+    ('munsell_value', 'The value (lightness) part of the Munsell code.'),
+    ('munsell_chroma', 'The chroma (strength of colour) part of the Munsell code.'),
+    ('composition', 'What the soil is made of (e.g. silty clay).'),
+    ('compaction', 'How firm or loose it is.'),
+    ('inclusions', 'Stones, charcoal and other bits in the soil.'),
+    ('shape_plan', 'Shape seen from above.'),
+    ('sides', 'Shape of the sides.'),
+    ('base_shape', 'Shape of the base.'),
+    ('break_top', 'How sharply the top edge turns into the sides.'),
+    ('break_base', 'How sharply the sides turn into the base.'),
+    ('materials', 'Building materials used.'),
+    ('bond', 'How the stones or bricks are laid (bond or coursing).'),
+    ('bonding', 'What holds them together (e.g. lime mortar).'),
+    ('excavation_method', 'How it was dug (e.g. by hand, machine).'),
+    ('dating_evidence', 'What dates it.'),
+    ('relationships', 'How it relates to other contexts (cuts, fills, is cut by and so on).'),
+    ('small_finds', 'Small finds from it.'),
+    ('bulk_finds', 'Bulk finds from it.'),
+    ('samples', 'Samples taken from it.'),
+    ('confidence', 'How sure the recorder is of the interpretation.'),
+    ('confidence_basis', 'The evidence for that confidence.'),
+    ('reflection', 'What would change the interpretation.'),
+    ('interpretation_history', 'Earlier interpretations, before it was changed.'),
+    ('body_position', 'Burials: how the body was lying.'),
+    ('head_at', 'Burials: which end the head was at.'),
+    ('arms', 'Burials: position of the arms.'),
+    ('legs', 'Burials: position of the legs.'),
+    ('bones_present', 'Burials: which bones were there.'),
+    ('bones_count', 'Burials: how many bones.'),
+    ('skel_completeness', 'Burials: how complete the skeleton is.'),
+    ('skel_preservation', 'Burials: how well the bone survives.'),
+    ('age_group', 'Burials: rough age (adult, child and so on).'),
+    ('burial_evidence', 'Burials: signs of a coffin, shroud and so on.'),
+
+    -- ── Features and interventions ───────────────────────────────────────────────
+    ('feature_type', 'Type of feature (e.g. pit, ditch, posthole).'),
+    ('intervention_type', 'Type of intervention (e.g. slot, section, full excavation).'),
+    ('percent_excavated', 'How much of the feature has been dug, as a percentage.'),
+    ('sketch_plan_drawn', 'Yes if a sketch plan was drawn in the app.'),
+    ('sketch_section_drawn', 'Yes if a sketch section was drawn in the app.'),
+    ('sketch_plan_image', 'The sketch plan picture.'),
+    ('sketch_section_image', 'The sketch section picture.'),
+    ('sketch_plan_file', 'Where the sketch plan picture is stored.'),
+    ('sketch_section_file', 'Where the sketch section picture is stored.'),
+
+    -- ── Finds and samples ─────────────────────────────────────────────────────────
+    ('material', 'What it is made of.'),
+    ('object_type', 'What kind of object it is.'),
+    ('count', 'Number of pieces.'),
+    ('weight', 'Weight in grams.'),
+    ('weight_g', 'Weight in grams.'),
+    ('bagged', 'Has it been bagged?'),
+    ('sample_type', 'Type of sample (e.g. bulk, monolith).'),
+    ('volume', 'Volume in litres.'),
+    ('volume_l', 'Volume in litres.'),
+    ('containers', 'Number of buckets or tubs.'),
+    ('percent_of_deposit', 'How much of the deposit was sampled, as a percentage.'),
+    ('level_z', 'Height the sample was taken from (m OD).'),
+
+    -- ── Drawings and photos ───────────────────────────────────────────────────────
+    ('drawing_type', 'Plan, section or elevation.'),
+    ('sheet', 'Drawing sheet number.'),
+    ('file_name', 'The name of the file.'),
+    ('original_name', 'What the file was called when it was uploaded.'),
+    ('project_file', 'Where the file sits in the project folder.'),
+    ('storage_path', 'Where the file is stored online.'),
+    ('mime', 'Type of file (e.g. image/jpeg).'),
+    ('survey_points', 'How many survey points pin the drawing to the map.'),
+    ('subject', 'What the photo shows.'),
+    ('facing', 'Which way the camera was facing.'),
+    ('scales', 'Scales in the photo.'),
+    ('camera', 'Which camera was used.'),
+    ('camera_ref', 'The camera''s own photo number.'),
+    ('jpeg_no', 'The camera''s own photo number.'),
+
+    -- ── Fieldwalking and metal detecting ─────────────────────────────────────────
+    ('find_type', 'What kind of find it is.'),
+    ('find_group', 'The broad group the find type belongs to (used to colour the map).'),
+    ('quantity', 'How many.'),
+    ('depth_cm', 'How deep it was found, in centimetres.'),
+    ('found_in', 'Which layer it was found in (e.g. topsoil, subsoil).'),
+    ('detector_signal', 'What the detector showed (signal or reading).'),
+    ('completeness', 'How complete the object is.'),
+    ('condition', 'What condition it is in.'),
+    ('kept', 'What happened to it (kept, returned to the landowner and so on).'),
+    ('possible_treasure', 'Yes if it might count as Treasure under the Treasure Act.'),
+    ('reported_to_flo', 'Has it been reported to the Finds Liaison Officer?'),
+    ('pas_id', 'The Portable Antiquities Scheme record ID.'),
+    ('found_by', 'Who found it.'),
+    ('survey', 'Fieldwalking or metal detecting.'),
+    ('detector', 'Which metal detector was used.'),
+    ('search_coil', 'Which search coil was used.'),
+    ('detector_settings', 'The detector settings used.'),
+    ('detector_interference', 'Any interference (power lines, fences and so on).'),
+    ('start_time', 'When the walk started.'),
+    ('end_time', 'When the walk ended.'),
+    ('look_width_m', 'How far each side of the route the walker was looking, in metres.'),
+    ('in_progress', 'Yes if the walk was still going when last sent.'),
+    ('finds', 'Number of finds.'),
+    ('items', 'Number of items (a find can have more than one item).'),
+    ('walks', 'Number of walks.'),
+    ('conditions', 'The ground and weather conditions recorded.'),
+    ('area_ha', 'Size of the area in hectares.'),
+    ('covered_ha', 'How much of the area was walked, in hectares.'),
+    ('covered_pct', 'How much of the area was walked, as a percentage.'),
+    ('items_per_walked_ha', 'Items found per hectare walked.'),
+    ('surface', 'What the ground surface was like (e.g. ploughed, stubble).'),
+    ('weathering', 'How much rain has washed the surface since it was ploughed.'),
+    ('light', 'The light (e.g. bright, overcast).'),
+    ('soil_moisture', 'How wet or dry the soil was.'),
+    ('visibility_pct', 'How much of the surface could be seen, as a percentage.'),
+    ('weather', 'The weather.'),
+
+    -- ── Site diary, notebook and staff log ────────────────────────────────────────
+    ('diary_date', 'The date of the diary entry.'),
+    ('diary_time', 'The time of the diary entry.'),
+    ('ground_conditions', 'What the ground was like.'),
+    ('visitors', 'Who visited.'),
+    ('health_safety', 'Health and safety notes.'),
+    ('delays', 'Delays or downtime.'),
+    ('follow_up', 'Yes if the project manager needs to follow it up.'),
+    ('title', 'Title.'),
+    ('note_date', 'The date of the note.'),
+    ('note_time', 'The time of the note.'),
+    ('site_plan_snapshots', 'Pictures of the site plan saved with the note.'),
+    ('pictures_drawn_on', 'Photos that have been drawn on.'),
+    ('log_id', 'ID of the staff log entry this row comes from.'),
+    ('log_date', 'The date of the staff log.'),
+    ('supervisor', 'The supervisor in charge that day.'),
+    ('day_start', 'When the working day started.'),
+    ('day_end', 'When the working day ended.'),
+    ('unpaid_break_mins', 'Unpaid break, in minutes.'),
+    ('head_count', 'How many people were on site.'),
+    ('staff_names', 'Who was on site.'),
+    ('briefing', 'The toolbox talk or briefing given.'),
+    ('plant', 'Machines and their operators.'),
+    ('role', 'Their job on site.'),
+    ('time_in', 'Time they arrived.'),
+    ('time_out', 'Time they left.'),
+    ('hours', 'Hours worked.'),
+
+    -- ── Research views ───────────────────────────────────────────────────────────
+    ('relationship', 'How the two contexts relate (e.g. cuts, is filled by).'),
+    ('other_context', 'The other context in the relationship.'),
+    ('context_id', 'Unique ID of the context record.'),
+    ('position', 'Order of the inclusion in the description.'),
+    ('frequency', 'How common the inclusion is (e.g. occasional, frequent).'),
+    ('size', 'Size of the inclusion.'),
+    ('shape', 'Shape of the inclusion.'),
+    ('as_written', 'The inclusion exactly as the recorder wrote it.'),
+    ('observation', 'An observation made about the context.'),
+    ('observations', 'Observations made about the context.'),
+    ('inclusion_kinds', 'The kinds of inclusion present.'),
+    ('monument_type', 'The monument type from the national thesaurus (e.g. pit, ditch).'),
+    ('monument_type_uri', 'Web link to the monument type in the national thesaurus.'),
+    ('start_year', 'Earliest year of the date range (negative for BC).'),
+    ('end_year', 'Latest year of the date range (negative for BC).'),
+    ('period_uri', 'Web link to the period in the national thesaurus.'),
+    ('register', 'Which register (kind of record) it is.'),
+    ('list', 'Which word list the term belongs to.'),
+    ('thesaurus', 'The national thesaurus the term comes from.'),
+    ('thesaurus_uri', 'Web link to the thesaurus.'),
+    ('term', 'The word or phrase.'),
+    ('concept_uri', 'Web link to the term in the thesaurus.'),
+
+    -- ── Change history ────────────────────────────────────────────────────────────
+    ('change_id', 'ID of this change.'),
+    ('action', 'What happened: created, edited, deleted, restored, or not applied (an older edit that arrived after a newer one).'),
+    ('changes', 'The fields that changed, with old and new values.'),
+    ('replaced_by', 'Whose earlier version this edit replaced.'),
+    ('replaced_at', 'When that earlier version was saved.'),
+    ('field', 'The field that changed.'),
+    ('value_from', 'The value before.'),
+    ('value_to', 'The value after.'),
+
+    -- ── Custom forms ─────────────────────────────────────────────────────────────
+    ('form_code', 'Short code for the custom form.'),
+    ('form_name', 'Name of the custom form.'),
+    ('register_name', 'Name of the register the form fills.'),
+    ('view_name', 'Name of the database view holding this form''s records.'),
+    ('number_prefix', 'Letters put before each record number.'),
+    ('numbered', 'Yes if the records are numbered.'),
+    ('gps', 'Yes if the form records a GPS position.'),
+    ('field_count', 'How many fields the form has.'),
+    ('fields', 'The fields on the form.'),
+    ('instructions', 'Instructions shown at the top of the form.'),
+    ('field_order', 'Position of the field on the form.'),
+    ('column_name', 'The field''s column name.'),
+    ('field_name', 'The field''s label on the form.'),
+    ('data_type', 'What kind of value the field holds (text, number, date, yes/no).'),
+    ('value_text', 'The value, as text.'),
+    ('value_number', 'The value, if it is a number.'),
+    ('value_date', 'The value, if it is a date.'),
+    ('value_yes_no', 'The value, if it is yes or no.'),
+
+    -- ── Team ─────────────────────────────────────────────────────────────────────
+    ('email', 'The email address they sign in with.'),
+    ('initials', 'Their initials.'),
+    ('added_at', 'When they were added.'),
+
+    -- ── One table only ───────────────────────────────────────────────────────────
+    ('fw_record_changes.edited_by', 'Who made the change.'),
+    ('fw_record_changes.edited_at', 'When the change was made, on the phone.'),
+    ('fw_change_history.edited_by', 'Who made the change.'),
+    ('fw_change_history.edited_at', 'When the change was made, on the phone.'),
+    ('fw_records.type', 'What kind of record it is (context, find, sample and so on).'),
+    ('fw_records.data', 'Everything filled in on the form, stored as it came from the phone.'),
+    ('fw_record_changes.type', 'What kind of record it is (context, find, sample and so on).'),
+    ('fw_custom_records.data', 'Everything filled in on the form, stored as it came from the phone.'),
+    ('fw_projects.data', 'The project''s settings, stored as they came from the app.'),
+    ('fw_projects.name', 'The project''s name.'),
+    ('fw_files.path', 'Where the file is stored online.'),
+    ('fw_files.name', 'The file''s name.'),
+    ('fw_trenches.area', 'Area of the trench in square metres.'),
+    ('fw_trenches.length_m', 'Length of the trench in metres.'),
+    ('fw_trenches.level_top', 'Ground level at the trench (m OD).'),
+    ('fw_site_diary.name', 'Who wrote the diary entry.'),
+    ('fw_notes.name', 'Who wrote the note.'),
+    ('fw_team.name', 'Their name.'),
+    ('fw_team.role', 'Their role: supervisors can see the staff log and its history.'),
+    ('fw_staff_attendance.name', 'The person''s name.'),
+    ('fieldwalking_areas.name', 'The field or area''s name.'),
+    ('fieldwalking_area_coverage.name', 'The field or area''s name.'),
+    ('fw_find_periods.number', 'The find''s number.'),
+    ('fw_contexts.number', 'The context number.'),
+    ('fw_features.number', 'The feature number.'),
+    ('fw_interventions.number', 'The intervention (slot or section) number.'),
+    ('fw_trenches.number', 'The trench number.'),
+    ('fw_finds.number', 'The small find number.'),
+    ('fw_samples.number', 'The sample number.'),
+    ('fw_drawings.number', 'The drawing number.'),
+    ('fw_photos.number', 'The photo number.'),
+    ('fw_walks.number', 'The walk''s record number.'),
+    ('fw_finds.count', 'Number of pieces.'),
+    ('fw_bulk_finds.count', 'Fragment count.'),
+    ('limit_of_excavation.area_no', 'Area number: the same value as Area on the app''s context sheet. Links the area to its contexts.'),
+    ('fw_walk_conditions.area_no', 'The fieldwalking area the conditions were recorded for.'),
+    ('register_sites.contexts', 'How many contexts the site has.'),
+    ('register_sites.small_finds', 'How many small finds the site has.'),
+    ('register_sites.samples', 'How many samples the site has.'),
+    ('sample_sheets.survey_easting', 'Easting of the sample point surveyed in QGIS (British National Grid).'),
+    ('sample_sheets.survey_northing', 'Northing of the sample point surveyed in QGIS (British National Grid).'),
+    ('sample_sheets.survey_height', 'Height of the sample point surveyed in QGIS (m OD).'),
+    ('sample_sheets.survey_bucket_count', 'Number of buckets or tubs, from the survey point.'),
+    ('layer_styles.type', 'The kind of shape the style is for (point, line, polygon).'),
+    ('layer_styles.description', 'Description of the style.'),
+    ('layer_styles.stylename', 'The style''s name.'),
+    ('layer_styles.styleqml', 'The style in QGIS''s own format.'),
+    ('layer_styles.stylesld', 'The style in the SLD format other GIS programs read.'),
+    ('layer_styles.useasdefault', 'Yes if QGIS loads this style automatically.'),
+    ('layer_styles.f_table_schema', 'The schema of the layer the style is for.'),
+    ('layer_styles.f_table_name', 'The layer the style is for.'),
+    ('layer_styles.f_geometry_column', 'The geometry column of the layer the style is for.'),
+    ('layer_styles.owner', 'Who saved the style.'),
+    ('layer_styles.update_time', 'When the style was last saved.'),
+    ('layer_styles.ui', 'The layer''s custom form layout, if any.')
+  ) as x(k, v));
+  -- App fields added onto the linked layers and print sheets get a prefix: context_colour → "Context: Colour, in words."
+  prefixes constant text[][] := array[
+    ['context_', 'fw_contexts', 'Context'], ['find_', 'fw_finds', 'Small find'], ['sample_', 'fw_samples', 'Sample'],
+    ['drawing_', 'fw_drawings', 'Drawing'], ['intervention_', 'fw_interventions', 'Intervention'],
+    ['feature_', 'fw_features', 'Feature'], ['trench_', 'fw_trenches', 'Trench'], ['survey_', '', 'Survey point']];
+  r record; p text[]; rest text; txt text; n integer := 0;
+begin
+  for r in
+    select s.nspname as sch, c.relname as rel, c.relkind, a.attname::text as col
+    from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace s on s.oid = c.relnamespace
+    where s.nspname in ('gis', 'public') and c.relkind in ('r', 'v', 'm', 'p', 'f')
+      and a.attnum > 0 and not a.attisdropped
+  loop
+    txt := coalesce(d ->> (r.rel || '.' || r.col), d ->> r.col);
+    if txt is null and r.col like '%\_recorded' then
+      txt := 'Yes if a matching ' || replace(left(r.col, -9), '_', ' ') || ' record has been made in the app.';
+    end if;
+    if txt is null then
+      foreach p slice 1 in array prefixes loop
+        if r.col like replace(p[1], '_', '\_') || '%' then
+          rest := substr(r.col, length(p[1]) + 1);
+          txt := coalesce(d ->> (p[2] || '.' || rest), d ->> rest, d ->> (p[2] || '.' || r.col));
+          if txt is not null then txt := p[3] || ': ' || txt; exit; end if;
+        end if;
+      end loop;
+    end if;
+    if txt is null then continue; end if;
+    execute format('comment on column %I.%I.%I is %L', r.sch, r.rel, r.col, txt);
+    n := n + 1;
+  end loop;
+  return n;
+end
+$fn$;
+
+revoke all on function gis.fw_describe_fields() from public;
+
+select gis.fw_describe_fields();

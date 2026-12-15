@@ -4,7 +4,8 @@
 --
 -- The descriptions live in gis.fw_describe_layers(). gis.fw_build_linked_views() calls it at
 -- the end, so views that are rebuilt get their descriptions back. Run this file again after
--- editing a description. Layers that don't exist yet are skipped.
+-- editing a description. Layers that don't exist yet are skipped. It also runs
+-- gis.fw_describe_fields() (field-descriptions.sql), which describes each layer's fields.
 
 create or replace function gis.fw_describe_layers() returns integer
 language plpgsql set search_path = '' as $fn$
@@ -107,6 +108,8 @@ begin
       case kind when 'v' then 'view' when 'm' then 'materialized view' else 'table' end, r.sch, r.rel, r.txt);
     n := n + 1;
   end loop;
+  -- Field (column) descriptions too (field-descriptions.sql)
+  if to_regprocedure('gis.fw_describe_fields()') is not null then perform gis.fw_describe_fields(); end if;
   return n;
 end
 $fn$;
