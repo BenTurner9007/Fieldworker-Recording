@@ -16,6 +16,7 @@ import * as blocks from './numbers.js';
 import { renderPlan, layerLabel } from './plan.js';
 import { depositPack, archiveTypes } from './archive.js';
 import * as sync from './sync.js';
+import * as cforms from './custom-forms.js';
 
 const { cloud } = sync;
 const $app = document.getElementById('app');
@@ -95,7 +96,7 @@ function fieldHTML(f, value) {
     case 'checkbox':
       return `<label class="field check${f.wide ? ' wide' : ''}"><input type="checkbox" id="${id}" name="${f.key}"${value ? ' checked' : ''}> ${esc(f.label)}</label>`;
     case 'number':
-      input = `<input id="${id}" name="${f.key}" type="number" step="any" inputmode="decimal" value="${esc(value)}"${hint}${req}>`;
+      input = `<input id="${id}" name="${f.key}" type="number" step="${f.step || 'any'}" inputmode="${f.step === 1 ? 'numeric' : 'decimal'}" value="${esc(value)}"${hint}${req}>`;
       break;
     case 'ref': // a number that must come from another register (context, feature, intervention)
       input = `<input id="${id}" name="${f.key}" type="text" inputmode="numeric" list="${f.refType}-list" autocomplete="off" value="${esc(value)}"${hint}${req}>`;
@@ -157,7 +158,7 @@ function readForm(form, fields, target) {
 const isSupervisor = () => !cloud.enabled || ['supervisor', 'admin'].includes(cloud.member?.role);
 // The project being viewed: some registers only appear for some project types (e.g. fieldwalking)
 let curProject = null;
-const forProject = (type, project = curProject) =>
+const forProject = (type, project = curProject) => TYPES[type]?.custom ? TYPES[type].projectId === project?.id : // custom forms: their own project
   (!TYPES[type]?.projectTypes || TYPES[type].projectTypes.includes(project?.projectType))
   && (!PROJECT_REGISTERS[project?.projectType] || PROJECT_REGISTERS[project.projectType].includes(type));
 // The Harris matrix is for excavated contexts: not on projects that don't record them
@@ -256,7 +257,7 @@ async function viewProjects() {
     if (!file) return;
     try {
       const p = await importBackup(await file.text());
-      if (p) { toast(`Imported ${p.siteCode}`); sync.syncSoon(); location.hash = `#/p/${p.id}`; }
+      if (p) { await cforms.loadForms(db); toast(`Imported ${p.siteCode}`); sync.syncSoon(); location.hash = `#/p/${p.id}`; }
     } catch (err) {
       toast(err.message, 'err');
     }
@@ -570,6 +571,8 @@ function renderTiles($el, project, counts, records = []) {
     </div>
     ${canSee('walk') ? walkPanel(project) : ''}
     ${tiles(Object.entries(TYPES).filter(([t, d]) => !d.group && canSee(t)))}
+    ${Object.entries(TYPES).some(([t, d]) => d.group === 'custom' && canSee(t)) ? `<h2 class="sect-title">Custom forms</h2>
+    ${tiles(Object.entries(TYPES).filter(([t, d]) => d.group === 'custom' && canSee(t)))}` : ''}
     <h2 class="sect-title">Site diary &amp; staff</h2>
     ${tiles(Object.entries(TYPES).filter(([t, d]) => d.group === 'site' && canSee(t)))}`;
   function tiles(list) {
@@ -609,6 +612,8 @@ function renderMore($el, project, counts, records = []) {
     <div class="panel" id="colours"></div>
     ${isSupervisor() ? `<h2 class="sect-title">📍 Survey check</h2>
     <div class="panel" id="survey-check"></div>` : ''}
+    <h2 class="sect-title">📋 Custom forms</h2>
+    <div class="panel" id="custom-forms"></div>
     <h2 class="sect-title">Number blocks</h2>
     <div class="panel" id="blocks"></div>
     <h2 class="sect-title">Export</h2>
@@ -618,6 +623,7 @@ function renderMore($el, project, counts, records = []) {
   document.getElementById('cvd-mode').onchange = (e) => setCvdMode(e.target.value);
   renderColours(document.getElementById('colours'));
   renderBlocks(document.getElementById('blocks'), project);
+  renderFormsPanel(document.getElementById('custom-forms'), project, counts);
   if (isSupervisor()) renderSurveyCheck(document.getElementById('survey-check'), project, records);
   renderExport(document.getElementById('export'), project, counts, records);
 }
@@ -1345,6 +1351,7 @@ async function viewRecord(pid, type, rid) {
     ${def.fields.some((f) => f.list === 'camera-list') ? `<datalist id="camera-list">${[...new Set((await db.records(pid, type))
       .map((r) => String(r.camera ?? '').trim()).filter(Boolean))].map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist>` : ''}
     <form class="form" id="form" novalidate>
+      ${def.intro ? `<p class="form-intro">${esc(def.intro)}</p>` : ''}
       ${surveyNote}
       ${fieldsHTML(def.fields, record, def.noNumber
         ? `<input id="f-number" name="number" type="hidden" value="${esc(record.number)}">`
@@ -2359,6 +2366,265 @@ async function shrink(file, max = 2000, quality = 0.85) {
   }
 }
 
+// ---------- custom forms (More → Custom forms; js/custom-forms.js) ----------
+
+const formByName = (a, b) => String(a.name).localeCompare(String(b.name));
+
+/** The More tab's list of this project's custom forms, with new / copy / load. */
+async function renderFormsPanel($el, project, counts) {
+  const pid = project.id;
+  const mine = (await db.records(pid, 'formdef')).sort(formByName);
+  const sup = isSupervisor();
+  const others = sup ? (await Promise.all((await db.projects()).filter((p) => p.id !== pid)
+    .map(async (p) => (await db.records(p.id, 'formdef')).map((f) => ({ f, p }))))).flat() : [];
+  $el.innerHTML = `
+    <p class="muted">Design your own recording forms: name each field and choose what kind of data it holds. Each form becomes
+      a register on the Records page, works offline, and syncs to the database (Supabase) like the others.</p>
+    ${mine.length ? `<ul class="form-list">${mine.map((f) => `<li>
+      <div><strong>${esc(f.name)}</strong><small class="muted">${plural(counts[f.code] || 0, 'record')} · ${plural((f.fields || []).length, 'field')}</small></div>
+      <div class="row wrap">${TYPES[f.code] ? `<a class="btn small" href="#/p/${pid}/${f.code}">Open</a>` : ''}
+        ${sup ? `<a class="btn small" href="#/p/${pid}/forms/${f.id}">Edit form</a>` : ''}
+        <button type="button" class="btn small" data-dl="${esc(f.id)}">Download form file</button></div></li>`).join('')}</ul>`
+    : '<p>No custom forms in this project yet.</p>'}
+    ${sup ? `<div class="row wrap"><a class="btn primary" href="#/p/${pid}/forms/new">＋ New form</a>
+      <label class="btn">Load a form file<input type="file" id="form-file" accept=".json,application/json" hidden></label></div>
+      ${others.length ? `<div class="field"><label for="form-copy">Copy a form from another project</label>
+        <select id="form-copy"><option value="">Choose a form…</option>${others.map(({ f, p }, i) =>
+          `<option value="${i}">${esc(f.name)} (${esc(p.siteCode || p.name)})</option>`).join('')}</select></div>` : ''}`
+    : '<p class="muted">Supervisors design and change the forms.</p>'}`;
+
+  $el.querySelectorAll('[data-dl]').forEach((b) => { b.onclick = () => {
+    const f = mine.find((x) => x.id === b.dataset.dl);
+    download(`${String(f.name).replace(/[^A-Za-z0-9_-]+/g, '_')}_form.json`, cforms.formFile(f), 'application/json');
+  }; });
+  const addCopy = async (src) => {
+    const form = { id: uid(), ...cforms.formFromCopy(src, pid, mine) };
+    form.number = form.code;
+    await db.save('records', form);
+    sync.syncSoon();
+    await cforms.loadForms(db);
+    toast(`Added “${form.name}”: check it, then save`);
+    location.hash = `#/p/${pid}/forms/${form.id}`;
+  };
+  const copy = document.getElementById('form-copy');
+  if (copy) copy.onchange = () => { const o = others[copy.value]; if (o) addCopy(o.f); };
+  const file = document.getElementById('form-file');
+  if (file) file.onchange = async () => {
+    const f = file.files[0];
+    if (!f) return;
+    try {
+      if (f.size > 500000) throw new Error('too big for a form file');
+      const src = JSON.parse(await f.text());
+      if (src?.opentrowelForm !== 1 || !Array.isArray(src.fields)) throw new Error('not an OpenTrowel form file');
+      await addCopy(src);
+    } catch (err) { toast(`Couldn’t load ${f.name}: ${err.message}`, 'err'); }
+    file.value = '';
+  };
+}
+
+/** Design or change a custom form: its name, numbering and fields (name + data type each). */
+async function viewFormBuilder(pid, fid) {
+  const project = await db.get('projects', pid);
+  if (!project || project.deleted) return notFound();
+  curProject = project;
+  if (!isSupervisor()) { toast('Only supervisors can change forms', 'err'); location.hash = `#/p/${pid}/more`; return; }
+  const all = await db.records(pid, 'formdef');
+  const isNew = fid === 'new';
+  const saved = isNew ? null : all.find((f) => f.id === fid);
+  if (!isNew && !saved) return notFound();
+  const D = cforms.DATA_TYPES;
+  const form = isNew
+    ? { id: uid(), projectId: pid, type: 'formdef', code: cforms.newCode(), name: '', plural: '', viewName: '', prefix: '',
+        numbered: true, pictures: true, gps: false, instructions: '', fields: [] }
+    : structuredClone(saved);
+  form.fields = (form.fields || []).map((f) => ({ ...f, _keyAuto: false }));
+  const lockedKeys = new Set((saved?.fields || []).map((f) => f.key)); // columns in use keep their names
+  const viewLocked = !!saved?.viewName;
+  const nRecords = isNew ? 0 : (await db.records(pid, form.code)).length;
+  let pluralAuto = !saved || saved.plural === cforms.pluralOf(saved.name);
+  let dirty = false;
+  setHeader(isNew ? 'New form' : `Form: ${form.name}`, `#/p/${pid}/more`);
+  $back.onclick = () => { if (!dirty || confirm('Leave without saving the form?')) location.hash = `#/p/${pid}/more`; };
+
+  const typeOpts = (v) => `${v ? '' : '<option value="">Choose…</option>'}${Object.entries(D).map(([k, d]) =>
+    `<option value="${k}"${k === v ? ' selected' : ''}>${esc(d.label)}</option>`).join('')}`;
+  const card = (f, i) => {
+    const locked = lockedKeys.has(f.key);
+    return `<fieldset class="panel fb-field" data-i="${i}"><legend>Field ${i + 1}${f.label ? `: ${esc(f.label)}` : ''}</legend>
+      <div class="grid">
+        <div class="field wide"><label for="fb-label-${i}">Field name *</label>
+          <input id="fb-label-${i}" data-k="label" value="${esc(f.label)}" maxlength="80" placeholder="e.g. Depth to natural (m)"></div>
+        <div class="field"><label for="fb-type-${i}">Data type *</label><select id="fb-type-${i}" data-k="dataType">${typeOpts(f.dataType)}</select></div>
+        <div class="field"><label for="fb-key-${i}">Column name in the database</label>
+          <input id="fb-key-${i}" data-k="key" value="${esc(f.key)}" maxlength="40" autocapitalize="off" autocomplete="off" spellcheck="false"${locked ? ' readonly class="ro"' : ''}>
+          <small class="muted">${locked ? 'Fixed once saved, so the data already recorded stays in step.' : 'Made from the field name. Letters a–z, numbers and _ only.'}</small></div>
+        ${D[f.dataType]?.options ? `<div class="field wide"><label for="fb-opt-${i}">Choices, one per line *</label>
+          <textarea id="fb-opt-${i}" data-k="options" rows="4">${esc((f.options || []).join('\n'))}</textarea></div>` : ''}
+        <div class="field wide"><label for="fb-hint-${i}">Hint (example text shown in the empty box)</label>
+          <input id="fb-hint-${i}" data-k="hint" value="${esc(f.hint || '')}" maxlength="120"></div>
+        <label class="field check"><input type="checkbox" data-k="required"${f.required ? ' checked' : ''}> Must be filled in</label>
+      </div>
+      <div class="row wrap">
+        <button type="button" class="btn small" data-move="-1"${i === 0 ? ' disabled' : ''}>↑ Up</button>
+        <button type="button" class="btn small" data-move="1"${i === form.fields.length - 1 ? ' disabled' : ''}>↓ Down</button>
+        <button type="button" class="btn small danger" data-remove>Remove field</button>
+      </div></fieldset>`;
+  };
+  const dbPanel = () => `<h3>In the database (Supabase)</h3>
+    <p>Records from this form sync with the others. They are in the table <code>fw_records</code> (type <code>${esc(form.code)}</code>),
+      and in the views <code>fw_custom_records</code> (one row per record) and <code>fw_custom_values</code> (one row per field value) straight away.</p>
+    <p>For a table with <strong>one column per field</strong> (for QGIS, ArcGIS Pro or the Table Editor), run this in the Supabase
+      <strong>SQL editor</strong> after saving, and again whenever you change the fields:</p>
+    <div class="row wrap"><code class="sql-line" id="fb-sql">${esc(cforms.makeViewSQL(form))}</code>
+      <button type="button" class="btn small" id="fb-copy">Copy</button></div>
+    <p>It makes the view <code id="fb-view">${esc(form.viewName || cforms.viewNameFor(form.plural || form.name || 'records'))}</code>${form.gps
+      ? ', with a <code>geom</code> point for each record (British National Grid), ready to add to QGIS as a layer' : ''}.
+      Forms with the same plural name in other projects share the view, with a <code>site_code</code> column.</p>
+    ${form.fields.length ? `<div class="table-wrap"><table class="check-table"><thead><tr><th scope="col">Column</th><th scope="col">Field</th><th scope="col">Database type</th></tr></thead>
+      <tbody>${form.fields.map((f) => `<tr><td><code>${esc(f.key)}</code></td><td>${esc(f.label)}</td><td>${esc(D[f.dataType]?.sql || '')}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+
+  function draw() {
+    $app.innerHTML = `<form class="form" id="fb" novalidate>
+      <div class="panel"><div class="grid">
+        <div class="field wide"><label for="fb-name">Form name *</label><input id="fb-name" value="${esc(form.name)}" maxlength="60" placeholder="e.g. Test pit"></div>
+        <div class="field"><label for="fb-plural">Register name (plural)</label><input id="fb-plural" value="${esc(form.plural)}" maxlength="60" placeholder="e.g. Test pits"></div>
+        <label class="field check"><input type="checkbox" id="fb-numbered"${form.numbered ? ' checked' : ''}> Give each record a number</label>
+        <div class="field"${form.numbered ? '' : ' hidden'}><label for="fb-prefix">Number prefix</label><input id="fb-prefix" value="${esc(form.prefix)}" maxlength="8" placeholder="e.g. TP"></div>
+        <label class="field check"><input type="checkbox" id="fb-pictures"${form.pictures ? ' checked' : ''}> Pictures (camera or upload)</label>
+        <label class="field check"><input type="checkbox" id="fb-gps"${form.gps ? ' checked' : ''}> GPS position (a point in QGIS)</label>
+        <div class="field wide"><label for="fb-intro">Instructions shown at the top of the form</label>
+          <textarea id="fb-intro" rows="2" maxlength="2000" placeholder="Optional, e.g. One record per test pit. Sieve 10% of the topsoil.">${esc(form.instructions)}</textarea></div>
+      </div></div>
+      <h2 class="sect-title">Fields</h2>
+      <p class="muted">Every form also gets <strong>Recorded by</strong> and <strong>Date</strong>${form.numbered ? ', and a number' : ''}.${nRecords
+        ? ` ${plural(nRecords, 'record')} already ${nRecords === 1 ? 'uses' : 'use'} this form: removing a field hides it on the form, but what was recorded stays in the database.` : ''}</p>
+      <div id="fb-fields">${form.fields.map(card).join('')}</div>
+      <button type="button" class="btn" id="fb-add">＋ Add a field</button>
+      <div id="fb-problems"></div>
+      <div class="panel" id="fb-db">${dbPanel()}</div>
+      <div class="actions sticky">
+        ${isNew ? '' : '<button type="button" class="btn danger" id="fb-del">Delete form</button>'}
+        <button class="btn primary">Save form</button>
+      </div>
+    </form>`;
+    attach();
+  }
+
+  const redraw = (focusSel) => { const y = window.scrollY; draw(); window.scrollTo(0, y); if (focusSel) document.querySelector(focusSel)?.focus(); };
+  const refreshDb = () => { const el = document.getElementById('fb-db'); if (el) { el.innerHTML = dbPanel(); attachCopy(); } };
+  const attachCopy = () => {
+    document.getElementById('fb-copy').onclick = async () => {
+      const text = cforms.makeViewSQL(form);
+      try { await navigator.clipboard.writeText(text); toast('Copied: paste it into the Supabase SQL editor'); }
+      catch { const r = document.createRange(); r.selectNodeContents(document.getElementById('fb-sql')); getSelection().removeAllRanges(); getSelection().addRange(r); toast('Selected: copy it with your keyboard or long-press'); }
+    };
+  };
+
+  function attach() {
+    const $f = document.getElementById('fb');
+    const val = (id) => document.getElementById(id);
+    $f.addEventListener('input', () => { dirty = true; });
+    $f.addEventListener('change', () => { dirty = true; });
+    val('fb-name').oninput = (e) => {
+      form.name = e.target.value;
+      if (pluralAuto) { form.plural = cforms.pluralOf(form.name.trim()); val('fb-plural').value = form.plural; }
+      if (!viewLocked) form.viewName = cforms.viewNameFor(form.plural || form.name);
+      refreshDb();
+    };
+    val('fb-plural').oninput = (e) => {
+      form.plural = e.target.value; pluralAuto = !form.plural;
+      if (!viewLocked) form.viewName = cforms.viewNameFor(form.plural || form.name);
+      refreshDb();
+    };
+    val('fb-prefix').oninput = (e) => { form.prefix = e.target.value.trim(); };
+    val('fb-intro').oninput = (e) => { form.instructions = e.target.value; };
+    val('fb-numbered').onchange = (e) => { form.numbered = e.target.checked; redraw(); };
+    val('fb-pictures').onchange = (e) => { form.pictures = e.target.checked; };
+    val('fb-gps').onchange = (e) => { form.gps = e.target.checked; refreshDb(); };
+    val('fb-add').onclick = () => {
+      form.fields.push({ key: '', label: '', dataType: 'text', required: false, options: [], hint: '', _keyAuto: true });
+      dirty = true;
+      redraw(`#fb-label-${form.fields.length - 1}`);
+    };
+    document.querySelectorAll('.fb-field').forEach((box) => {
+      const i = Number(box.dataset.i), f = form.fields[i];
+      box.querySelectorAll('[data-k]').forEach((el) => {
+        const k = el.dataset.k;
+        el.addEventListener(el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input', () => {
+          if (k === 'required') f.required = el.checked;
+          else if (k === 'options') f.options = el.value.split('\n').map((s) => s.trim()).filter(Boolean);
+          else if (k === 'key') { f._keyAuto = false; f.key = el.value.toLowerCase().replace(/[^a-z0-9_]/g, '_'); if (el.value !== f.key) el.value = f.key; refreshDb(); }
+          else if (k === 'label') {
+            f.label = el.value;
+            box.querySelector('legend').textContent = `Field ${i + 1}${f.label ? `: ${f.label}` : ''}`;
+            if (f._keyAuto && !lockedKeys.has(f.key)) {
+              f.key = cforms.keyFor(f.label, new Set(form.fields.filter((x) => x !== f).map((x) => x.key)));
+              box.querySelector('[data-k="key"]').value = f.key;
+            }
+            refreshDb();
+          } else if (k === 'dataType') {
+            const was = f.dataType; f.dataType = el.value;
+            if (!!D[was]?.options !== !!D[f.dataType]?.options) redraw(`#fb-type-${i}`); else refreshDb();
+          } else f[k] = el.value;
+        });
+      });
+      box.querySelector('[data-remove]').onclick = () => {
+        if ((f.label || f.key) && !confirm(`Remove the field “${f.label || f.key}”?`)) return;
+        form.fields.splice(i, 1); dirty = true; redraw();
+      };
+      box.querySelectorAll('[data-move]').forEach((b) => { b.onclick = () => {
+        const j = i + Number(b.dataset.move);
+        [form.fields[i], form.fields[j]] = [form.fields[j], form.fields[i]];
+        dirty = true; redraw(`.fb-field[data-i="${j}"] [data-move="${b.dataset.move}"]`);
+      }; });
+    });
+    attachCopy();
+    const del = document.getElementById('fb-del');
+    if (del) del.onclick = async () => {
+      if (nRecords) { alert(`${plural(nRecords, 'record')} ${nRecords === 1 ? 'uses' : 'use'} this form, so it can’t be deleted. Delete those records first, or keep the form.`); return; }
+      if (!confirm(`Delete the form “${saved.name}”?`)) return;
+      await db.deleteRecord(saved.id);
+      sync.syncSoon();
+      await cforms.loadForms(db);
+      dirty = false;
+      toast('Form deleted');
+      location.hash = `#/p/${pid}/more`;
+    };
+    $f.onsubmit = async (e) => {
+      e.preventDefault();
+      form.name = form.name.trim();
+      form.plural = (form.plural || '').trim() || cforms.pluralOf(form.name);
+      if (!viewLocked) form.viewName = cforms.viewNameFor(form.plural);
+      const fields = form.fields.map(({ _keyAuto, ...f }) => ({ ...f, label: String(f.label || '').trim(), hint: String(f.hint || '').trim(),
+        options: D[f.dataType]?.options ? (f.options || []).filter(Boolean) : [] }));
+      const problems = cforms.checkForm({ ...form, fields }, all);
+      const $p = document.getElementById('fb-problems');
+      if (problems.length) {
+        $p.innerHTML = `<div class="panel warn" role="alert"><h3>Before saving</h3><ul>${problems.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
+        $p.scrollIntoView({ block: 'center' });
+        return;
+      }
+      $p.innerHTML = '';
+      if (nRecords) {
+        const changed = fields.filter((f) => { const o = saved.fields.find((x) => x.key === f.key); return o && o.dataType !== f.dataType; });
+        const gone = saved.fields.filter((o) => !fields.some((f) => f.key === o.key));
+        if ((changed.length || gone.length) && !confirm([`${plural(nRecords, 'record')} already ${nRecords === 1 ? 'uses' : 'use'} this form.`,
+          changed.length ? `Data type changed: ${changed.map((f) => f.label).join(', ')}. What was recorded is kept as it was typed.` : '',
+          gone.length ? `Removed: ${gone.map((f) => f.label).join(', ')}. It won’t show on the form, but what was recorded stays in the database.` : '',
+          'Save the form?'].filter(Boolean).join('\n\n'))) return;
+      }
+      const rec = Object.assign(saved || {}, form, { fields, number: form.code, type: 'formdef', projectId: pid });
+      await db.save('records', rec);
+      sync.syncSoon();
+      await cforms.loadForms(db);
+      dirty = false;
+      toast(`Form “${rec.name}” saved. It’s on the Records page.`);
+      location.hash = `#/p/${pid}/more`;
+    };
+  }
+  draw();
+}
+
 function notFound() {
   setHeader('Not found', '#/');
   $app.innerHTML = '<div class="empty"><p>That page or record doesn’t exist.</p><a class="btn" href="#/">Back to projects</a></div>';
@@ -2502,7 +2768,8 @@ window.addEventListener('online', drawSyncStatus);
 window.addEventListener('offline', drawSyncStatus);
 
 // When other people's changes arrive, refresh the screen — but never under someone mid-edit.
-window.addEventListener('fw:changed', () => {
+window.addEventListener('fw:changed', async () => {
+  await cforms.loadForms(db).catch(() => {}); // a form someone else made or changed
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const editing = parts[0] === 'project' || (parts[0] === 'p' && parts.length === 4) || (parts[0] === 'p' && parts[2] === 'plan');
   if (!editing && parts[0] !== 'team') route({ keepScroll: true });
@@ -2525,6 +2792,7 @@ async function route(opts = {}) {
     if (!parts.length) return await viewProjects();
     if (parts[0] === 'project') return await viewProjectEdit(parts[1] || 'new');
     if (parts[0] === 'p' && parts.length <= 3) return await viewProject(parts[1], parts[2]);
+    if (parts[0] === 'p' && parts[2] === 'forms' && parts.length === 4) return await viewFormBuilder(parts[1], parts[3]);
     if (parts[0] === 'p' && parts.length === 4) return await viewRecord(parts[1], parts[2], parts[3]);
     notFound();
   } catch (err) {
@@ -2538,7 +2806,7 @@ window.addEventListener('unhandledrejection', (e) => toast(`Error: ${e.reason?.m
 window.addEventListener('error', (e) => toast(`Error: ${e.message}`, 'err'));
 
 window.addEventListener('hashchange', () => route());
-sync.initCloud().finally(() => route());
+sync.initCloud().finally(async () => { await cforms.loadForms(db).catch((e) => console.error(e)); route(); });
 walk.resumeWalk().catch(() => {});
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {

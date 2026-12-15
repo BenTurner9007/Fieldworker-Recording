@@ -29,20 +29,24 @@ end $$;
 
 -- 2. permanent deletion: admins only -------------------------------------------------------
 do $$
-declare tbl text; cond text;
+declare tbl text; cond text; wcond text;
 begin
   foreach tbl in array array['fw_projects', 'fw_records', 'fw_files'] loop
     cond := case when tbl = 'fw_records'
                  then 'public.fw_is_member() and (type <> ''staff'' or public.fw_is_supervisor())'
                  else 'public.fw_is_member()' end;
+    -- Custom form designs ('formdef' records) are read by everyone but made and changed by supervisors
+    wcond := case when tbl = 'fw_records'
+                  then 'public.fw_is_member() and (type not in (''staff'', ''formdef'') or public.fw_is_supervisor())'
+                  else cond end;
     execute format('drop policy if exists "team can do everything" on public.%I', tbl);
     execute format('drop policy if exists "team can read" on public.%I', tbl);
     execute format('drop policy if exists "team can add" on public.%I', tbl);
     execute format('drop policy if exists "team can change" on public.%I', tbl);
     execute format('drop policy if exists "admins can remove" on public.%I', tbl);
     execute format('create policy "team can read" on public.%I for select to authenticated using (%s)', tbl, cond);
-    execute format('create policy "team can add" on public.%I for insert to authenticated with check (%s)', tbl, cond);
-    execute format('create policy "team can change" on public.%I for update to authenticated using (%s) with check (%s)', tbl, cond, cond);
+    execute format('create policy "team can add" on public.%I for insert to authenticated with check (%s)', tbl, wcond);
+    execute format('create policy "team can change" on public.%I for update to authenticated using (%s) with check (%s)', tbl, wcond, wcond);
     execute format('create policy "admins can remove" on public.%I for delete to authenticated using (public.fw_is_admin())', tbl);
   end loop;
 end $$;

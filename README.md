@@ -67,6 +67,13 @@ An offline-first app for recording archaeological fieldwork on a phone or tablet
     - **Monument type (FISH):** contexts and interventions have a *Monument type* box beside the free-text interpretation. It suggests FISH Thesaurus of Monument Types terms (Ditch, Pit, Posthole…).
     - **Key observations:** a tick list on every context (burnt, charcoal-rich, waterlogged, root disturbance, truncated, redeposited, possibly intrusive finds…). It's quick to fill in and easy to search.
   - **Word lists:** period fields suggest the Historic England FISH periods, and the small find *Object* field suggests a starter set of FISH object terms. Any value is still allowed; the form says whether it's a listed term. Edit `VOCAB` in `js/schema.js` to extend them, and check the terms against heritage-data.org.uk before archive deposition.
+- **Custom forms:** under **More → Custom forms**, supervisors design their own recording forms (e.g. a test pit sheet, a building recording checklist) without touching the code:
+  - Give the form a name, then add fields. Each field has a **name** and a **data type**: short text, long text, whole number, decimal number, date, time, yes / no, pick one from a list, tick any from a list, context number, or period (Historic England list). Fields can be required and have a hint.
+  - Choose whether records are numbered (with a prefix such as TP), and whether the form takes pictures and a GPS position.
+  - The form appears on the Records page under **Custom forms**, works offline, and syncs like any other register. It's in the CSV export and the archive deposit pack (with its data dictionary).
+  - Each field gets a database **column name** made from its name (e.g. *Depth to natural (m)* → `depth_to_natural_m`). It can be changed until the form is saved, then stays fixed so the data stays in step.
+  - **Download form file** shares a form with another team; **Load a form file** or **Copy a form from another project** reuses one.
+  - Only supervisors and admins can make or change forms (the database enforces it). A form with records can't be deleted.
 - **Stratigraphy** reads as a sentence: *Context 1001* **is ABOVE** *context 1000*, **is BELOW** *context 1002* (also CUTS, FILLS, ABUTS…). The other context gets the matching entry on save.
 - In the database/QGIS the context also carries `small_finds`, `bulk_finds` and `samples` lists, built from those forms.
 
@@ -110,6 +117,7 @@ To remove someone, tap ✕ next to their name. Their access stops straight away,
 | Photos in QGIS | See [Seeing photos in QGIS](#seeing-photos-in-qgis) below |
 | Drawing sheet scans in QGIS (to georeference) | See [Drawing sheet scans in QGIS](#drawing-sheet-scans-in-qgis) below |
 | One project from a phone | In the app: **Export** tab → CSV / photos / backup. This works offline. |
+| **Custom forms** | Every custom form's records are in `fw_custom_records` (one row per record) and `fw_custom_values` (one row per field value) straight away. For a table with one typed column per field, run `select public.fw_make_form_views();` in the Supabase **SQL editor** (the form builder shows the line for each form). It makes a `fw_form_<name>` view per form, with a `geom` point if the form takes GPS. Re-run it after changing a form's fields. |
 | Research tables (one row per inclusion, per observation, per dated find) | The `fw_context_research`, `fw_context_inclusions`, `fw_context_observations`, `fw_find_periods` and `fw_vocab_terms` views (`supabase/research-fields.sql`). See [docs/FAIR.md](docs/FAIR.md#research-ready-fields). |
 | **Archive deposit (ADS)** | In the app: **More → Archive deposit pack**: registers, relationships, GIS layers, pictures, data dictionary, metadata, licence and checksums in one ZIP. Fill in the OASIS ID, rights holder and licence in the project details first. See [docs/FAIR.md](docs/FAIR.md). |
 | Everything, raw | The `fw_projects`, `fw_records` and `fw_files` tables. Photos are in **Storage → fieldwork-photos**. |
@@ -372,13 +380,15 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `js/archive.js` | Archive deposit pack: data dictionary, metadata, licence, checksums, CIDOC CRM / CRMarchaeo mapping |
 | `js/fish-terms.js` | Links from the period, object and monument type word lists to the Historic England / FISH thesauri (URIs filled in by `tools/fish-lookup.py`) |
 | `tools/fish-lookup.py` | Looks up the FISH thesaurus URIs on heritagedata.org (run on a computer with internet) |
+| `js/custom-forms.js` | Custom forms: the data types, turning a form design into a register, form files |
+| `supabase/custom-forms.sql` | Custom forms in the database: `fw_custom_forms`, `fw_custom_records`, `fw_custom_values`, `fw_make_form_views()`, and the rule that only supervisors design forms |
 | `js/research.js` | Splits inclusions into parts, reads Munsell codes, period start/end years and the key-observations list |
 | `tools/make-research-sql.mjs` | Writes `supabase/research-fields.sql` (re-run after `fish-lookup.py` or a word list change) |
 | `supabase/research-fields.sql` | Research views: contexts with monument type, Munsell parts and observations; one row per inclusion, observation and dated find; the word lists with thesaurus links |
 | `tools/make-fish-terms.mjs` | Lists the terms for `fish-lookup.py` (run after changing a word list) |
 | `docs/FAIR.md` | How OpenTrowel supports FAIR data, the deposit pack, thesaurus links and the CRM mapping |
 | `supabase/drawing-scans.sql` | Drawing sheet scans for QGIS: `fw_drawing_files` and the `gis.drawing_scans` layer |
-| `supabase/security-hardening.sql` | Plain ids only, read/add/change rules, admin-only permanent deletes, no unused rights for the public roles |
+| `supabase/security-hardening.sql` | Plain ids only, read/add/change rules (custom form designs: supervisors only), admin-only permanent deletes, no unused rights for the public roles |
 | `supabase/notebook.sql` | Notebook export view (`fw_notes`) |
 | `supabase/level-contexts.sql` | Automatic context numbers on survey levels (lowest cut / top of nearest intervention / natural) |
 | `qgis/download-drawing-scans.py` | QGIS script: downloads the drawing scans next to your project and adds the `drawing_scans` layer |

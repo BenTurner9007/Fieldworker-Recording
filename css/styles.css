@@ -713,3 +713,12 @@ body.fullmap.walking .plan-wrap.full { height: calc(100dvh - 56px - 44px - 64px 
 .plan .walk-line.sel { stroke-width: 3.5; }
 .plan .walk-line.live { stroke-dasharray: 6 3; }
 :root[data-sun] .walk-bar { background: #fff; color: #000; border-bottom: 2px solid #000; }
+
+/* Custom forms (More → Custom forms, and the form builder) */
+.form-list { list-style: none; margin: 0 0 .8rem; padding: 0; }
+.form-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; padding: .6rem 0; border-bottom: 1px solid var(--line); }
+.form-list li small { display: block; }
+.fb-field legend { font-weight: 600; }
+.sql-line { display: block; flex: 1 1 16rem; padding: .5rem .7rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); overflow-wrap: anywhere; user-select: all; }
+.form-intro { margin: 0 0 .8rem; padding: .6rem .8rem; border-left: 4px solid var(--brand); background: color-mix(in srgb, var(--brand) 8%, var(--surface)); white-space: pre-wrap; }
+#fb-add { margin: .2rem 0 1rem; }
