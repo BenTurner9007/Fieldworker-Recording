@@ -5,6 +5,7 @@
 // Laid out for the Archaeology Data Service (ADS); check their current guidance.
 import { db } from './db.js';
 import { TYPES, RELATIONSHIPS, LICENCES } from './schema.js';
+import { changeRows } from './history.js';
 import { registerRows, csvCell, makeZip, photoFileName, drawingScanFileName, imageExt, licenceText } from './export.js';
 import { downloadFile } from './sync.js';
 import { sketchData, sketchFileName, sketchPNGBlob } from './sketch.js';
@@ -202,6 +203,27 @@ export async function depositPack(project, { types, onProgress = () => {}, appVe
       { file: 'data/relationships.csv', column: 'relationship_text', label: 'Relationship', datatype: 'text', description: 'Reads as a sentence: [context] [relationship] [target]', allowed: Object.values(RELATIONSHIPS).join(' | ') },
       { file: 'data/relationships.csv', column: 'target', label: 'Other context', datatype: 'text (a register number)' },
       { file: 'data/relationships.csv', column: 'certainty', label: 'Certainty', datatype: 'text (from a list)', allowed: 'Certain | Probable | Possible' });
+  }
+
+  // Change history (provenance): every logged change to the archived records, one row per field.
+  // Who: the part of the sign-in before the @ (no email addresses in a public archive).
+  {
+    const recs = [];
+    for (const t of types) recs.push(...await db.records(project.id, t));
+    const { cols, rows } = changeRows(recs);
+    if (rows.length) {
+      for (const r of rows) r.changed_by = String(r.changed_by || '').replace(/@[^\s)]*/, '');
+      await add('data/change_history.csv', csv(cols, rows), { mime: 'text/csv', description: 'Change history: each field changed on each record, when, by whom, before and after' });
+      dict.push(
+        { file: 'data/change_history.csv', column: 'register', label: 'Register', datatype: 'text' },
+        { file: 'data/change_history.csv', column: 'record', label: 'Record', datatype: 'text (a register number)' },
+        { file: 'data/change_history.csv', column: 'record_id', label: 'Record id', datatype: 'text', description: 'The app’s internal id of the record' },
+        { file: 'data/change_history.csv', column: 'changed_at', label: 'Changed at', datatype: 'date-time (ISO 8601, UTC)' },
+        { file: 'data/change_history.csv', column: 'changed_by', label: 'Changed by', datatype: 'text', description: 'User name or initials of who saved the change' },
+        { file: 'data/change_history.csv', column: 'field', label: 'Field', datatype: 'text', description: 'The form label of the field that changed, or "(record created)"' },
+        { file: 'data/change_history.csv', column: 'from', label: 'Before', datatype: 'text' },
+        { file: 'data/change_history.csv', column: 'to', label: 'After', datatype: 'text' });
+    }
   }
 
   // GIS layers as GeoJSON (British National Grid)

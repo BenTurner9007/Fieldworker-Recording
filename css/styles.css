@@ -420,6 +420,13 @@ details.history { border: 1px solid var(--line); border-radius: 10px; padding: 8
 details.history summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
 details.history ol { margin: 4px 0 4px 1.2em; padding: 0; }
 details.history li { margin: 6px 0; }
+.change-history .ch-entry > ul { margin: 4px 0 0 1em; padding: 0; list-style: disc; }
+.change-history .ch-field { font-weight: 600; }
+.change-history .ch-field::after { content: ':'; }
+.change-history del { color: var(--danger, #b42318); }
+.change-history ins { text-decoration: none; background: rgba(0, 158, 115, 0.15); border-radius: 3px; padding: 0 2px; }
+.change-history .ch-entry.warn { border-left: 3px solid #e69f00; padding-left: 8px; }
+.change-history h4 { margin: 12px 0 2px; }
 .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--unsure-bg); color: var(--unsure); font-size: .8rem; font-weight: 600; }
 
 /* Bulk finds: picture of the finds bag and how to write it */

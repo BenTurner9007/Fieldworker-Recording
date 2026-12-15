@@ -131,6 +131,15 @@ export async function changePassword(password) {
 
 // ---------- team (admins) ----------
 
+/** The database's change history of one record (supabase/record-history.sql), newest first; null when it can't be read. */
+export async function recordChanges(recordId) {
+  if (!cloud.client || !cloud.user) return null;
+  const { data, error } = await cloud.client.from('fw_record_changes').select('*').eq('record_id', recordId)
+    .order('synced_at', { ascending: false }).limit(500);
+  if (error) throw error;
+  return data;
+}
+
 export async function listTeam() {
   const { data, error } = await cloud.client.from('fw_team').select('*').order('name');
   if (error) throw error;

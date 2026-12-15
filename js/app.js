@@ -15,6 +15,7 @@ import { IMPORTABLE, csvTemplate, planImport, mergeRow } from './import.js';
 import * as blocks from './numbers.js';
 import { renderPlan, layerLabel } from './plan.js';
 import { basemapOn, setBasemap } from './basemap.js';
+import { logChanges, historyHTML, dbHistoryHTML, changeRows } from './history.js';
 import { depositPack, archiveTypes } from './archive.js';
 import * as sync from './sync.js';
 import * as cforms from './custom-forms.js';
@@ -168,6 +169,8 @@ const canSee = (type) => !!TYPES[type] && (!TYPES[type].supervisorOnly || isSupe
 
 // Who is using this phone (initials): number blocks are issued to initials
 const me = () => cloud.member?.initials || pref.get('recorder') || '';
+// Who is editing, for the change history: the signed-in email, else the recorder's initials
+const editor = () => cloud.user?.email || me() || 'this phone';
 
 /** The next number for a new record: from this person's block if they have one. */
 async function nextNumber(project, type, run) {
@@ -913,6 +916,11 @@ function renderExport($el, project, counts, records = []) {
           `<button class="btn" data-csv="${t}" ${counts[t] ? '' : 'disabled'}>${d.plural} (${counts[t]})</button>`).join('')}</div>
       </div>
       <div class="panel">
+        <h3>Change history (CSV)</h3>
+        <p>Every change saved on the phones to this project’s records, one row per field: when, who, the field, and its value before and after.${cloud.enabled ? ' The database keeps its own fuller copy, including edits that were overwritten or arrived too late to apply (the <code>fw_change_history</code> view).' : ''}</p>
+        <button class="btn" id="history-csv">Download change history</button>
+      </div>
+      <div class="panel">
         <h3>Photos (ZIP)</h3>
         <p>Every photo image, named like <code>${esc(safe)}_P12_3f9a1c2e.jpg</code>, plus the photo register. Unzip into a folder and QGIS can show each photo when you click its point (see the README).${cloud.enabled ? ' Photos taken on other phones are downloaded, so you need signal.' : ''}</p>
         <button class="btn" id="photos-zip" ${counts.photo ? '' : 'disabled'}>Download photos</button>
@@ -956,6 +964,11 @@ function renderExport($el, project, counts, records = []) {
         <div id="imp-preview"></div>
       </div>
     </div>`;
+  document.getElementById('history-csv').onclick = async () => {
+    const { cols, rows } = changeRows((await db.records(project.id)).filter((r) => canSee(r.type)));
+    if (!rows.length) { toast('No changes logged yet', 'err'); return; }
+    download(`${safe}_change_history.csv`, '﻿' + [cols.join(','), ...rows.map((r) => cols.map((c) => csvCell(r[c])).join(','))].join('\r\n'), 'text/csv');
+  };
   $el.querySelectorAll('[data-csv]').forEach((b) => (b.onclick = async () => {
     const t = b.dataset.csv;
     download(`${safe}_${TYPES[t].plural.toLowerCase()}.csv`, '﻿' + (await registerCSV(project, t)), 'text/csv');
@@ -1101,6 +1114,7 @@ async function applyImport(project, type, plan, doUpdate) {
         by: original.recorder || original.updatedBy || '', at: original.updated || original.date || '',
       }];
     }
+    logChanges(type, original, rec, `${editor()} (CSV import)`); // writes rec.changeLog
     await db.save('records', rec);
     saved.push([original, rec]);
     original ? updated++ : added++;
@@ -1438,6 +1452,8 @@ async function viewRecord(pid, type, rid) {
 
       ${def.email ? `<div class="row wrap"><button type="button" class="btn" id="note-email">✉️ Email this note</button></div>` : ''}
 
+      ${isNew ? '' : historyHTML(type, record)}
+
       <div class="actions sticky">
         ${isNew ? '' : '<button type="button" class="btn danger" id="del">Delete</button>'}
         ${def.noNew ? '' : '<button type="button" class="btn" id="save-new">Save &amp; new</button>'}
@@ -1504,6 +1520,23 @@ async function viewRecord(pid, type, rid) {
     field(form, 'number').addEventListener('input', showNum);
     showNum();
   }
+
+  // Change history: the database's copy (every version that reached it) loads when opened, if there's signal
+  const $hist = document.getElementById('change-history');
+  if ($hist && cloud.enabled) $hist.addEventListener('toggle', async () => {
+    const $db = document.getElementById('db-history');
+    if (!$hist.open || $db.dataset.loaded) return;
+    $db.innerHTML = '<p class="muted">Loading the database history…</p>';
+    try {
+      const rows = await sync.recordChanges(record.id);
+      $db.innerHTML = rows ? dbHistoryHTML(type, rows) : '<p class="muted">Sign in to see the database history.</p>';
+      $db.dataset.loaded = '1';
+    } catch (err) {
+      $db.innerHTML = /fw_record_changes|schema cache|does not exist/i.test(err.message || '')
+        ? '<p class="muted">The database history isn’t set up yet: run supabase/record-history.sql.</p>'
+        : `<p class="muted">Couldn’t load the database history (${esc(err.message || err)}). It needs signal.</p>`;
+    }
+  });
 
   // Earlier interpretations, newest first, under the current one
   const hist = record.interpretationHistory || [];
@@ -1981,6 +2014,9 @@ async function viewRecord(pid, type, rid) {
         by: original.recorder || original.updatedBy || '', at: original.updated || original.date || '',
       }];
     }
+    // Change history: who changed which fields, and what they were (js/history.js)
+    const after = { ...record, number: /^\d+$/.test(number) && !def.runField ? Number(number) : number };
+    if (logChanges(type, original, after, editor())) record.changeLog = after.changeLog;
     if (featureHidden && record.intervention) {
       const i = (await db.records(pid, 'intervention')).find((r) => String(r.number) === String(record.intervention));
       if (i?.feature) record.feature = i.feature;
