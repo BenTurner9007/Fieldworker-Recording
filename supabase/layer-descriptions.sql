@@ -69,6 +69,7 @@ begin
     ('public', 'fw_projects', 'Every project (site) set up in the app, with its site code and settings. The app keeps this up to date: don''t edit it by hand.'),
     ('public', 'fw_records', 'Every record made in the app, of every kind, stored as it came from the phones. The tidier fw_ views below are easier to read. Don''t edit it by hand.'),
     ('public', 'fw_files', 'The list of photos, drawings and other files uploaded from the phones, and where each is stored.'),
+    ('public', 'fw_clients', 'Clients who can view a project on the web map, read only. Supervisors and admins add them from the web map.'),
     ('public', 'fw_team', 'The people allowed to sign in to the app, and whether each is a supervisor.'),
     ('public', 'fw_record_changes', 'The change history: every saved version of every record, who saved it, when, and which fields changed. Nobody can edit or delete it.'),
     ('public', 'fw_change_history', 'The change history, one row per changed field: who changed what, when, and the old and new values.'),

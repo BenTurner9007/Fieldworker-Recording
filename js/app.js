@@ -612,6 +612,7 @@ function renderMore($el, project, counts, records = []) {
       <label class="field check"><input type="checkbox" id="osm-base" ${basemapOn() ? 'checked' : ''}> 🗺 OpenStreetMap background on the maps
         <small class="muted">Streets, fields and buildings under the Site plan and trench maps. Needs signal; map data © OpenStreetMap contributors. This phone only.</small></label>
       ${cloud.enabled ? '<a class="btn" href="#/team">👥 Team &amp; account</a>' : ''}
+      ${cloud.enabled ? `<a class="btn" href="webgis.html#p=${encodeURIComponent(project.id)}" target="_blank" rel="noopener">🖥 Web map (desktop): this project for the office and clients</a>` : ''}
       <a class="btn" href="#/">⌂ All projects</a>
     </div>
     <h2 class="sect-title">🎨 App colours</h2>

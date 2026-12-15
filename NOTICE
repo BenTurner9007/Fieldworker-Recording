@@ -20,6 +20,9 @@ Third-party components (used under their own licences, which are kept with them)
 
 - supabase-js (js/vendor/supabase.js): MIT licence, Copyright (c) Supabase.
   https://github.com/supabase/supabase-js/blob/master/LICENSE
+- Leaflet 1.9.4 (js/vendor/leaflet/, used by the web map webgis.html): BSD 2-Clause
+  licence, Copyright (c) 2010-2023 Volodymyr Agafonkin, (c) 2010-2011 CloudMade.
+  The licence is in js/vendor/leaflet/LICENSE.
 - Background map (js/basemap.js): map data © OpenStreetMap contributors,
   available under the Open Database Licence (ODbL 1.0):
   https://www.openstreetmap.org/copyright. Tiles are fetched at run time from

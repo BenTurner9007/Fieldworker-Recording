@@ -53,6 +53,14 @@ end $$;
 
 -- ---- Form definition for the app ----------------------------------------------
 -- { layer: { key: "fid", columns: [ { name, type, edit, alias, widget, options: [{value, label}] } ] } }
+-- Clients (webgis.sql) can read the styles and form layouts too. Until webgis.sql has
+-- been run there are no clients: this stand-in says so.
+do $$ begin
+  if to_regprocedure('public.fw_is_client()') is null then
+    create function public.fw_is_client() returns boolean language sql stable as 'select false';
+  end if;
+end $$;
+
 create or replace function public.fw_gis_forms()
 returns jsonb
 language plpgsql
@@ -63,7 +71,7 @@ as $$
 declare
   result jsonb;
 begin
-  if not public.fw_is_member() then
+  if not (public.fw_is_member() or public.fw_is_client()) then
     raise exception 'Not on the team' using errcode = '42501';
   end if;
 

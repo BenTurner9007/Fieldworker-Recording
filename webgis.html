@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) -->
+<!-- The web map: the site plan and every record, readable in a desktop browser. -->
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://tile.openstreetmap.org; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>OpenTrowel web map</title>
+  <link rel="icon" href="icons/icon.svg">
+  <link rel="stylesheet" href="js/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="css/webgis.css">
+  <script src="config.js"></script>
+  <script src="js/vendor/supabase.js"></script>
+  <script src="js/vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="js/webgis.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./" title="Open the recording app">OpenTrowel <span>web map</span></a>
+    <label class="proj">Project <select id="project" aria-label="Project"></select></label>
+    <form id="search" class="search" role="search">
+      <input id="q" type="search" placeholder="Find a record: 1023, SF12, pit…" aria-label="Find a record" autocomplete="off">
+      <div id="hits" class="hits" hidden></div>
+    </form>
+    <div class="spacer"></div>
+    <label id="preview-wrap" class="chip" hidden title="See the project the way a client sees it"><input type="checkbox" id="preview"> Client view</label>
+    <button id="clients-btn" class="btn" hidden>Clients…</button>
+    <span id="who" class="who"></span>
+    <button id="signout" class="btn ghost" hidden>Sign out</button>
+  </header>
+
+  <main id="main" hidden>
+    <aside class="side">
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="layers" aria-selected="true">Map layers</button>
+        <button role="tab" data-tab="records" aria-selected="false">Records</button>
+      </nav>
+      <section id="tab-layers" class="tab"></section>
+      <section id="tab-records" class="tab" hidden>
+        <div class="reg-bar">
+          <select id="reg" aria-label="Register"></select>
+          <input id="reg-filter" type="search" placeholder="Filter…" aria-label="Filter the list">
+        </div>
+        <ol id="reg-list" class="reg-list"></ol>
+      </section>
+    </aside>
+    <div id="map" class="map" aria-label="Map"></div>
+    <aside id="panel" class="panel" aria-live="polite"></aside>
+  </main>
+
+  <section id="signin" class="signin" hidden>
+    <form id="signin-form" class="card">
+      <h1>OpenTrowel web map</h1>
+      <p class="muted">Sign in with the email and password you use for OpenTrowel. Clients: use the login your project manager set up for you.</p>
+      <label>Email <input id="email" type="email" autocomplete="username" required></label>
+      <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn primary">Sign in</button>
+      <p id="signin-msg" class="msg" role="alert"></p>
+    </form>
+  </section>
+
+  <div id="busy" class="busy" hidden>Loading…</div>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <dialog id="dlg" class="dlg"></dialog>
+</body>
+</html>

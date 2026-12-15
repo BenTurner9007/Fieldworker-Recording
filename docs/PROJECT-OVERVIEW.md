@@ -810,3 +810,13 @@ Other points:
   - `fw_change_history` is the per-field export view.
   - Tested on local PostGIS: create, re-upload, another user's edit, a late older edit (`not applied`, newer data kept), delete, a re-run, RLS.
 - **Exports:** More → Export → Change history (CSV), and `data/change_history.csv` plus its dictionary rows in the deposit pack (with the email domain removed).
+
+### Web map (v83, `webgis.html`, `js/webgis.js`, `supabase/webgis.sql`)
+
+- **Page:** desktop only. Leaflet 1.9.4 (vendored in `js/vendor/leaflet/`) on OSM tiles; its own CSP in `webgis.html`. Shares the app's Supabase session (same origin) and reuses `schema.js`, `history.js`, `qgis-style.js`, `shape-fields.js`, `custom-forms.js`, `basemap.js` (BNG → WGS84 by `bngToWgs84`) and `munsell.js`.
+- **Team data:** `fw_records` and `fw_files` with the app's RLS, `fw_site_layers`, `fw_site_styles`, `fw_gis_forms`. Photos come from signed storage URLs.
+- **Record edits:** a form built from `TYPES` (read-only for gps, sketch, staff and track; no renumbering or relationships). Save mirrors `app.js`: interpretation history, `logChanges(…, '<name> (web map)')`, `derive()`, then `update … where id and updated_at = <loaded>`, so a stale save is refused rather than overwriting. Shapes follow via `recordToShapes()` and `fw_update_gis_feature`. Phones pull the row by `synced_at` at their next sync.
+- **Shape edits:** `fw_gis_forms` columns with `edit`, saved by `fw_update_gis_feature`.
+- **Clients:** `fw_clients (email, project_id, …)`, managed by supervisors and admins (RLS). `fw_portal_projects()` lists the projects a person can open (all, for the team). `fw_portal_site(project)` returns the gis layers without `edited_by`, `edited_at`, `last_user` and `import_note`, plus records of the main registers only (no staff, diary, note, conditions or custom forms) with `recorder`, `updatedBy`, `createdBy`, `changeLog`, `interpretationHistory`, `reflection` and `pics` removed. Clients get no photos. `fw_site_styles` and `fw_gis_forms` also allow `fw_is_client()`.
+- **Tested:** on local PostGIS (a stranger is refused; a client sees only their project, can't read tables or add clients; an admin can), against the live database (portal functions, no recorder names), and in Chromium with mocked Supabase (layers, search, links, record and shape edits, stale-save refusal, the clients dialog, client view).
+
