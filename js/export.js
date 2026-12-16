@@ -73,9 +73,10 @@ export async function registerCSV(project, type) {
 }
 
 /** A register as columns and flat rows (CSV exports and the ADS deposit pack) */
-export async function registerRows(project, type, records = null) {
-  records ||= await db.records(project.id, type);
-  const walks = type === 'fieldwalk' || type === 'detect' ? Object.fromEntries((await db.records(project.id, 'walk')).map((w) => [w.id, w.number])) : {};
+export async function registerRows(project, type, records = null, src = null) {
+  const recs = src ? (t) => src.records(project.id, t) : (t) => db.records(project.id, t);
+  records ||= await recs(type);
+  const walks = type === 'fieldwalk' || type === 'detect' ? Object.fromEntries((await recs('walk')).map((w) => [w.id, w.number])) : {};
   return { cols: columns(type), rows: records.map((r) => flatten(r, type, walks)) };
 }
 

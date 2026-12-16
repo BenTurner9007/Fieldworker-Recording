@@ -137,3 +137,10 @@ main { flex: 1; display: grid; grid-template-columns: 290px 1fr 460px; min-heigh
   main { grid-template-columns: 240px 1fr 380px; }
   .search input { width: 14rem; }
 }
+
+/* Archive download dialog */
+.ar-list { list-style: none; padding: 0; margin: 0.5rem 0; }
+.ar-list li { padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
+.dlg .ar-list label { display: flex; gap: 0.6rem; align-items: flex-start; font-weight: 400; font-size: 0.95rem; }
+.dlg .ar-list input { width: auto; margin-top: 0.25rem; flex: none; padding: 0; }
+.dlg-body .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }

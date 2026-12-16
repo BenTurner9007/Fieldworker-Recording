@@ -119,7 +119,22 @@ export const CRM_MAPPING = [
 
 // ---------- the pack ----------
 
-export async function depositPack(project, { types, onProgress = () => {}, appVersion = '' } = {}) {
+/** Where the pack reads from: the phone's own copy (default), or the web map's (js/webgis.js). */
+export const phoneSource = {
+  records: (projectId, type) => db.records(projectId, type),
+  filesFor: (recordId) => db.filesFor(recordId),
+  layers: async (siteCode) => (siteCode ? (await db.get('layers', siteCode))?.layers : null) || {},
+  blob: async (f) => f.blob || (await downloadFile(f)),
+};
+
+/**
+ * The archive deposit pack as a ZIP.
+ *   types     record types to include
+ *   src       where to read records, pictures and GIS layers (phoneSource by default)
+ *   pictures  false: leave out photos, scans and sketches (a much smaller download)
+ *   extras    more files to add: [{ name, data (Uint8Array), mime, description }]
+ */
+export async function depositPack(project, { types, onProgress = () => {}, appVersion = '', src = phoneSource, pictures = true, extras = [] } = {}) {
   const site = String(project.siteCode || 'SITE').replace(/[^A-Za-z0-9_-]+/g, '_');
   const files = [];            // { name, data }
   const listRows = [];         // file_list.csv
@@ -134,11 +149,11 @@ export async function depositPack(project, { types, onProgress = () => {}, appVe
 
   // Registers, with thesaurus URIs next to the words they match
   for (const type of types) {
-    const records = await db.records(project.id, type);
+    const records = await src.records(project.id, type);
     if (!records.length) continue;
     counts[type] = records.length;
     const def = TYPES[type];
-    const { cols, rows } = await registerRows(project, type, records);
+    const { cols, rows } = await registerRows(project, type, records, src);
     const outCols = [];
     for (const c of cols) {
       outCols.push(c);
@@ -192,7 +207,7 @@ export async function depositPack(project, { types, onProgress = () => {}, appVe
   // Stratigraphic relationships, one per row
   if (types.includes('context')) {
     const rows = [];
-    for (const c of await db.records(project.id, 'context')) {
+    for (const c of await src.records(project.id, 'context')) {
       for (const r of c.relationships || []) rows.push({ context: c.number, relationship: r.rel, relationship_text: RELATIONSHIPS[r.rel] || r.rel, target: r.target, certainty: r.certainty || 'Certain' });
     }
     const cols = ['context', 'relationship', 'relationship_text', 'target', 'certainty'];
@@ -209,7 +224,7 @@ export async function depositPack(project, { types, onProgress = () => {}, appVe
   // Who: the part of the sign-in before the @ (no email addresses in a public archive).
   {
     const recs = [];
-    for (const t of types) recs.push(...await db.records(project.id, t));
+    for (const t of types) recs.push(...await src.records(project.id, t));
     const { cols, rows } = changeRows(recs);
     if (rows.length) {
       for (const r of rows) r.changed_by = String(r.changed_by || '').replace(/@[^\s)]*/, '');
@@ -227,9 +242,9 @@ export async function depositPack(project, { types, onProgress = () => {}, appVe
   }
 
   // GIS layers as GeoJSON (British National Grid)
-  const cache = project.siteCode ? await db.get('layers', project.siteCode) : null;
+  const gisLayers = await src.layers(project.siteCode);
   let bbox = null;
-  for (const [layer, feats] of Object.entries(cache?.layers || {})) {
+  for (const [layer, feats] of Object.entries(gisLayers)) {
     if (!feats?.length) continue;
     const fc = { type: 'FeatureCollection', name: layer, crs: { type: 'name', properties: { name: 'urn:ogc:def:crs:EPSG::27700' } },
       features: feats.map((f) => ({ type: 'Feature', properties: f.props || {}, geometry: f.geom || null })) };
@@ -244,9 +259,9 @@ export async function depositPack(project, { types, onProgress = () => {}, appVe
 
   // Pictures (photos, drawing scans, trench and other record pictures) and sketches
   const pics = [];
-  for (const type of types) {
-    for (const r of await db.records(project.id, type)) {
-      for (const f of await db.filesFor(r.id)) {
+  for (const type of pictures ? types : []) {
+    for (const r of await src.records(project.id, type)) {
+      for (const f of await src.filesFor(r.id)) {
         const def = TYPES[type];
         const name = type === 'photo' ? photoFileName(project.siteCode, r.number, f)
           : type === 'drawing' ? drawingScanFileName(project.siteCode, r.number, f)
@@ -256,8 +271,8 @@ export async function depositPack(project, { types, onProgress = () => {}, appVe
     }
   }
   const sketches = [];
-  if (types.includes('intervention')) {
-    for (const r of await db.records(project.id, 'intervention')) {
+  if (pictures && types.includes('intervention')) {
+    for (const r of await src.records(project.id, 'intervention')) {
       for (const [key, kind] of [['sketchPlan', 'plan'], ['sketchSection', 'section']]) {
         const data = sketchData(r[key]);
         if (data) sketches.push({ r, kind, data, path: `files/sketches/${sketchFileName(project.siteCode, r.number, kind)}` });
@@ -268,7 +283,7 @@ export async function depositPack(project, { types, onProgress = () => {}, appVe
   let done = 0;
   for (const p of pics) {
     onProgress(++done, total);
-    const blob = p.f.blob || (await downloadFile(p.f));
+    const blob = await src.blob(p.f).catch(() => null);
     if (!blob) { missing++; continue; }
     const def = TYPES[p.type];
     await add(p.path, new Uint8Array(await blob.arrayBuffer()), {
@@ -280,6 +295,8 @@ export async function depositPack(project, { types, onProgress = () => {}, appVe
     const blob = await sketchPNGBlob(s.data, `${project.siteCode} · Intervention ${s.r.number} · ${s.kind} sketch`);
     await add(s.path, new Uint8Array(await blob.arrayBuffer()), { mime: 'image/png', record_type: 'Intervention', record: s.r.number, description: `${s.kind} sketch (not to scale)` });
   }
+
+  for (const x of extras) await add(x.name, x.data, { mime: x.mime, description: x.description || '' });
 
   // Data dictionary, CRM mapping, metadata, licence, readme
   await add('metadata/data_dictionary.csv', csv(DICT_COLS, dict), { mime: 'text/csv', description: 'What every column in every data and GIS file means' });
@@ -329,7 +346,7 @@ ${project.ngr ? `  <dcterms:spatial>${xml(project.ngr)}</dcterms:spatial>\n` : '
 
   const licence = licenceText(project) || 'No licence has been chosen for this data yet (Edit project details → Data licence).\r\n';
   await add('LICENCE.txt', enc.encode(licence), { mime: 'text/plain', description: 'Copyright and licence' });
-  await add('README.txt', enc.encode(readme(project, meta, counts, missing, Object.keys(cache?.layers || {}).length)), { mime: 'text/plain', description: 'What is in this pack' });
+  await add('README.txt', enc.encode(readme(project, meta, counts, missing, Object.keys(gisLayers).length, { pictures, extras })), { mime: 'text/plain', description: 'What is in this pack' });
 
   // The file list goes last: it lists everything above (not itself)
   const listCols = ['path', 'bytes', 'sha256', 'mime', 'record_type', 'record', 'description'];
@@ -343,7 +360,8 @@ function walkCoords(c, fn) {
   for (const x of c) walkCoords(x, fn);
 }
 
-function readme(project, meta, counts, missing, layers) {
+function readme(project, meta, counts, missing, layers, { pictures = true, extras = [] } = {}) {
+  const hasSheets = extras.some((x) => x.name.startsWith('sheets/'));
   const lines = [
     meta.title, '='.repeat(Math.min(meta.title.length, 78)), '',
     `Site code: ${project.siteCode || '—'}`,
@@ -360,14 +378,19 @@ function readme(project, meta, counts, missing, layers) {
     ...Object.entries(counts).map(([t, n]) => `  ${TYPES[t].plural}: ${n}`),
     layers ? `  GIS layers: ${layers}` : '  GIS layers: none (open the Site plan once with signal to include them)',
     missing ? `  WARNING: ${missing} picture(s) could not be downloaded and are NOT in this pack. Export again with signal.` : null,
+    pictures ? null : '  Pictures: left out of this download (photos, scans and sketches are not in files/).',
     '',
     'FOLDERS',
     '  data/      One CSV per register (UTF-8, comma separated, first row = column names),',
     '             plus relationships.csv (stratigraphic relationships, one per row).',
     '  gis/       Survey layers as GeoJSON in British National Grid (EPSG:27700).',
     '             To make a GeoPackage: open in QGIS, Export → Save Features As → GeoPackage.',
-    '  files/     Photos, drawing sheet scans, record pictures and sketches. file_list.csv says',
-    '             which record each belongs to.',
+    pictures ? '  files/     Photos, drawing sheet scans, record pictures and sketches. file_list.csv says' : null,
+    pictures ? '             which record each belongs to.' : null,
+    hasSheets ? '  sheets/    Printable record sheets (open in a web browser, then Print or Save as PDF):' : null,
+    hasSheets ? '             context sheets in the paper layout, one per page, each with its Harris' : null,
+    hasSheets ? '             matrix; a sheet for every record of the other registers; and the Harris' : null,
+    hasSheets ? '             matrices (SVG), one per intervention.' : null,
     '  metadata/  data_dictionary.csv  what every column means, its units and allowed values',
     '             metadata.json        project metadata (DataCite-style)',
     '             dublin_core.xml      project metadata (Dublin Core)',

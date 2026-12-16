@@ -17,6 +17,9 @@ import { symbolFor, colour, evalLabel } from './qgis-style.js';
 import { registerForms } from './custom-forms.js';
 import { recordNo, OWN_COLUMN, recordToShapes } from './shape-fields.js';
 import { munsellHex } from './munsell.js';
+import { depositPack, archiveTypes } from './archive.js';
+import { download } from './export.js';
+import { numericSort } from './db.js';
 
 const CFG = window.FIELDWORKER_CONFIG || {};
 const BUCKET = 'fieldwork-photos';
@@ -79,6 +82,7 @@ async function start() {
   $('project').onchange = () => openProject($('project').value);
   $('preview').onchange = () => openProject(S.project.id);
   $('clients-btn').onclick = clientsDialog;
+  $('archive-btn').onclick = archiveDialog;
   document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
   $('reg').onchange = drawRegister;
   $('reg-filter').oninput = drawRegister;
@@ -150,6 +154,7 @@ async function openProject(id) {
   localStorage.setItem('webgis:project', id);
   S.client = !S.me.team || $('preview').checked;
   $('clients-btn').hidden = !(S.me.team && isSupervisor());
+  $('archive-btn').hidden = !S.me.team || S.client;
   document.body.classList.toggle('client-view', S.client);
   busy(true, `Loading ${S.project.name || S.project.siteCode}…`);
   try {
@@ -948,6 +953,194 @@ function setupSearch() {
   $('q').onfocus = show;
   $('q').onblur = () => setTimeout(() => (hits.hidden = true), 150);
   $('search').onsubmit = (e) => { e.preventDefault(); const r = find($('q').value)[0]; hits.hidden = true; if (r) openRecord(r.id); else toast('No record matches that.'); };
+}
+
+// ---------- archive download (team) ----------
+// The phone app's archive deposit pack (js/archive.js), made from the web map's copy of the
+// project, plus printable sheets: context sheets in the paper layout with their Harris matrix
+// (drawn by the database: supabase/archive-sheets.sql), a sheet for every other record, and
+// the matrices. Same records left out as on the phone: staff timesheets, site diary, notebook.
+
+const ARCHIVE_SKIP_SHEETS = new Set(['context', 'walk']);
+const safeName = (s) => String(s || 'SITE').replace(/[^A-Za-z0-9_-]+/g, '_');
+const enc = new TextEncoder();
+
+const webSource = () => ({
+  records: async (_pid, type) => S.records.filter((r) => r.type === type).sort((a, b) => numericSort(a.number, b.number)),
+  filesFor: async (recordId) => S.files.filter((f) => f.record_id === recordId)
+    .map((f) => ({ id: f.id, recordId: f.record_id, name: f.name, mime: f.mime, path: f.path })),
+  layers: async () => S.layers || {},
+  blob: async (f) => {
+    const { data, error } = await S.sb.storage.from(BUCKET).download(f.path);
+    if (error) throw error;
+    return data;
+  },
+});
+
+const PRINT_CSS = `@page { size: A4; margin: 12mm; }
+body { font: 10pt Arial, Helvetica, sans-serif; color: #111; margin: 0 auto; max-width: 186mm; }
+h1 { font-size: 16pt; margin: 0 0 4px; } h2 { font-size: 13pt; margin: 0 0 2px; } h3 { font-size: 10.5pt; margin: 10px 0 4px; }
+.how { background: #fff4dc; border: 1px solid #d9a400; padding: 8px 10px; margin: 0 0 14px; }
+.page { break-after: page; page-break-after: always; padding-bottom: 8px; }
+.page:last-child { break-after: auto; page-break-after: auto; }
+.rec { break-inside: avoid; page-break-inside: avoid; border-top: 2px solid #111; padding: 8px 0 12px; }
+.kicker { text-transform: uppercase; font-size: 8pt; letter-spacing: .05em; color: #555; margin: 0; }
+.summary { margin: 2px 0 6px; color: #333; }
+dl.facts { display: grid; grid-template-columns: 42mm 1fr; gap: 3px 10px; margin: 0; }
+dt { font-weight: bold; } dd { margin: 0; } dt.wide, dd.wide { grid-column: 1 / -1; } dd.wide { margin-bottom: 4px; } dd p { margin: 0 0 4px; }
+.tag { border: 1px solid #999; border-radius: 3px; padding: 0 3px; }
+.chipc { display: inline-block; width: 10px; height: 10px; border: 1px solid #333; margin-right: 4px; vertical-align: middle; }
+table.mini { border-collapse: collapse; } table.mini td, table.mini th { border: 1px solid #999; padding: 1px 4px; }
+ul.rels { margin: 0; padding-left: 18px; } .muted { color: #555; }
+.mx { margin-top: 10px; break-inside: avoid; page-break-inside: avoid; }
+.mx svg { max-width: 100%; height: auto; max-height: 110mm; }
+@media print { .how { display: none; } }`;
+
+function printDoc(title, body, pages = 'Each sheet starts on a new page.') {
+  return `<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${PRINT_CSS}</style></head>
+<body><p class="how">To print or save as PDF: use your browser's Print (Ctrl+P, or ⌘P on a Mac) and choose A4. ${pages}</p>
+${body}
+</body></html>`;
+}
+
+// The readable sheet without the web map's links (plain text in a printed sheet)
+const plainSheet = (r) => sheetHTML(r).replace(/<button class="link" data-open="[^"]*">([\s\S]*?)<\/button>/g, '$1');
+
+function recordSheetsDoc(type, records) {
+  const def = TYPES[type];
+  const site = S.project.siteCode || '';
+  const body = records.map((r) => {
+    const summary = (() => { try { return def.summary?.(r) || ''; } catch { return ''; } })();
+    return `<section class="rec"><p class="kicker">${esc(site)} · ${esc(def.label)}</p><h2>${esc(recName(type, r))}</h2>
+      ${summary ? `<p class="summary">${esc(summary)}</p>` : ''}${plainSheet(r)}</section>`;
+  }).join('\n');
+  return printDoc(`${site} ${def.plural}`, `<h1>${esc(site)}: ${esc(def.plural)}</h1><p class="muted">${records.length} record${records.length === 1 ? '' : 's'} · printed from OpenTrowel ${esc(new Date().toLocaleDateString('en-GB'))}</p>\n${body}`, 'Records run on from one to the next, but none is split across two pages.');
+}
+
+// For an archive: no email addresses (keep the name part, as the change history does), and
+// no "edit in the app" note, which is for the QGIS form
+const archiveSafe = (html) => String(html || '')
+  .replace(/([A-Za-z0-9._%+-]+)@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/g, '$1')
+  .replace(/\s*Edit the record in the app, not here\./g, '');
+
+function contextSheetsDoc(sheets) {
+  const site = S.project.siteCode || '';
+  const body = sheets.map((c) => `<section class="page">${archiveSafe(c.html)}
+    ${c.matrix ? `<div class="mx"><h3>Harris matrix: intervention ${esc(c.intervention)} (context ${esc(c.number)} in black)</h3>${c.matrix}</div>` : ''}</section>`).join('\n');
+  return printDoc(`${site} context sheets`, body);
+}
+
+function matricesDoc(matrices) {
+  const site = S.project.siteCode || '';
+  return printDoc(`${site} Harris matrices`, matrices.map((m) => `<section class="page"><h1>${esc(site)}: Harris matrix</h1>
+    <h2>${m.intervention ? `Intervention ${esc(m.intervention)}` : 'Contexts not in an intervention'} <span class="muted">(${m.contexts} context${m.contexts === 1 ? '' : 's'})</span></h2>
+    <div class="mx">${m.svg}</div></section>`).join('\n'));
+}
+
+async function fetchSheets() {
+  const { data, error } = await S.sb.rpc('fw_archive_sheets', { p_project: S.project.id });
+  if (error) throw new Error(/fw_archive_sheets/.test(error.message) ? 'The database needs updating: run supabase/archive-sheets.sql' : error.message);
+  return data || { sheets: [], matrices: [] };
+}
+
+/** The printable sheets as files for the ZIP: [{ name, data, mime, description }] */
+async function sheetFiles(types, withContexts, withOthers) {
+  const out = [];
+  const add = (name, text, mime, description) => out.push({ name: `sheets/${name}`, data: enc.encode(text), mime, description });
+  if (withContexts && types.includes('context')) {
+    const { sheets, matrices } = await fetchSheets();
+    if (sheets.length) add('context_sheets.html', contextSheetsDoc(sheets), 'text/html', 'Context sheets in the paper layout, one per page, with the Harris matrix (print from a browser)');
+    if (matrices.length) add('harris_matrices.html', matricesDoc(matrices), 'text/html', 'Harris matrices, one per intervention (print from a browser)');
+    for (const m of matrices) {
+      add(`harris_matrix_${m.intervention ? `intervention_${safeName(m.intervention)}` : 'no_intervention'}.svg`,
+        `<?xml version="1.0" encoding="UTF-8"?>\n${m.svg}`, 'image/svg+xml', `Harris matrix: ${m.intervention ? `intervention ${m.intervention}` : 'contexts not in an intervention'}`);
+    }
+  }
+  if (withOthers) {
+    for (const t of types) {
+      if (ARCHIVE_SKIP_SHEETS.has(t)) continue;
+      const recs = await webSource().records(null, t);
+      if (recs.length) add(`${safeName(TYPES[t].plural.toLowerCase())}_sheets.html`, recordSheetsDoc(t, recs), 'text/html', `${TYPES[t].plural}: one sheet per record (print from a browser)`);
+    }
+  }
+  return out;
+}
+
+async function fullProject() {
+  const { data } = await S.sb.from('fw_projects').select('id,name,site_code,data').eq('id', S.project.id).maybeSingle();
+  return data ? { ...data.data, id: data.id, name: data.name || data.data?.name, siteCode: data.site_code || data.data?.siteCode } : S.project;
+}
+
+async function archiveDialog() {
+  const dlg = $('dlg');
+  const canSee = (t) => t !== 'staff' || isSupervisor();
+  const types = archiveTypes(S.project, canSee).filter((t) => S.records.some((r) => r.type === t));
+  const nPics = S.files.filter((f) => S.byId.has(f.record_id) && types.includes(S.byId.get(f.record_id).type)).length;
+  const nCtx = S.records.filter((r) => r.type === 'context').length;
+  const site = safeName(S.project.siteCode);
+  dlg.innerHTML = `
+    <form method="dialog" class="dlg-body" id="ar-form">
+      <h2>Download the archive: ${esc(S.project.name || S.project.siteCode)}</h2>
+      <p class="muted">One ZIP file, laid out for the Archaeology Data Service (ADS) deposit, made from what is in the database now.</p>
+      <ul class="ar-list">
+        <li><label><input type="checkbox" checked disabled> <span><strong>Registers</strong>: one spreadsheet (CSV) per register, with relationships, inclusions and the change history</span></label></li>
+        <li><label><input type="checkbox" name="ctx" ${nCtx ? 'checked' : 'disabled'}> <span><strong>Context sheets</strong> in the paper layout (${nCtx}), one per page, each with its <strong>Harris matrix</strong>, ready to print or save as PDF</span></label></li>
+        <li><label><input type="checkbox" name="others" checked> <span><strong>Record sheets</strong> for the other registers (finds, samples, drawings and so on), ready to print</span></label></li>
+        <li><label><input type="checkbox" checked disabled> <span><strong>Map layers</strong> as GeoJSON (British National Grid)</span></label></li>
+        <li><label><input type="checkbox" name="pics" ${nPics ? 'checked' : 'disabled'}> <span><strong>Photos, drawing scans and sketches</strong> (${nPics} file${nPics === 1 ? '' : 's'}${nPics > 40 ? ': this can take a few minutes' : ''})</span></label></li>
+        <li><label><input type="checkbox" checked disabled> <span><strong>Metadata</strong>: data dictionary, Dublin Core, file list with checksums, licence and a README</span></label></li>
+      </ul>
+      <p class="muted small">Left out on purpose, as on the phone: staff timesheets, the site diary and the notebook.</p>
+      <div class="actions">
+        <button type="button" class="btn primary" id="ar-go">⬇ Download archive (ZIP)</button>
+        ${nCtx ? '<button type="button" class="btn" id="ar-print">🖨 Open context sheets to print</button>' : ''}
+        <button class="btn">Close</button>
+      </div>
+      <p class="msg" id="ar-msg" role="status"></p>
+    </form>`;
+  const f = $('ar-form').elements;
+  const msg = (t) => ($('ar-msg').textContent = t);
+  $('ar-go').onclick = async (e) => {
+    const btn = e.target;
+    btn.disabled = true;
+    try {
+      msg('Making the printable sheets…');
+      const extras = await sheetFiles(types, f.ctx.checked, f.others.checked);
+      const project = await fullProject();
+      msg('Packing the registers and map layers…');
+      const { blob, files, missing } = await depositPack(project, {
+        types, src: webSource(), pictures: f.pics.checked, extras, appVersion: '(web map)',
+        onProgress: (i, n) => msg(`Adding picture ${i} of ${n}…`),
+      });
+      download(`${site}_archive.zip`, blob);
+      msg('');
+      toast(missing ? `Archive saved (${files} files), but ${missing} picture${missing === 1 ? '' : 's'} couldn’t be downloaded` : `Archive saved: ${files} files`, missing ? 'err' : '');
+      if (!missing) dlg.close();
+    } catch (err) {
+      msg(`Couldn’t make the archive: ${err.message || err}`);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  if ($('ar-print')) $('ar-print').onclick = async (e) => {
+    const win = window.open('', '_blank');
+    e.target.disabled = true;
+    msg('Drawing the context sheets…');
+    try {
+      const { sheets } = await fetchSheets();
+      const url = URL.createObjectURL(new Blob([contextSheetsDoc(sheets)], { type: 'text/html' }));
+      if (win) win.location = url; else window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      msg('Opened in a new tab: use Print there, or Save as PDF.');
+    } catch (err) {
+      win?.close();
+      msg(`Couldn’t draw the sheets: ${err.message || err}`);
+    } finally {
+      e.target.disabled = false;
+    }
+  };
+  dlg.showModal();
 }
 
 // ---------- clients (supervisors and admins) ----------
