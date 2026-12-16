@@ -179,8 +179,8 @@ export const TYPES = {
     ].filter(Boolean),
     fields: [
       { key: 'contextType', label: 'Type', type: 'select', options: CONTEXT_TYPES, required: true, section: 'Context' },
-      { key: 'trench', label: 'Trench no.', type: 'ref', refType: 'trench', hint: 'Evaluations: the trench it lies in' },
-      { key: 'area', label: 'Area', type: 'text', list: 'area-list', hint: 'Area no. from the limit of excavation' },
+      { key: 'trench', label: 'Trench no.', type: 'ref', refType: 'trench', hint: 'Filled in from the map if left empty' },
+      { key: 'area', label: 'Area', type: 'text', list: 'area-list', hint: 'Filled in from the limit of excavation if left empty' },
       // Filled in from the intervention; not on the form but kept for QGIS
       { key: 'feature', label: 'Feature no.', type: 'text', hidden: true },
       { key: 'intervention', label: 'Intervention no.', type: 'ref', refType: 'intervention' },
@@ -252,7 +252,7 @@ export const TYPES = {
       { key: 'monumentType', label: 'Feature type (FISH)', type: 'text', list: 'monument-list', hint: 'e.g. Ditch, Pit, Posthole' },
       { key: 'interventionType', label: 'Type', type: 'select',
         options: ['Slot', 'Box section', 'Segment', 'Terminus', 'Half-section', 'Quadrant', 'Full excavation', 'Sondage', 'Test pit', 'Other'] },
-      { key: 'trench', label: 'Trench / Area', type: 'text' },
+      { key: 'trench', label: 'Trench / Area', type: 'text', hint: 'Trench filled in from the map if left empty' },
       { key: 'percentExcavated', label: '% of feature excavated', type: 'number' },
       { key: 'orientation', label: 'Orientation', type: 'text', hint: 'e.g. NE–SW' },
       { key: 'description', label: 'Description', type: 'textarea', wide: true },

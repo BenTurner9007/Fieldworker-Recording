@@ -305,6 +305,8 @@ The `gis` schema stays private. The phones can only read layers through that one
 
 ### Trenches
 
+**Trench and Area filled in from the map.** Leave a context's **Trench** or **Area** (or an intervention's *Trench / Area*) empty and the database fills it in from where the record lies: its shapes in QGIS / QField (excavated slots, site plan, context labels, and the small finds, samples and bulk finds in that context) inside a **trench location** polygon give the trench, and inside a **limit of excavation** with an area number give the area. It happens when the record is saved and whenever those layers change; phones pick it up at the next sync. A number someone typed is never changed, and a filled-in number stays put — clear the box to have it worked out again. The change history shows these edits as *OpenTrowel (from the map)*. (`supabase/auto-trench-area.sql`)
+
 The **Trenches** register holds a form per trench: type, purpose, dimensions (length, width, area, max depth, orientation), topsoil/subsoil depths, levels, natural geology, machine, date opened, archaeology present/recorded, backfilled, description, notes and photos.
 
 - **Linked to `gis.trench_location` by trench number.** Tap a trench outline on the Site plan → **＋ Create trench 9** (or **✏️ Trench 9** once it exists). Archaeology present/recorded, backfilled and notes are kept the same in both directions.
@@ -450,6 +452,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `supabase/security-dec26.sql` | December 2026 security check: admin-only photo replace/delete, images-only 25 MB photo store, fixed search_path on all functions, leftover public rights removed |
 | `supabase/security-hardening.sql` | Plain ids only, read/add/change rules (custom form designs: supervisors only), admin-only permanent deletes, no unused rights for the public roles |
 | `supabase/notebook.sql` | Notebook export view (`fw_notes`) |
+| `supabase/auto-trench-area.sql` | Fills empty Trench / Area boxes on contexts and interventions from the trench location and limit of excavation polygons |
 | `supabase/level-contexts.sql` | Automatic context numbers on survey levels (lowest cut / top of nearest intervention / natural) |
 | `qgis/download-drawing-scans.py` | QGIS script: downloads the drawing scans next to your project and adds the `drawing_scans` layer |
 | `js/sketch.js` | Hand-drawn plan and section sketches: the drawing pad, preview and PNG; drawing on notebook pictures |
