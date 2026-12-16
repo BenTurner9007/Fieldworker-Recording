@@ -676,8 +676,9 @@ export const PROJECT_FIELDS = [
 /** How a record is named on screen: "SF12", "Context 1001 · Pottery"… */
 export const recName = (type, r) => (TYPES[type].name ? TYPES[type].name(r) : TYPES[type].prefix + r.number);
 
-// Bulk finds on the QGIS bulk_finds survey layer: its finds_type list is broader
-// than the app's materials. Keep in step with gis.fw_bulk_survey_type (linked-views.sql).
+// Bulk finds on the QGIS bulk_finds survey layer: its finds_type list is the app's materials
+// (supabase/bulk-finds-types.sql: keep the two in step). Points recorded on the earlier, broader
+// list (Bone, Lithic, Metal…) still link through these. Keep in step with gis.fw_bulk_survey_type.
 const SURVEY_TYPE = {
   Pottery: 'Pottery', CBM: 'CBM', Glass: 'Glass',
   'Animal bone': 'Bone', 'Human bone': 'Bone', 'Burnt bone': 'Bone',

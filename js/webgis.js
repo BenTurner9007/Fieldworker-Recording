@@ -16,7 +16,7 @@ import { toGridRef, wgs84ToBNG } from './osgb.js';
 import { icon } from './icons.js';
 import { symbolFor, colour, evalLabel } from './qgis-style.js';
 import { registerForms } from './custom-forms.js';
-import { recordNo, OWN_COLUMN, recordToShapes, bulkRecordKey, bulkShapeKey } from './shape-fields.js';
+import { recordNo, OWN_COLUMN, recordToShapes, bulkRecordKeys, bulkShapeKey } from './shape-fields.js';
 import { munsellHex } from './munsell.js';
 import { depositPack, archiveTypes } from './archive.js';
 import { download } from './export.js';
@@ -728,7 +728,7 @@ function recordsForShape(props) {
   // A bulk finds survey point: the bulk finds for its context under its finds type (no number of their own)
   const bk = bulkShapeKey(props);
   if (bk) {
-    const bags = S.records.filter((r) => r.type === 'bulk' && bulkRecordKey(r) === bk);
+    const bags = S.records.filter((r) => r.type === 'bulk' && bulkRecordKeys(r).includes(bk));
     out.push({ col: 'finds_type', type: 'bulk', value: `context ${bare(props.context_no)} · ${props.finds_type}`, list: bags, title: 'Bulk finds' });
   }
   return out;
@@ -737,9 +737,9 @@ function recordsForShape(props) {
 /** Shapes that are (or carry the number of) a record */
 function shapesForRecord(r) {
   if (r.type === 'bulk') {
-    const want = bulkRecordKey(r);
+    const want = bulkRecordKeys(r);
     const hits = [];
-    if (want) for (const [name, feats] of Object.entries(S.layers)) feats.forEach((f, i) => { if (bulkShapeKey(f.props) === want) hits.push({ name, i, f }); });
+    for (const [name, feats] of Object.entries(S.layers)) feats.forEach((f, i) => { const k = bulkShapeKey(f.props); if (k && want.includes(k)) hits.push({ name, i, f }); });
     return hits;
   }
   const col = OWN_COLUMN[r.type] || (r.type === 'feature' ? 'feature_no' : null);

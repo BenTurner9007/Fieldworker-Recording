@@ -164,15 +164,18 @@ const bulkKey = (ctx, ft) => {
   const c = bare(ctx).toLowerCase(), t = String(ft ?? '').trim().toLowerCase();
   return c && t ? `${c}|${t}` : '';
 };
-/** A bulk find's survey key: its context and the finds type its material falls under ("1004|bone"). */
-export const bulkRecordKey = (r) => bulkKey(r?.context, r?.material ? bulkSurveyType(r.material) : '');
-/** A bulk_finds survey point's key, to compare with bulkRecordKey. */
+/** A bulk find's survey keys: its context with its material (the layer's list is the app's materials,
+ *  bulk-finds-types.sql), and with the broad type on the old list ("1004|animal bone", "1004|bone"). */
+export const bulkRecordKeys = (r) => (r?.material
+  ? [...new Set([bulkKey(r.context, r.material), bulkKey(r.context, bulkSurveyType(r.material))])].filter(Boolean) : []);
+/** A bulk_finds survey point's key, to compare with bulkRecordKeys. */
 export const bulkShapeKey = (p) => bulkKey(p?.context_no, p?.finds_type);
 /** Does a layer hold bulk find points (it has both columns)? */
 export const isBulkLayer = (cols) => BULK_COLS.every((c) => cols.includes(c));
 
 /** What links a record to the survey: its number, or for a bulk find its context and finds type. '' if nothing. */
-export const surveyKey = (type, r) => (type === 'bulk' ? bulkRecordKey(r) : recordNo(type, r?.number).toLowerCase());
+export const surveyKey = (type, r) => (type === 'bulk' ? bulkRecordKeys(r)[0] || '' : recordNo(type, r?.number).toLowerCase());
+const surveyKeys = (type, r) => (type === 'bulk' ? bulkRecordKeys(r) : [surveyKey(type, r)].filter(Boolean));
 const shapeKey = (type, props) => (type === 'bulk' ? bulkShapeKey(props) : recordNo(type, props?.[SURVEY_COLUMN[type]]).toLowerCase());
 
 /** A level whose context number the database worked out (context_from 'auto: …'), not one the surveyor typed:
@@ -198,10 +201,10 @@ function surveyLayers(type, cache) {
  * record: { number } (a bulk find: { context, material }). null if nothing surveyed could carry it.
  */
 export function surveyMatcher(type, record, cache) {
-  const want = surveyKey(type, record);
+  const want = new Set(surveyKeys(type, record));
   const layers = new Set(surveyLayers(type, cache));
-  if (!want || !layers.size) return null;
-  return (layer, props) => layers.has(layer) && !isGuess(props) && shapeKey(type, props) === want;
+  if (!want.size || !layers.size) return null;
+  return (layer, props) => layers.has(layer) && !isGuess(props) && want.has(shapeKey(type, props));
 }
 
 /**
@@ -209,12 +212,12 @@ export function surveyMatcher(type, record, cache) {
  * null = can't tell (no copy of the site's layers on this phone, or nothing surveyed carries that number type).
  */
 export function surveyMatches(type, record, cache) {
-  const want = surveyKey(type, record);
+  const want = new Set(surveyKeys(type, record));
   const layers = surveyLayers(type, cache);
-  if (!want || !layers.length) return null;
+  if (!want.size || !layers.length) return null;
   const hits = [];
   for (const layer of layers) {
-    const n = cache.layers[layer].filter((f) => !isGuess(f.props) && shapeKey(type, f.props) === want).length;
+    const n = cache.layers[layer].filter((f) => !isGuess(f.props) && want.has(shapeKey(type, f.props))).length;
     if (n) hits.push({ layer, n });
   }
   return { layers, hits };
@@ -245,8 +248,8 @@ export function surveyCheck(records, cache) {
       }
     }
     const recs = records.filter((r) => r.type === type && !r.deleted);
-    const have = new Set(recs.map((r) => surveyKey(type, r)));
-    const unlinked = recs.filter((r) => !onSurvey.has(surveyKey(type, r)));
+    const have = new Set(recs.flatMap((r) => surveyKeys(type, r)));
+    const unlinked = recs.filter((r) => !surveyKeys(type, r).some((k) => onSurvey.has(k)));
     for (const [n, shapes] of onSurvey) {
       if (have.has(n)) continue;
       const p = shapes[0].props;

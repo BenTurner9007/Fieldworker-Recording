@@ -9,7 +9,7 @@ import { wgs84ToBNG } from './osgb.js';
 import * as sync from './sync.js';
 import * as walk from './walk.js';
 import { basemapOn, setBasemap, basemapSVG, drawBasemapOnCanvas, ATTRIBUTION, COPYRIGHT_URL } from './basemap.js';
-import { shapeFields, recordNo, bulkRecordKey, bulkShapeKey } from './shape-fields.js';
+import { shapeFields, recordNo, bulkRecordKeys, bulkShapeKey } from './shape-fields.js';
 import { symbolFor, drawSymbol, styleColour, mainColour, evalLabel, drawLabel } from './qgis-style.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -631,7 +631,7 @@ export async function renderPlan($el, ctx) {
     let bulkMissing = '';
     if (layer.name === 'bulk_finds' && bare(val(p, 'context_no')) && val(p, 'finds_type')) {
       const want = bulkShapeKey({ context_no: val(p, 'context_no'), finds_type: val(p, 'finds_type') });
-      const bags = records.filter((r) => r.type === 'bulk' && bulkRecordKey(r) === want);
+      const bags = records.filter((r) => r.type === 'bulk' && bulkRecordKeys(r).includes(want));
       for (const r of bags) links.push(`<a class="btn small" href="${ctx.href('bulk', r.id)}">${icon('pencil')} ${esc(recName('bulk', r))}</a>`);
       if (!bags.length) {
         bulkMissing = recName('bulk', { context: bare(val(p, 'context_no')), material: bulkMaterialFor(val(p, 'finds_type')) });

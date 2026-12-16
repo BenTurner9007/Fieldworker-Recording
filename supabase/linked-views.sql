@@ -19,8 +19,9 @@
 -- ============================================================================
 
 -- Bulk finds have no number: a bulk_finds survey point (context_no + finds_type)
--- links to the app's bulk finds for that context whose material falls under
--- that survey finds type (e.g. Animal bone and Burnt bone are both "Bone").
+-- links to the app's bulk finds for that context whose material is its finds type.
+-- The layer's list is the app's materials (bulk-finds-types.sql); the earlier broad types
+-- still match what they covered (Animal bone and Burnt bone are both "Bone").
 -- bulk_finds_linked carries their totals: bulk_recorded, bulk_materials,
 -- bulk_count, bulk_weight_g, bulk_bagged… Keep in step with SURVEY_TYPE in js/schema.js.
 create or replace function gis.fw_bulk_survey_type(material text) returns text
@@ -31,6 +32,12 @@ language sql immutable as $$
     when 'flint / lithic' then 'Lithic' when 'burnt flint' then 'Lithic'
     when 'iron' then 'Metal' when 'slag' then 'Industrial Residue' when 'fired clay' then 'Fired Clay'
     else 'Unsure' end
+$$;
+
+-- Does a survey finds type cover a bulk find's material? The same material, or an old broad type
+create or replace function gis.fw_bulk_type_match(material text, finds_type text) returns boolean
+language sql immutable as $$
+  select coalesce(lower(trim(finds_type)) in (lower(trim(material)), lower(gis.fw_bulk_survey_type(material))), false)
 $$;
 
 -- "SF12", "sf 12" and "12" are the same number, and so are "[1000]" / "(1000)"
@@ -188,7 +195,7 @@ begin
           string_agg(distinct b.period, '; ') as period, string_agg(b.description, '; ') as descr
         from fw_private.fw_bulk_finds b
         where b.site_code = s.site_code and gis.fw_bare(b.context) = gis.fw_bare(s.context_no::text)
-          and lower(gis.fw_bulk_survey_type(b.material)) = lower(trim(s.finds_type::text))) a_bulk on true$$::text;
+          and gis.fw_bulk_type_match(b.material, s.finds_type::text)) a_bulk on true$$::text;
       sel := sel || array['(a_bulk.n > 0) as bulk_recorded', 'a_bulk.materials as bulk_materials', 'a_bulk.cnt as bulk_count',
         'a_bulk.wt as bulk_weight_g', 'a_bulk.bagged as bulk_bagged', 'a_bulk.period as bulk_period', 'a_bulk.descr as bulk_description'];
     end if;
