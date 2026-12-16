@@ -1,46 +1,17 @@
-<!-- OpenTrowel icon: a trowel, a stack of record sheets and a survey map -->
+<!-- OpenTrowel icon: a folded map, a stack of record sheets and a trowel (line art) -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-<defs>
-  <linearGradient id="steel" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#eef1f4"/><stop offset=".5" stop-color="#c4cbd3"/><stop offset="1" stop-color="#8e98a3"/></linearGradient>
-  <linearGradient id="wood" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c8743a"/><stop offset=".45" stop-color="#9c5224"/><stop offset="1" stop-color="#6d3514"/></linearGradient>
-</defs>
 <rect width="512" height="512" rx="104" fill="#2b2e33"/>
-<g id="art" transform="translate(4 8)">
-  <!-- Map: folded survey map, back left -->
-  <g transform="rotate(-10 190 190)">
-    <rect x="62" y="92" width="264" height="196" rx="6" fill="#000" opacity=".25" transform="translate(6 8)"/>
-    <rect x="62" y="92" width="88" height="196" fill="#efe6c8"/>
-    <rect x="150" y="92" width="88" height="196" fill="#e2d6b0"/>
-    <rect x="238" y="92" width="88" height="196" fill="#efe6c8"/>
-    <path d="M70 250 C110 220 140 250 180 225 S250 190 320 205" fill="none" stroke="#3f7fd0" stroke-width="9" stroke-linecap="round"/>
-    <path d="M72 140 C110 120 150 150 200 128 S270 110 320 130" fill="none" stroke="#7d9a4e" stroke-width="5"/>
-    <path d="M72 168 C115 150 150 178 205 158 S275 142 320 160" fill="none" stroke="#7d9a4e" stroke-width="5"/>
-    <path d="M72 196 C120 182 160 205 210 188 S280 176 320 190" fill="none" stroke="#7d9a4e" stroke-width="5" opacity=".7"/>
-    <rect x="120" y="112" width="70" height="54" fill="none" stroke="#c8372d" stroke-width="7" stroke-dasharray="14 9" rx="3"/>
-  </g>
-  <!-- Paperwork: a stack of record sheets, right -->
-  <g>
-    <rect x="214" y="150" width="210" height="262" rx="8" fill="#c9ccd1" transform="rotate(9 319 281)"/>
-    <rect x="214" y="150" width="210" height="262" rx="8" fill="#e4e6e9" transform="rotate(4 319 281)"/>
-    <rect x="214" y="150" width="210" height="262" rx="8" fill="#000" opacity=".25" transform="translate(5 7)"/>
-    <rect x="214" y="150" width="210" height="262" rx="8" fill="#fbfbfa"/>
-    <rect x="214" y="150" width="210" height="44" rx="8" fill="#1f56c4"/>
-    <rect x="214" y="180" width="210" height="14" fill="#1f56c4"/>
-    <rect x="234" y="164" width="64" height="14" rx="4" fill="#fff" opacity=".9"/>
-    <rect x="370" y="160" width="36" height="24" rx="4" fill="#fff" opacity=".9"/>
-    <g stroke="#9aa1aa" stroke-width="7" stroke-linecap="round">
-      <path d="M238 224h162M238 254h162M238 284h120M238 314h162M238 344h140"/>
-    </g>
-    <rect x="234" y="364" width="46" height="34" fill="none" stroke="#9aa1aa" stroke-width="5" rx="3"/>
-  </g>
-  <!-- Trowel: pointing trowel lying across the front -->
-  <g transform="translate(262 318) rotate(-135)">
-    <g transform="translate(5 -7)" opacity=".3"><path d="M0 -200 C20 -140 50 -70 56 -22 Q58 10 42 14 L-42 14 Q-58 10 -56 -22 C-50 -70 -20 -140 0 -200 Z"/><rect x="-18" y="76" width="36" height="118" rx="18"/></g>
-    <path d="M0 -200 C20 -140 50 -70 56 -22 Q58 10 42 14 L-42 14 Q-58 10 -56 -22 C-50 -70 -20 -140 0 -200 Z" fill="url(#steel)" stroke="#5d6670" stroke-width="4" stroke-linejoin="round"/>
-    <path d="M0 -186 L0 8" stroke="#ffffff" stroke-width="5" opacity=".55"/>
-    <rect x="-7" y="12" width="14" height="52" fill="#6b747e"/>
-    <rect x="-15" y="60" width="30" height="20" rx="3" fill="#c9a227" stroke="#8c6f12" stroke-width="3"/>
-    <rect x="-18" y="76" width="36" height="118" rx="18" fill="url(#wood)" stroke="#5a2e12" stroke-width="4"/>
+<g transform="translate(2 -12)" fill="none" stroke="#c9ccd1" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M80 130 L150 110 L220 130 L290 110 L290 280 L220 300 L150 280 L80 300 Z"/>
+  <path d="M150 110 V280 M220 130 V300"/>
+  <path d="M92 214 C130 190 170 236 214 206 S262 188 278 196" stroke-width="11"/><circle cx="118" cy="168" r="9" fill="#c9ccd1" stroke="none"/>
+  <path d="M276 180 v-26 h150 v220 h-26"/>
+  <path d="M250 180 h150 v220 h-150 Z" fill="#2b2e33"/>
+  <path d="M284 244h82M284 286h82M284 328h50"/>
+  <g transform="translate(190 368) rotate(-135)" stroke="#f08a24">
+    <path d="M0 -116 L40 -12 L0 0 L-40 -12 Z" fill="#f08a24"/>
+    <path d="M0 0 V20"/>
+    <path d="M0 30 V72" stroke-width="23"/>
   </g>
 </g>
 </svg>
