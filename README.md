@@ -284,7 +284,7 @@ Each project has a **Site plan** tab. It shows every layer in the `gis` schema (
 
 1. **Inside an intervention** (a slot in `gis.excavated_slots`): the **lowest cut** in that intervention, from the app's stratigraphic relationships (a recut sits above the cut it cuts, so the first cut wins). No cut recorded yet → the lowest context in the intervention.
 2. **On a site plan feature** (ditch, pit… in `gis.site_plan`) **but outside any slot**: the context at the **top** of the nearest intervention dug through that feature. No intervention in it yet → the feature's own context number.
-3. **Outside every slot and feature:** the **natural substrate** number. Set it once per project in the app: **Edit project details → Natural substrate context no.** (otherwise the first context interpreted as *Natural…*). The level's type (*Natural*, *Topsoil*…) isn't used: only where it sits.
+3. **Outside every slot and feature:** the **natural substrate** number. Set it once per project in the app: **Edit project details → Natural substrate context no(s).** (otherwise the first context interpreted as *Natural…*). Where the geology changes across the site, enter several (e.g. *1002, 1010*): each level gets the one seen nearest to it — in a trench (matched by the context record's trench number), an intervention, or a level the surveyor numbered by hand. The project's **topsoil** and **subsoil** numbers are set on the same page. The level's type (*Natural*, *Topsoil*…) isn't used: only where it sits.
 
 - `context_from` on each level says where its number came from, e.g. *auto: lowest cut in intervention 5* or *surveyor*.
 - **A number typed in QGIS or QField is never overwritten** (`context_from` = *surveyor*). Clear it to hand the level back to the automatic rules.

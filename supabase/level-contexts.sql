@@ -13,8 +13,11 @@
 -- decide (relationships not entered yet), the context with most of the intervention above it
 -- (lowest) or below it (top) wins, then the lower number.
 --
--- The natural substrate number is set on the project in the app (Edit project details →
--- Natural substrate context no.); without one, a context interpreted as "Natural…" is used.
+-- The natural substrate number(s) are set on the project in the app (Edit project details →
+-- Natural substrate context no(s).); without one, a context interpreted as "Natural…" is used.
+-- Where the geology changes across the site, list several (e.g. "1002, 1010"): a level then gets
+-- the one seen nearest to it, in a trench (gis.trench_location, matched by the context records'
+-- trench), an intervention (gis.excavated_slots) or a level the surveyor numbered by hand.
 --
 -- A number the surveyor types into context_no is never overwritten (context_from = 'surveyor').
 -- Clear it and the level goes back to automatic. context_from says why each level got its number.
@@ -71,16 +74,64 @@ language sql stable security definer set search_path = '' as $$
     from low join top using (ivn)
 $$;
 
--- The site's natural substrate context: the project setting, else a context interpreted as natural
+-- The site's natural substrate context(s), as a comma-separated list: the project setting
+-- (one or several numbers), else a context interpreted as natural
 create or replace function gis.fw_natural_context(p_site text) returns text
 language sql stable security definer set search_path = '' as $$
   select coalesce(
-    (select nullif(trim(p.data ->> 'naturalContext'), '') from public.fw_projects p
+    (select nullif(array_to_string(array(select trim(x) from regexp_split_to_table(trim(p.data ->> 'naturalContext'), '\s*([,;/&+]|\yand\y)\s*') x
+                                          where trim(x) <> ''), ', '), '')
+       from public.fw_projects p
       where p.site_code = p_site and not p.deleted order by p.updated_at desc limit 1),
     (select r.number from public.fw_records r join public.fw_projects p on p.id = r.project_id
       where p.site_code = p_site and not p.deleted and not r.deleted and r.type = 'context'
         and coalesce(r.data ->> 'interpretation', '') ~* '^\s*(natural|substrate|geology)'
       order by gis.fw_sort_no(r.number) limit 1))
+$$;
+
+-- Which of several natural numbers a level at p_geom gets: the one seen nearest to it
+create or replace function gis.fw_natural_pick(p_site text, p_geom extensions.geometry, p_natural text,
+                                               out ctx text, out why text)
+language plpgsql stable security definer set search_path = '' as $$
+declare nums text[]; best record;
+begin
+  nums := array(select x from regexp_split_to_table(coalesce(p_natural, ''), '\s*,\s*') x where x <> '');
+  if cardinality(nums) = 0 then
+    why := 'auto: natural substrate (set its context number in the app: Edit project details)';
+    return;
+  end if;
+  if cardinality(nums) = 1 then
+    ctx := nums[1]; why := 'auto: natural substrate'; return;
+  end if;
+  with nat as (                                     -- the natural context records on this site
+    select r.number as n, gis.fw_bare(r.data ->> 'trench') as trench, gis.fw_bare(r.data ->> 'intervention') as ivn
+      from public.fw_records r join public.fw_projects p on p.id = r.project_id
+     where p.site_code = p_site and not p.deleted and not r.deleted and r.type = 'context'
+       and gis.fw_bare(r.number) = any (array(select gis.fw_bare(x) from unnest(nums) x))),
+  seen as (
+    select n.n, 'trench ' || t.trench_no as place, t.geom
+      from gis.trench_location t join nat n on n.trench <> '' and n.trench = gis.fw_bare(t.trench_no)
+     where t.site_code = p_site and t.geom is not null
+    union all
+    select x, 'intervention ' || s.intervention_no, s.geom
+      from gis.excavated_slots s cross join unnest(nums) x
+     where s.site_code = p_site and s.geom is not null
+       and (gis.fw_bare(s.context_no) = gis.fw_bare(x)
+            or exists (select 1 from nat n where gis.fw_bare(n.n) = gis.fw_bare(x) and n.ivn <> '' and n.ivn = gis.fw_bare(s.intervention_no)))
+    union all
+    select x, 'a level numbered by the surveyor', l.geom
+      from gis.levels l cross join unnest(nums) x
+     where l.site_code = p_site and l.geom is not null and l.context_from = 'surveyor'
+       and gis.fw_bare(l.context_no) = gis.fw_bare(x))
+  select s.n, s.place into best from seen s order by extensions.st_distance(s.geom, p_geom) limit 1;
+  if found then
+    ctx := best.n;
+    why := format('auto: natural substrate %s, the nearest seen (%s)', best.n, best.place);
+  else
+    ctx := nums[1];
+    why := format('auto: natural substrate (the first of %s; none of them recorded in a trench yet)', array_to_string(nums, ', '));
+  end if;
+end
 $$;
 
 drop function if exists gis.fw_layer_context(text, text);
@@ -140,11 +191,8 @@ begin
     return;
   end if;
 
-  -- 3. anywhere else: natural
-  ctx := p_natural;
-  why := case when p_natural is null
-              then 'auto: natural substrate (set its context number in the app: Edit project details)'
-              else 'auto: natural substrate' end;
+  -- 3. anywhere else: natural (the nearest one, where the site has several)
+  select x.ctx, x.why into ctx, why from gis.fw_natural_pick(p_site, p_geom, p_natural) x;
 end
 $$;
 
@@ -175,6 +223,7 @@ begin
 end
 $$;
 revoke all on function gis.fw_intervention_ends(text), gis.fw_natural_context(text),
+  gis.fw_natural_pick(text, extensions.geometry, text),
   gis.fw_level_pick(text, extensions.geometry, jsonb, text), gis.fw_assign_level_contexts(text) from public;
 
 -- Each level as it is added, moved or has its context number typed / cleared
