@@ -229,7 +229,8 @@ select
   r.geom,
   r.updated_by,
   r.updated_at,
-  r.synced_at
+  r.synced_at,
+  nullif(r.data ->> 'levelZ', '')::numeric as level_z
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
 where r.type = 'find' and not r.deleted and not p.deleted;
@@ -260,7 +261,8 @@ select
   r.geom,
   r.updated_by,
   r.updated_at,
-  r.synced_at
+  r.synced_at,
+  nullif(r.data ->> 'bags', '')::numeric as bags
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
 where r.type = 'bulk' and not r.deleted and not p.deleted;

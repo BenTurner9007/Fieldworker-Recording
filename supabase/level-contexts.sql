@@ -7,6 +7,8 @@
 --                                                 → the TOP context of the nearest intervention
 --                                                   in that feature (the surface of the feature)
 --   Anywhere else                                  → the NATURAL substrate context
+--   A level type chosen on the level (Ground surface, Top of context, Base of cut, Top of natural)
+--   comes first: see gis.fw_level_pick_typed below.
 --
 -- "Lowest" and "top" come from the context records' stratigraphic relationships in the app
 -- (above / below / cuts / fills, followed through the whole matrix). Where the matrix can't
@@ -196,6 +198,47 @@ begin
 end
 $$;
 
+-- A level type chosen by the surveyor (levels.level_type, survey-attributes.sql) comes first:
+-- ground surface → topsoil, top of natural → natural, top of context / base of cut → that end of
+-- the intervention it is in. Spot heights, no type and the old imported "Natural": by location.
+-- The site's topsoil context (project setting)
+create or replace function gis.fw_topsoil_context(p_site text) returns text
+language sql stable security definer set search_path = '' as $$
+  select nullif(trim(p.data ->> 'topsoilContext'), '') from public.fw_projects p
+   where p.site_code = p_site and not p.deleted order by p.updated_at desc limit 1
+$$;
+
+create or replace function gis.fw_level_pick_typed(p_site text, p_geom extensions.geometry, p_ends jsonb, p_natural text,
+                                                   p_type text, out ctx text, out why text)
+language plpgsql stable security definer set search_path = '' as $$
+declare k text := lower(trim(coalesce(p_type, ''))); s record; e jsonb;
+begin
+  if k = 'ground surface' then
+    ctx := gis.fw_topsoil_context(p_site);
+    if ctx is not null then why := 'auto: ground surface (the topsoil context)'; return; end if;
+  elsif k = 'top of natural' then
+    select x.ctx, x.why into ctx, why from gis.fw_natural_pick(p_site, p_geom, p_natural) x;
+    return;
+  elsif k in ('top of context', 'base of cut') then
+    select gis.fw_bare(x.intervention_no) as ivn, x.intervention_no into s
+      from gis.excavated_slots x
+     where x.site_code = p_site and nullif(gis.fw_bare(x.intervention_no), '') is not null
+       and extensions.st_dwithin(x.geom, p_geom, 0.02)
+     order by extensions.st_area(x.geom) limit 1;
+    if found then
+      e := p_ends -> s.ivn;
+      if e is not null then
+        ctx := e ->> case when k = 'base of cut' then 'low' else 'top' end;
+        why := format('auto: %s, intervention %s', k, s.intervention_no);
+        return;
+      end if;
+    end if;
+  end if;
+  -- spot heights, no type, the old imported "Natural", or nothing found for the type: by location
+  select x.ctx, x.why into ctx, why from gis.fw_level_pick(p_site, p_geom, p_ends, p_natural) x;
+end
+$$;
+
 -- Re-label every automatic level (all sites, or one). Returns the number of levels changed.
 create or replace function gis.fw_assign_level_contexts(p_site text default null) returns integer
 language plpgsql security definer set search_path = '' as $$
@@ -210,7 +253,7 @@ begin
     nat := gis.fw_natural_context(site);
     update gis.levels l set context_no = p.ctx, context_from = p.why
       from (select l2.fid, x.ctx, x.why
-              from gis.levels l2 cross join lateral gis.fw_level_pick(site, l2.geom, ends, nat) x
+              from gis.levels l2 cross join lateral gis.fw_level_pick_typed(site, l2.geom, ends, nat, l2.level_type) x
              where l2.site_code = site and l2.geom is not null
                and (l2.context_from like 'auto%' or (l2.context_from is null and nullif(trim(l2.context_no), '') is null))) p
      where l.fid = p.fid and (l.context_no is distinct from p.ctx or l.context_from is distinct from p.why);
@@ -224,7 +267,8 @@ end
 $$;
 revoke all on function gis.fw_intervention_ends(text), gis.fw_natural_context(text),
   gis.fw_natural_pick(text, extensions.geometry, text),
-  gis.fw_level_pick(text, extensions.geometry, jsonb, text), gis.fw_assign_level_contexts(text) from public;
+  gis.fw_level_pick(text, extensions.geometry, jsonb, text), gis.fw_assign_level_contexts(text),
+  gis.fw_topsoil_context(text), gis.fw_level_pick_typed(text, extensions.geometry, jsonb, text, text) from public;
 
 -- Each level as it is added, moved or has its context number typed / cleared
 create or replace function gis.fw_level_context_row() returns trigger
@@ -240,7 +284,8 @@ begin
   if new.site_code is not null and new.geom is not null and (new.context_from is null or new.context_from like 'auto%') then
     begin
       select x.ctx, x.why into new.context_no, new.context_from
-        from gis.fw_level_pick(new.site_code, new.geom, gis.fw_intervention_ends(new.site_code), gis.fw_natural_context(new.site_code)) x;
+        from gis.fw_level_pick_typed(new.site_code, new.geom, gis.fw_intervention_ends(new.site_code),
+                                     gis.fw_natural_context(new.site_code), new.level_type) x;
     exception when others then
       raise warning 'OpenTrowel level context not worked out: %', sqlerrm;   -- the level still saves
     end;

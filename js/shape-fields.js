@@ -11,13 +11,15 @@ const POINTED = /^(.*\d)\.(\d+)$/;
 export const recordNo = (type, v) => (type === 'drawing' ? bare(v).replace(POINTED, '$1') : bare(v));
 const pointSuffix = (type, v) => (type === 'drawing' ? (bare(v).match(POINTED)?.[2] ? '.' + bare(v).match(POINTED)[2] : '') : '');
 
-// column → { field, types, kind }  (kind: ref = strip "SF"/"S" prefixes, number, pick = match a dropdown option)
+// column → { field, types, kind }  (kind: ref = strip "SF"/"S" prefixes, number, height = a number where 0 means
+// none (QField saves 0 without a height), pick = match a dropdown option)
 const MAP = [
   { col: 'trench_no', field: 'trench' },
   { col: 'intervention_no', field: 'intervention', kind: 'ref' },
   { col: 'feature_no', field: 'feature', kind: 'ref', types: ['intervention', 'context'] },
   { col: 'context_no', field: 'context', kind: 'ref', types: ['find', 'sample', 'bulk'] },
-  { col: 'height', field: 'levelZ', kind: 'number', types: ['sample'] },
+  { col: 'height', field: 'levelZ', kind: 'height', types: ['sample', 'find'] },
+  { col: 'bag_count', field: 'bags', kind: 'number', types: ['bulk'] },
   { col: 'finds_type', field: 'material', kind: 'pick', else: 'objectType', types: ['find'] },
   { col: 'finds_type', field: 'material', kind: 'bulk', types: ['bulk'] },
   { col: 'sample_type', field: 'sampleType', kind: 'pick', else: 'purpose', types: ['sample'] },
@@ -59,6 +61,7 @@ export function shapeFields(type, props, cols = null) {
     if (m.kind === 'ref') out[m.field] = bare(raw);
     else if (m.kind === 'bulk') out[m.field] = bulkMaterialFor(raw);
     else if (m.kind === 'number') { if (!isNaN(Number(raw))) out[m.field] = Number(raw); }
+    else if (m.kind === 'height') { if (!isNaN(Number(raw)) && Number(raw) !== 0) out[m.field] = Number(raw); else if (cols) out[m.field] = ''; }
     else if (m.kind === 'pick') {
       const hit = pick(field.options || [], raw);
       if (hit) out[m.field] = hit;

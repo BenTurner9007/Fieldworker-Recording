@@ -497,6 +497,16 @@ const NICE = {
   context_labels: 'Context labels', fieldwalking_areas: 'Fieldwalking areas',
   plan_digitisation_template: 'Plan digitising', section_drawing_template: 'Section drawing',
 };
+// Trench and area status (the status column, set in QGIS / QField): the Progress layer's colours
+const STATUS = {
+  // areas first, so the trenches are drawn on top
+  limit_of_excavation: { title: 'Area progress', fill: 0.3, steps: [['Stripped', '#e69f00'], ['Cleaned', '#f0e442'], ['Excavated', '#56b4e9'], ['Signed off', '#009e73']] },
+  trench_location: { title: 'Trench progress', fill: 0.6, steps: [['Planned', '#999999'], ['Open', '#e69f00'], ['Recorded', '#56b4e9'], ['Backfilled', '#009e73']] },
+};
+const statusOf = (name, props) => {
+  const v = String(props?.status ?? '').trim().toLowerCase();
+  return v ? STATUS[name]?.steps.find(([k]) => k.toLowerCase() === v) || null : null;
+};
 const layerTitle = (name) => NICE[name] || name.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 const PALETTE = ['#0072b2', '#d55e00', '#009e73', '#cc79a7', '#e69f00', '#56b4e9', '#8c6d46', '#555555'];
 
@@ -547,6 +557,7 @@ function featureLabel(name, props) {
 function drawMap(fit) {
   for (const g of S.groups.values()) S.map.removeLayer(g.group);
   const keepOff = new Set([...S.groups].filter(([, g]) => !g.on).map(([k]) => k));
+  S.statusOn = new Set([...S.groups].filter(([k, g]) => k.startsWith('status:') && g.on).map(([k]) => k));
   S.groups.clear();
   const bounds = L.latLngBounds([]);
   let pi = 0;
@@ -593,6 +604,32 @@ function drawMap(fit) {
     addGroup(`gis:${name}`, { title: layerTitle(name), group, count: S.layers[name].length, swatch: legend || { kind: 'poly', fill: fallback, stroke: fallback }, section: 'Site plan',
       on: !OFF.has(name) && !keepOff.has(`gis:${name}`) });
     if (!OFF.has(name) && name !== 'site_boundary') try { const b = group.getBounds(); if (b.isValid()) bounds.extend(b); } catch { /* empty */ }
+  }
+
+  // Progress: trenches and areas coloured by their status (off until switched on)
+  for (const [name, st] of Object.entries(STATUS)) {
+    const feats = (S.layers[name] || []).filter((f) => f.props?.status != null && String(f.props.status).trim());
+    if (!feats.length) continue;
+    const group = L.featureGroup();
+    for (const f of feats) {
+      const g = toLeaflet(f.geom);
+      if (!g || /Point/.test(g.type)) continue;
+      const hit = statusOf(name, f.props);
+      const c = hit ? hit[1] : '#555555';
+      const label = featureLabel(name, f.props);
+      const tip = `${label ? `${label} · ` : ''}${f.props.status}${f.props.status_date ? ` since ${niceDate(String(f.props.status_date).slice(0, 10))}` : ''}`;
+      const i = S.layers[name].indexOf(f);
+      const lyr = /LineString/.test(g.type) ? L.polyline(g.ll, { color: c, weight: 4 })
+        : L.polygon(g.ll, { color: c, weight: 2, fillColor: c, fillOpacity: st.fill });
+      lyr.bindTooltip(esc(tip), { sticky: true, className: 'tip' }).on('click', () => S.measuring || openShape(name, i));
+      lyr.featureRef = { name, i };
+      group.addLayer(lyr);
+    }
+    const used = new Set(feats.map((f) => statusOf(name, f.props)?.[0] || 'Other'));
+    const legend = st.steps.filter(([k]) => used.has(k)).map(([k, c]) => ({ label: k, swatch: { kind: 'poly', fill: c, fillOpacity: st.fill, stroke: c } }));
+    if (used.has('Other')) legend.push({ label: 'Other', swatch: { kind: 'poly', fill: '#555555', fillOpacity: 0.55, stroke: '#555555' } });
+    addGroup(`status:${name}`, { title: st.title, group, count: feats.length, legend, section: 'Progress',
+      swatch: legend[0]?.swatch || { kind: 'poly', fill: '#999', stroke: '#999' }, on: S.statusOn?.has(`status:${name}`) || false });
   }
 
   // Records with a GPS position, by register
@@ -657,7 +694,7 @@ function drawLayerList() {
     <li><label><input type="checkbox" data-key="${esc(key)}" ${g.on ? 'checked' : ''}>
       ${swatchSVG(g.swatch)}${esc(g.title)}</label>
       <button class="zoom" data-zoom="${esc(key)}" title="Zoom the map to this layer" aria-label="Zoom to ${esc(g.title)}">Zoom to</button>
-      <span class="count">${g.count}</span></li>`).join('')}</ul>`).join('')
+      <span class="count">${g.count}</span></li>${g.legend?.length ? `<li class="legend"><ul>${g.legend.map((x) => `<li>${swatchSVG(x.swatch)}${esc(x.label)}</li>`).join('')}</ul></li>` : ''}`).join('')}</ul>`).join('')
     + '<p class="muted pad small">Hover over a shape to see its number; click it for the full record.</p>';
   el.querySelectorAll('input[data-key]').forEach((cb) => (cb.onchange = () => {
     const g = S.groups.get(cb.dataset.key);
@@ -798,16 +835,36 @@ async function showSummary() {
   }
   const trenches = S.records.filter((r) => r.type === 'trench');
   const yes = trenches.filter((t) => t.archaeologyPresent === 'Yes').length;
-  const back = trenches.filter((t) => t.backfilled === 'Yes').length;
-  // Trenches planned: the trench outlines on the site plan, or the trenches recorded if there are more
-  const planned = Math.max(trenches.length, new Set((S.layers.trench_location || []).map((f) => bare(f.props?.trench_no)).filter(Boolean)).size);
+  // Trench status from the site plan (QGIS / QField): one per trench number, the furthest on
+  const tStatus = new Map();
+  for (const f of S.layers.trench_location || []) {
+    const hit = statusOf('trench_location', f.props), no = bare(f.props?.trench_no);
+    if (!hit || !no) continue;
+    const rank = STATUS.trench_location.steps.indexOf(hit);
+    if (!tStatus.has(no) || rank > tStatus.get(no)) tStatus.set(no, rank);
+  }
+  const atLeast = (step) => [...tStatus.values()].filter((r) => r >= step).length;
+  const backNos = new Set(trenches.filter((t) => t.backfilled === 'Yes').map((t) => bare(t.number)));
+  for (const [no, r] of tStatus) if (r >= 3) backNos.add(no);
+  const back = backNos.size;
+  // Trenches opened: recorded in the app, or marked Open (or further on) on the site plan
+  const openNos = new Set(trenches.map((t) => bare(t.number)));
+  for (const [no, r] of tStatus) if (r >= 1) openNos.add(no);
+  const opened = openNos.size;
+  // Trenches planned: the trench outlines on the site plan, or the trenches opened if there are more
+  const planned = Math.max(opened, new Set((S.layers.trench_location || []).map((f) => bare(f.props?.trench_no)).filter(Boolean)).size);
+  // Areas (limit of excavation) by status
+  const areaSteps = STATUS.limit_of_excavation.steps.map(([k]) => [k, (S.layers.limit_of_excavation || []).filter((f) => statusOf('limit_of_excavation', f.props)?.[0] === k).length]).filter(([, c]) => c);
+  const areas = (S.layers.limit_of_excavation || []).length;
   // The last day work was recorded: the latest record date (not the latest edit, which can be in the office)
   const lastDay = S.records.reduce((m, r) => (/^\d{4}-\d{2}-\d{2}/.test(r.date || '') && r.date > m ? r.date.slice(0, 10) : m), '');
   const bar = (n, of) => `<span class="bar" aria-hidden="true"><span style="width:${of ? Math.round((100 * n) / of) : 0}%"></span></span>`;
   const n = (t) => counts.get(t) || 0;
-  const progress = trenches.length || planned || lastDay ? `<h3>Progress</h3><div class="progress">
-    ${planned ? `<div><span>Trenches opened</span><b>${trenches.length} of ${planned}</b>${bar(trenches.length, planned)}</div>
+  const progress = trenches.length || planned || lastDay || areaSteps.length ? `<h3>Progress</h3><div class="progress">
+    ${planned ? `<div><span>Trenches opened</span><b>${opened} of ${planned}</b>${bar(opened, planned)}</div>
+      ${tStatus.size ? `<div><span>Recorded</span><b>${atLeast(2)} of ${planned}</b>${bar(atLeast(2), planned)}</div>` : ''}
       <div><span>Backfilled</span><b>${back} of ${planned}</b>${bar(back, planned)}</div>` : ''}
+    ${areaSteps.length ? `<div><span>Areas</span><b>${areaSteps.map(([k, c]) => `${c} ${esc(k.toLowerCase())}`).join(', ')}${areas > areaSteps.reduce((t, [, c]) => t + c, 0) ? ` (of ${areas})` : ''}</b></div>` : ''}
     ${trenches.length ? `<div><span>With archaeology</span><b>${yes} of ${trenches.length} opened</b></div>` : ''}
     <div><span>Finds so far</span><b>${n('find')} small find${n('find') === 1 ? '' : 's'}${n('bulk') ? `, ${n('bulk')} bulk` : ''}${n('detect') ? `, ${n('detect')} metal detected` : ''}${n('fieldwalk') ? `, ${n('fieldwalk')} fieldwalking` : ''}</b></div>
     <div><span>Samples so far</span><b>${n('sample')}</b></div>
