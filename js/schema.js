@@ -19,7 +19,7 @@
 // record is known by name(r) instead, and keeps a hidden internal number), noNew (records
 // aren't made from a blank form, e.g. walks, which are started from the Records page).
 
-import { parseInclusions, parseMunsell, OBSERVATIONS, PERIOD_RANGES, yearText } from './research.js';
+import { parseInclusions, parseMunsell, OBSERVATIONS, observationsFor, PERIOD_RANGES, yearText } from './research.js';
 
 export const CONTEXT_TYPES = ['Cut', 'Fill', 'Layer', 'Deposit', 'Masonry', 'Timber', 'Skeleton', 'Other'];
 
@@ -165,18 +165,23 @@ export const TYPES = {
       if (parts) r.inclusionParts = parts; else delete r.inclusionParts;
     },
     // Prompts, not rules: asked once per set of issues, then the recorder decides
+    // Each: [when, what's missing, short name for the list, field to jump to]
     check: (r) => [
-      isDeposit(r) && !r.colour && !r.munsell && 'No colour recorded',
-      isDeposit(r) && r.colour && !r.munsell && 'No Munsell reading (optional, but it makes colours comparable between sites and recorders)',
-      isDeposit(r) && r.munsell && !parseMunsell(r.munsell) && 'Munsell code not in the usual form (e.g. 10YR 4/3)',
-      isDeposit(r) && !r.inclusions && 'No inclusions recorded (write “none” if there are none)',
-      isCut(r) && !(r.shapePlan && r.sides && r.base) && 'Cut not fully described (shape in plan, sides, base)',
-      isSkeleton(r) && !r.bonesPresent && 'No bones marked as present (skeleton)',
-      String(r.description || '').trim().length < 25 && 'Description is very short',
-      !r.interpretation && 'No interpretation yet (even a provisional one helps)',
-      r.interpretation && !r.confidence && 'How sure are you of the interpretation? (confidence)',
-      !(r.relationships || []).length && 'No stratigraphic relationships yet',
-    ].filter(Boolean),
+      [isDeposit(r) && !r.colour && !r.munsell, 'No colour recorded', 'colour', 'colour'],
+      [isDeposit(r) && r.colour && !r.munsell, 'No Munsell reading (optional, but it makes colours comparable between sites and recorders)', 'Munsell', 'munsell'],
+      [isDeposit(r) && r.munsell && !parseMunsell(r.munsell), 'Munsell code not in the usual form (e.g. 10YR 4/3)', 'Munsell code', 'munsell'],
+      [isDeposit(r) && !r.composition, 'No composition (clay, silt, sand…)', 'composition', 'composition'],
+      [isDeposit(r) && !r.inclusions, 'No inclusions recorded (write “none” if there are none)', 'inclusions', 'inclusions'],
+      [isCut(r) && !(r.shapePlan && r.sides && r.base), 'Cut not fully described (shape in plan, sides, base)', 'cut shape', !r.shapePlan ? 'shapePlan' : !r.sides ? 'sides' : 'base'],
+      [isMasonry(r) && !(r.materials && r.bonding), 'Masonry not fully described (materials, bonding material)', 'materials', !r.materials ? 'materials' : 'bonding'],
+      [isSkeleton(r) && !(r.bodyPosition && r.headAt), 'Body position or head direction not recorded', 'body position', !r.bodyPosition ? 'bodyPosition' : 'headAt'],
+      [isSkeleton(r) && !r.bonesPresent, 'No bones marked as present (skeleton)', 'bones present', 'bonesPresent'],
+      [!(r.length || r.width || r.depth), 'No dimensions recorded', 'dimensions', 'length'],
+      [String(r.description || '').trim().length < 25, 'Description is very short', 'description', 'description'],
+      [!r.interpretation, 'No interpretation yet (even a provisional one helps)', 'interpretation', 'interpretation'],
+      [r.interpretation && !r.confidence, 'How sure are you of the interpretation? (confidence)', 'confidence', 'confidence'],
+      [!(r.relationships || []).length, 'No stratigraphic relationships yet', 'relationships', 'rels'],
+    ].filter(([when]) => when).map(([, text, short, key]) => ({ text, short, key })),
     fields: [
       { key: 'contextType', label: 'Type', type: 'select', options: CONTEXT_TYPES, required: true, section: 'Context' },
       { key: 'trench', label: 'Trench no.', type: 'ref', refType: 'trench', hint: 'Filled in from the map if left empty' },
@@ -223,7 +228,8 @@ export const TYPES = {
       { key: 'burialEvidence', label: 'Coffin / shroud evidence', type: 'text', wide: true, showIf: isSkeleton, hint: 'e.g. coffin nails, wood stain, shroud pin' },
 
       // Searchable traits (one tap each), alongside the description
-      { key: 'observations', label: 'Key observations', type: 'tags', wide: true, options: OBSERVATIONS },
+      { key: 'observations', label: 'Key observations', type: 'tags', wide: true, options: OBSERVATIONS,
+        optionsFor: (r) => observationsFor(r.contextType), hint: 'Tick any that apply. The list changes with the context type.' },
 
       { key: 'length', label: 'Length (m)', type: 'number', section: 'Dimensions' },
       { key: 'width', label: 'Width / Diam. (m)', type: 'number' },
@@ -676,6 +682,13 @@ export const PROJECT_FIELDS = [
 ];
 
 /** How a record is named on screen: "SF12", "Context 1001 · Pottery"… */
+/**
+ * A record's "to finish" prompts (the type's check), each as { text, short, key }: key is the
+ * form field to jump to, if there is one. Types whose check gives plain strings work too.
+ */
+export const checkList = (type, r) => (TYPES[type]?.check ? TYPES[type].check(r) : [])
+  .map((x) => (typeof x === 'string' ? { text: x, short: x, key: null } : x));
+
 export const recName = (type, r) => (TYPES[type].name ? TYPES[type].name(r) : TYPES[type].prefix + r.number);
 
 // Bulk finds on the QGIS bulk_finds survey layer: its finds_type list is the app's materials

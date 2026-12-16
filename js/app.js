@@ -1,7 +1,7 @@
 // OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 import { db, uid, numericSort } from './db.js';
 import { icon } from './icons.js';
-import { TYPES, PROJECT_FIELDS, PROJECT_REGISTERS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
+import { TYPES, PROJECT_FIELDS, PROJECT_REGISTERS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, checkList, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
 import { shapeFields, recordToShapes, measure, surveyMatches, surveyMatcher, surveyCheck, surveyKey, recordNo, OWN_COLUMN } from './shape-fields.js';
 import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
 import { sketchFieldHTML, attachSketches, annotateImage, composeImage } from './sketch.js';
@@ -77,7 +77,7 @@ function ask(title, { body = '', items = [], ok = 'OK', cancel = 'Cancel', dange
   });
 }
 
-function fieldHTML(f, value) {
+function fieldHTML(f, value, record = {}) {
   const id = `f-${f.key}`;
   if (f.hidden) return `<input type="hidden" id="${id}" name="${f.key}" value="${esc(value)}">`;
   const req = f.required ? ' required' : '';
@@ -121,11 +121,8 @@ function fieldHTML(f, value) {
       input = sel();
       break;
     }
-    case 'tags': { // tick any that apply (stored as a list)
-      const on = new Set(Array.isArray(value) ? value : []);
-      return `<fieldset class="field wide tags" data-key="${f.key}"><legend>${esc(f.label)}</legend><div class="tag-list">${f.options.map((o) =>
-        `<label class="tick-chip"><input type="checkbox" name="${f.key}" value="${esc(o)}"${on.has(o) ? ' checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div></fieldset>`;
-    }
+    case 'tags': // tick any that apply (stored as a list)
+      return `<fieldset class="field wide tags" data-key="${f.key}"><legend>${esc(f.label)}</legend>${f.hint ? `<small class="help">${esc(f.hint)}</small>` : ''}<div class="tag-list">${tagChips(f, Array.isArray(value) ? value : [], record)}</div></fieldset>`;
     case 'checkbox':
       return `<label class="field check${f.wide ? ' wide' : ''}"><input type="checkbox" id="${id}" name="${f.key}"${value ? ' checked' : ''}> ${esc(f.label)}</label>`;
     case 'number':
@@ -140,9 +137,18 @@ function fieldHTML(f, value) {
   return `<div class="field${f.wide ? ' wide' : ''}${f.type === 'number' ? ' num' : ''}" data-key="${f.key}"><label for="${id}">${esc(f.label)}${f.required ? ' *' : ''}</label>${input}${help}</div>`;
 }
 
+// The chips of a tags field: its options for this record (e.g. the context type's
+// observations), plus anything already ticked that isn't on that list, so nothing is lost
+function tagChips(f, ticked, record) {
+  const on = new Set(ticked);
+  const opts = f.optionsFor ? f.optionsFor(record) : f.options;
+  return [...opts, ...ticked.filter((t) => !opts.includes(t))].map((o) =>
+    `<label class="tick-chip"><input type="checkbox" name="${f.key}" value="${esc(o)}"${on.has(o) ? ' checked' : ''}><span>${esc(o)}</span></label>`).join('');
+}
+
 // Fields in collapsible sections (a field with `section` starts a new one)
 function fieldsHTML(fields, record, first = '') {
-  if (!fields.some((f) => f.section)) return `<div class="grid">${first}${fields.map((f) => fieldHTML(f, record[f.key])).join('')}</div>`;
+  if (!fields.some((f) => f.section)) return `<div class="grid">${first}${fields.map((f) => fieldHTML(f, record[f.key], record)).join('')}</div>`;
   // Only the first section starts open, so the form is short; the jump bar and the ticks
   // (enhanceSections) show what is further down and what has been filled in.
   let out = '', open = false, n = 0;
@@ -154,7 +160,7 @@ function fieldsHTML(fields, record, first = '') {
   fields.forEach((f, i) => {
     if (f.section) start(f.section);
     if (i === 0) out += first;
-    out += fieldHTML(f, record[f.key]);
+    out += fieldHTML(f, record[f.key], record);
   });
   return out + '</div></details>';
 }
@@ -983,7 +989,7 @@ function renderList($el, project, type, records) {
   for (const r of records) seen[key(r)] = (seen[key(r)] || 0) + 1;
   const dupes = Object.keys(seen).filter((n) => seen[n] > 1);
   // Records still missing things worth recording (the form's own "second look" checks)
-  const todo = new Map(def.check ? records.map((r) => [r.id, def.check(r)]).filter(([, l]) => l.length) : []);
+  const todo = new Map(records.map((r) => [r.id, checkList(type, r)]).filter(([, l]) => l.length));
   $el.innerHTML = `
     ${dupes.length ? (def.noNumber || def.uniqueKey ? `<div class="panel warn"><h3>Recorded twice</h3>
       <p>${dupes.map((n) => `<strong>${esc(n)}</strong>`).join(', ')} ${dupes.length === 1 ? 'has' : 'have'} more than one entry
@@ -1004,7 +1010,8 @@ function renderList($el, project, type, records) {
           <a href="#/p/${project.id}/${type}/${r.id}"${seen[key(r)] > 1 ? ' class="dupe"' : ''}>
             <span class="num">${esc(recName(type, r))}</span>
             <span class="sum">${esc(def.summary(r) || '—')}${cloud.enabled && r.recorder ? ` <small>· ${esc(r.recorder)}</small>` : ''}</span>
-            ${todo.has(r.id) ? `<span class="todo" title="${esc(todo.get(r.id).join('; '))}" aria-label="To finish: ${esc(todo.get(r.id).join('; '))}">●</span>` : ''}
+            ${todo.has(r.id) ? `<span class="todo" title="${esc(todo.get(r.id).map((x) => x.text).join('; '))}" aria-hidden="true">●</span>
+              <span class="todo-what">To finish: ${esc(todo.get(r.id).map((x) => x.short).join(', '))}</span>` : ''}
             ${cloud.enabled && r.dirty ? '<span class="pending" title="Not uploaded yet" aria-label="Not uploaded yet">↑</span>' : ''}
           </a>
         </li>`).join('')}
@@ -1488,6 +1495,7 @@ async function viewRecord(pid, type, rid) {
     <form class="form" id="form" novalidate>
       ${def.intro ? `<p class="form-intro">${esc(def.intro)}</p>` : ''}
       ${surveyNote}
+      ${def.check && !isNew ? '<div class="panel todo-panel" id="todo-panel" aria-live="polite" hidden></div>' : ''}
       ${fieldsHTML(def.fields, record, def.noNumber
         ? `<input id="f-number" name="number" type="hidden" value="${esc(record.number)}">`
         : `<div class="field"><label for="f-number">${def.numberLabel || def.label + ' number'} *</label>
@@ -1692,9 +1700,44 @@ async function viewRecord(pid, type, rid) {
       const el = form.querySelector(`[data-key="${f.key}"]`);
       if (el) el.hidden = !f.showIf(current);
     }
+    // Tag lists that depend on other values (key observations follow the context type)
+    for (const f of def.fields.filter((x) => x.type === 'tags' && x.optionsFor)) {
+      const box = form.querySelector(`[data-key="${f.key}"] .tag-list`);
+      const want = JSON.stringify(f.optionsFor(current));
+      if (box && box.dataset.for !== want) { box.innerHTML = tagChips(f, current[f.key] || [], current); box.dataset.for = want; }
+    }
   };
   form.addEventListener('change', applyShowIf);
   applyShowIf();
+
+  // To finish: what this record still lacks (the same prompts as at save), live as you fill
+  // it in. Tap one to jump to its box.
+  const $todo = document.getElementById('todo-panel');
+  if ($todo) {
+    const drawTodo = () => {
+      const items = checkList(type, readForm(form, def.fields, { ...record, relationships: record.relationships }));
+      $todo.hidden = !items.length;
+      const open = $todo.querySelector('details')?.open;
+      $todo.innerHTML = items.length ? `<details${open ? ' open' : ''}><summary><span class="todo" aria-hidden="true">●</span>
+          <strong>To finish (${items.length}):</strong> ${esc(items.map((x) => x.short).join(', '))}</summary>
+        <ul>${items.map((x) => `<li>${x.key ? `<button type="button" class="link" data-jump="${esc(x.key)}">${esc(x.text)} ›</button>` : esc(x.text)}</li>`).join('')}</ul>
+        <p class="muted small">Prompts, not rules: leave any that don’t apply. Tap one to go to it.</p></details>` : '';
+      $todo.querySelectorAll('[data-jump]').forEach((b) => (b.onclick = () => {
+        const k = b.dataset.jump;
+        const el = k === 'rels' ? document.getElementById('rel-target') : form.querySelector(`[name="${k}"]`) || form.querySelector(`[data-key="${k}"]`);
+        if (!el) return;
+        el.closest('details')?.setAttribute('open', '');
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (el.focus) el.focus({ preventScroll: true });
+      }));
+    };
+    let t;
+    const later = () => { clearTimeout(t); t = setTimeout(drawTodo, 250); };
+    form.addEventListener('input', later);
+    form.addEventListener('change', later);
+    form.addEventListener('rels-changed', later);
+    drawTodo();
+  }
 
   // Tap-to-build descriptions: colour, inclusions, cut profile pictures
   if (type === 'context') { attachBuilders(form); attachMunsell(form); }
@@ -1876,6 +1919,7 @@ async function viewRecord(pid, type, rid) {
   if (type === 'context') {
     const $rels = document.getElementById('rels');
     const draw = () => {
+      form.dispatchEvent(new CustomEvent('rels-changed'));
       $rels.innerHTML = record.relationships.length
         ? record.relationships.map((r, i) => `<li>${esc(field(form, 'number').value.trim() || record.number)} ${esc(RELATIONSHIPS[r.rel] || r.rel)} <strong>${esc(r.target)}</strong>
             <button type="button" class="cert${r.certainty ? ' unsure' : ''}" data-i="${i}" title="How sure — tap to change">${esc(r.certainty || 'Certain')}</button>
@@ -2030,7 +2074,7 @@ async function viewRecord(pid, type, rid) {
     // Quality prompts: things worth a second look. Asked once per set of issues
     // (not a gate: the recorder knows the deposit, the app doesn't).
     if (def.check) {
-      const issues = def.check(readForm(form, def.fields, { ...record, relationships: record.relationships }));
+      const issues = checkList(type, readForm(form, def.fields, { ...record, relationships: record.relationships })).map((x) => x.text);
       const ack = issues.join('|');
       if (issues.length && ack !== record.qualityAck
         && !(await ask('Worth a second look before saving', { items: issues,

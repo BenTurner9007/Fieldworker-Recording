@@ -65,9 +65,33 @@ export const periodRange = (name) => PERIOD_RANGES[PERIOD_KEY[String(name || '')
 /** -4000 → "4000 BC", 43 → "AD 43" */
 export const yearText = (y) => (y == null ? '' : y < 0 ? `${-y} BC` : `AD ${y}`);
 
-// Searchable traits ticked on the context sheet
-export const OBSERVATIONS = [
+// Searchable traits ticked on the context sheet: a list for each context type, so the
+// chips offered fit what is being recorded. Disturbance terms are on every list, in the
+// same words, so one search finds them across all types.
+const DISTURBED = ['Truncated', 'Root disturbance', 'Animal burrowing', 'Modern contamination'];
+const DEPOSIT = ['Burnt / heat-affected', 'Charcoal-rich', 'Waterlogged', 'Organic preservation', 'Mineralised / iron-panned',
+  'Mottled / gleyed', 'Redeposited', 'Finds-rich', 'Possibly intrusive finds', 'Articulated bone'];
+export const OBSERVATIONS_BY_TYPE = {
+  Cut: ['Edges unclear', 'Recut', 'Cut by a later feature', 'Undercut sides', 'Stepped profile', 'Tool marks',
+    'Post-pipe / ghost', 'Packing stones', 'Scorched sides (burnt in situ)', 'Terminus', 'Waterlogged at base', ...DISTURBED],
+  Fill: [...DEPOSIT, 'Primary fill (slump / weathering)', 'Natural silting', 'Deliberate backfill', 'Placed deposit',
+    'Tip lines', 'Edges unclear', ...DISTURBED],
+  Layer: [...DEPOSIT, 'Possible buried soil', 'Trampled / occupation surface', 'Made ground', 'Plough-disturbed',
+    'Colluvium', 'Alluvium', 'Edges unclear', ...DISTURBED],
+  Deposit: [...DEPOSIT, 'Tip lines', 'Made ground', 'Possible buried soil', 'Edges unclear', ...DISTURBED],
+  Masonry: ['Mortar bonded', 'Dry-stone', 'Reused material', 'Rendered / plastered', 'Burnt / heat-affected',
+    'Construction cut visible', 'Footing / offset', 'Repair / rebuild', 'Partly robbed', 'Robbed out', ...DISTURBED],
+  Timber: ['Waterlogged', 'Organic preservation', 'Charred', 'Tool marks', 'Joints / pegs', 'Bark edge surviving',
+    'Reused timber', 'Suitable for dendro', ...DISTURBED],
+  Skeleton: ['Articulated bone', 'Disturbed / partly disarticulated', 'Grave goods', 'Coffin fittings', 'Intercutting burials',
+    'Charnel / redeposited bone', 'Pathology visible', 'Poor bone survival', 'Waterlogged', ...DISTURBED],
+};
+// Every term (the old single list first, so its order is kept for types with no list of their own)
+export const OBSERVATIONS = [...new Set([
   'Burnt / heat-affected', 'Charcoal-rich', 'Waterlogged', 'Organic preservation', 'Mineralised / iron-panned',
   'Root disturbance', 'Animal burrowing', 'Truncated', 'Redeposited', 'Finds-rich', 'Possibly intrusive finds',
   'Articulated bone', 'Modern contamination', 'Edges unclear',
-];
+  ...Object.values(OBSERVATIONS_BY_TYPE).flat(),
+])];
+/** The key observations offered for a context type (no type or Other: every term) */
+export const observationsFor = (contextType) => OBSERVATIONS_BY_TYPE[contextType] || OBSERVATIONS;

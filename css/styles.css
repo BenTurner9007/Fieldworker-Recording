@@ -794,6 +794,16 @@ details.sect, .form fieldset.panel { scroll-margin-top: calc(118px + env(safe-ar
 
 /* Record lists: records still to finish */
 .list .todo, .list-filter .todo { color: var(--warn); font-size: .8rem; }
+.list .todo-what { flex-basis: 100%; order: 9; font-size: .8rem; color: var(--warn); line-height: 1.3; }
+.todo-panel { border-left: 4px solid var(--warn); }
+.todo-panel summary { cursor: pointer; color: var(--warn); line-height: 1.4; }
+.todo-panel summary strong { color: var(--text); }
+.todo-panel .todo { color: var(--warn); font-size: .8rem; }
+.todo-panel ul { list-style: none; margin: .4rem 0 .3rem; padding: 0; }
+.todo-panel li { border-top: 1px solid var(--line); }
+.todo-panel button.link { display: block; width: 100%; background: none; border: 0; padding: .45rem 0; min-height: 40px; font: inherit; color: var(--brand); text-align: left; cursor: pointer; }
+.list li a:has(.todo-what) { flex-wrap: wrap; row-gap: 0; }
+.tags .help { display: block; margin: 0 0 .35rem; }
 .list-filter { margin: 0 0 .6rem; }
 .list-filter .btn[aria-pressed="true"] { background: var(--warn-bg); border-color: var(--warn); }
 

@@ -1102,7 +1102,7 @@ function measureText(geom) {
 }
 
 // ---------- editing a record (team) ----------
-function inputFor(f, v) {
+function inputFor(f, v, rec = {}) {
   const id = `f-${f.key}`;
   const common = `id="${id}" name="${esc(f.key)}"`;
   const list = f.list && VOCAB[f.list] ? ` list="dl-${esc(f.list)}"` : '';
@@ -1124,7 +1124,8 @@ function inputFor(f, v) {
     case 'tags': {
       const have = new Set(Array.isArray(v) ? v : String(v ?? '').split(/;\s*/).filter(Boolean));
       // keep values that aren't in today's list (older lists, imports)
-      const opts = [...(f.options || []), ...[...have].filter((x) => !(f.options || []).includes(x))];
+      const base = (f.optionsFor ? f.optionsFor(rec) : f.options) || [];
+      const opts = [...base, ...[...have].filter((x) => !base.includes(x))];
       return `<div class="tagpick" ${common}>${opts.map((o) => `<label><input type="checkbox" value="${esc(o)}" ${have.has(o) ? 'checked' : ''}> ${esc(o)}</label>`).join('')}</div>`;
     }
     case 'ref': {
@@ -1155,7 +1156,7 @@ function editRecord(r, opts = {}) {
       const ro = READ_ONLY.has(f.type);
       return `${head}<div class="field${f.wide || f.type === 'textarea' || f.type === 'tags' ? ' wide' : ''}${mine.has(f.key) ? ' mine' : ''}" data-key="${esc(f.key)}" ${shown ? '' : 'hidden'}>
         <label for="f-${esc(f.key)}">${esc(f.label)}${f.required ? ' *' : ''}</label>
-        ${ro ? `<div class="ro">${display(f, draft[f.key], draft) || '<span class="muted">—</span>'} <span class="muted small">(change this on the phone)</span></div>` : inputFor(f, draft[f.key])}
+        ${ro ? `<div class="ro">${display(f, draft[f.key], draft) || '<span class="muted">—</span>'} <span class="muted small">(change this on the phone)</span></div>` : inputFor(f, draft[f.key], draft)}
         ${f.hint && !ro ? `<small>${esc(f.hint)}</small>` : ''}
         ${opts.theirs?.[f.key] != null ? `<small class="theirs">Their version: ${esc(opts.theirs[f.key]) || '(empty)'}</small>` : ''}</div>`;
     }).join('');
