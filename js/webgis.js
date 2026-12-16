@@ -9,7 +9,7 @@
 // history, newer-edit-wins), so the phones pick the edits up at their next sync.
 // The map: Leaflet on OpenStreetMap tiles; site plan shapes come in British National
 // Grid and are converted to latitude/longitude here.
-import { TYPES, RELATIONSHIPS, VOCAB, recName, niceDate, findGroup } from './schema.js';
+import { TYPES, RELATIONSHIPS, VOCAB, recName, checkList, niceDate, findGroup } from './schema.js';
 import { logChanges, labelOf, whenText } from './history.js';
 import { bngToWgs84, ATTRIBUTION, COPYRIGHT_URL } from './basemap.js';
 import { toGridRef, wgs84ToBNG } from './osgb.js';
@@ -988,6 +988,7 @@ async function openRecord(id, zoom = true) {
       <p class="kicker">${esc(def.label)}</p>
       <h2>${esc(recName(r.type, r))}</h2>
       ${summary ? `<p class="summary">${esc(summary)}</p>` : ''}
+      ${todoHTML(r, editable)}
       ${sheetHTML(r)}
       ${pics.length ? `<h3>Photos and drawings</h3><div class="pics" id="pics">${pics.map((f) => `<a class="pic" data-path="${esc(f.path)}" target="_blank" rel="noopener"><span>${esc(f.name || 'picture')}</span></a>`).join('')}</div>` : ''}
       ${shapes.length ? `<h3>On the site plan</h3><ul class="links">${shapes.map((s) => `<li><button class="link" data-shape="${esc(s.name)}:${s.i}">${esc(layerTitle(s.name))}${featureLabel(s.name, s.f.props) ? ` · ${esc(featureLabel(s.name, s.f.props))}` : ''}</button></li>`).join('')}</ul>` : ''}
@@ -1002,9 +1003,30 @@ async function openRecord(id, zoom = true) {
   $('back').onclick = showSummary;
   if ($('zoom')) $('zoom').onclick = () => zoomToRecord(r, shapes);
   if ($('edit')) $('edit').onclick = () => editRecord(r);
+  // A "to finish" item opens the edit form at its box
+  panel().querySelectorAll('[data-jump]').forEach((b) => (b.onclick = () => {
+    editRecord(r);
+    const el = panel().querySelector(`[name="${CSS.escape(b.dataset.jump)}"]`);
+    if (!el) return;
+    el.closest('details')?.setAttribute('open', '');
+    el.scrollIntoView({ block: 'center' });
+    el.focus({ preventScroll: true });
+  }));
   if (pics.length) loadPics(pics);
   if (zoom) zoomToRecord(r, shapes, true);
   markInList(id);
+}
+
+// What a record still lacks (the same prompts the phones give): team only
+const todoOf = (r) => { try { return S.client ? [] : checkList(r.type, r); } catch { return []; } };
+function todoHTML(r, editable) {
+  const items = todoOf(r);
+  if (!items.length) return '';
+  const fieldKeys = new Set((TYPES[r.type]?.fields || []).map((f) => f.key));
+  return `<details class="todo-box"><summary><span class="todo-dot" aria-hidden="true">●</span> <strong>To finish (${items.length}):</strong> ${esc(items.map((x) => x.short).join(', '))}</summary>
+    <ul>${items.map((x) => `<li>${editable && x.key && fieldKeys.has(x.key)
+      ? `<button type="button" class="link" data-jump="${esc(x.key)}">${esc(x.text)} ›</button>` : esc(x.text)}</li>`).join('')}</ul>
+    <p class="muted small">Prompts, not rules: leave any that don’t apply.${editable ? ' Click one to edit that box.' : ''}</p></details>`;
 }
 
 function markInList(id) {
@@ -1362,8 +1384,16 @@ function drawRegister() {
   let list = S.records.filter((r) => r.type === type);
   list = def.sort ? list.sort(def.sort) : list.sort((a, b) => String(a.number).localeCompare(String(b.number), undefined, { numeric: true }));
   if (q) list = list.filter((r) => `${recName(type, r)} ${sum(r)} ${r.description || ''} ${r.interpretation || ''}`.toLowerCase().includes(q));
+  const todo = new Map(list.map((r) => [r.id, todoOf(r)]).filter(([, l]) => l.length));
+  if (!todo.size) S.todoOnly = false;
+  if (S.todoOnly) list = list.filter((r) => todo.has(r.id));
+  $('reg-todo').hidden = !todo.size;
+  $('reg-todo').innerHTML = todo.size ? `<button type="button" class="btn small" id="todo-only" aria-pressed="${!!S.todoOnly}"><span class="todo-dot" aria-hidden="true">●</span>
+    ${S.todoOnly ? `Showing the ${todo.size} to finish · show all` : `${todo.size} ${esc((todo.size === 1 ? def.label : def.plural).toLowerCase())} to finish`}</button>` : '';
+  if ($('todo-only')) $('todo-only').onclick = () => { S.todoOnly = !S.todoOnly; drawRegister(); };
   $('reg-list').innerHTML = list.slice(0, 1000).map((r) => `<li><button data-open="${esc(r.id)}" class="${S.open?.id === r.id ? 'on' : ''}">
-      <strong>${esc(recName(type, r))}</strong><span>${esc(sum(r))}</span></button></li>`).join('') || '<li class="muted pad">None match.</li>';
+      <strong>${esc(recName(type, r))}${todo.has(r.id) ? ' <span class="todo-dot" aria-hidden="true">●</span>' : ''}</strong><span>${esc(sum(r))}</span>
+      ${todo.has(r.id) ? `<span class="todo-what">To finish: ${esc(todo.get(r.id).map((x) => x.short).join(', '))}</span>` : ''}</button></li>`).join('') || '<li class="muted pad">None match.</li>';
   $('reg-list').querySelectorAll('[data-open]').forEach((b) => (b.onclick = () => openRecord(b.dataset.open)));
 }
 
