@@ -243,10 +243,22 @@ function leafletStyle(sym, fallback, kind) {
   const a = sym.alpha ?? 1;
   const mm = (v, d) => Math.max(1, (parseFloat(v ?? d) || d) * 3.78);
   if (kind === 'poly') {
-    const fill = o.style !== 'no' ? colour(o.color, a) : null;
-    const stroke = o.outline_style !== 'no' ? colour(o.outline_color, a) : null;
-    return { color: stroke || fill || fallback, weight: stroke ? mm(o.outline_width, 0.26) : 1, opacity: stroke ? 1 : 0,
-      fillColor: fill || fallback, fillOpacity: fill ? 0.35 : 0, dashArray: o.outline_style && !['solid', 'no'].includes(o.outline_style) ? '6 4' : null };
+    // A QGIS fill symbol can be built from several symbol layers: a Simple fill (fill + border)
+    // and/or a Simple line drawn round the outline (an outline-only style, e.g. a red site
+    // boundary or a dashed limit of excavation). Take the fill from the one and the line from the other.
+    const fl = sym.layers.find((x) => x.class === 'SimpleFill' || (x.o && 'outline_color' in x.o));
+    const ln = sym.layers.find((x) => x.class === 'SimpleLine' || (x.o && 'line_color' in x.o));
+    const fo = fl?.o || {}, lo = ln?.o || {};
+    const fill = fl && fo.style !== 'no' ? colour(fo.color, a) : null;
+    const lineStroke = ln && lo.line_style !== 'no' ? colour(lo.line_color, a) : null;
+    const fillStroke = fl && fo.outline_style !== 'no' ? colour(fo.outline_color, a) : null;
+    const stroke = lineStroke || fillStroke;
+    const style = lineStroke ? lo.line_style : fo.outline_style;
+    const width = lineStroke ? mm(lo.line_width, 0.26) : mm(fo.outline_width, 0.26);
+    if (!fill && !stroke) return base;   // a symbol type we can't read: show it rather than hide it
+    return { color: stroke || fill, weight: stroke ? width : 1, opacity: stroke ? 1 : 0,
+      fill: !!fill, fillColor: fill || stroke, fillOpacity: fill ? 0.35 : 0,
+      dashArray: style && !['solid', 'no'].includes(style) ? (/dot/.test(style) ? '8 3 2 3' : '6 4') : null };
   }
   if (kind === 'line') {
     const c = colour(o.line_color, a) || colour(o.color, a) || fallback;
@@ -303,7 +315,7 @@ function drawMap(fit) {
       } else {
         // No QGIS style: the red line of a site boundary is an outline, not a fill
         const st = !sym && name === 'site_boundary' ? { color: '#d7191c', weight: 3, fill: false, dashArray: '8 5' } : leafletStyle(sym, fallback, 'poly');
-        legend ||= st.fill !== false && st.fillOpacity ? st.fillColor : st.color;
+        legend ||= st.fill !== false && st.fillOpacity ? st.fillColor : st.color;   // outline-only: the line colour
         lyr = L.polygon(g.ll, st).on('click', open);
       }
       if (label && name !== 'context_labels' && lyr.bindTooltip) lyr.bindTooltip(esc(label), { sticky: true, className: 'tip' });
