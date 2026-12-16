@@ -12,7 +12,8 @@
 import { TYPES, RELATIONSHIPS, VOCAB, recName, niceDate, findGroup } from './schema.js';
 import { logChanges, labelOf, whenText } from './history.js';
 import { bngToWgs84, ATTRIBUTION, COPYRIGHT_URL } from './basemap.js';
-import { toGridRef } from './osgb.js';
+import { toGridRef, wgs84ToBNG } from './osgb.js';
+import { icon } from './icons.js';
 import { symbolFor, colour, evalLabel } from './qgis-style.js';
 import { registerForms } from './custom-forms.js';
 import { recordNo, OWN_COLUMN, recordToShapes } from './shape-fields.js';
@@ -44,6 +45,8 @@ const S = {
   groups: new Map(),   // map layer key → { title, group: L.LayerGroup, count, colour, kind, on }
   open: null,          // what the panel shows: { kind: 'record', id } | { kind: 'shape', layer, i }
   highlight: null,
+  dirty: false,        // an edit form has changes that aren't saved yet
+  measuring: null,     // the measure tool, while it's on
 };
 
 // ---------- small UI helpers ----------
@@ -58,6 +61,30 @@ function toast(msg, kind = '') {
 }
 const busy = (on, text = 'Loading…') => { $('busy').textContent = text; $('busy').hidden = !on; };
 const canEdit = () => S.me?.team && !S.client;
+
+/** A question in the page's own dialog: resolves true for the OK button, false for the other or Esc. */
+function ask(title, body, { ok = 'OK', cancel = 'Cancel', danger = false } = {}) {
+  return new Promise((resolve) => {
+    const dlg = $('dlg');
+    if (dlg.open) dlg.close();
+    dlg.innerHTML = `<form method="dialog" class="dlg-body ask">
+      <h2>${esc(title)}</h2>${body ? `<p>${body}</p>` : ''}
+      <div class="actions"><button value="ok" class="btn ${danger ? 'danger' : 'primary'}">${esc(ok)}</button>
+        <button value="no" class="btn" autofocus>${esc(cancel)}</button></div></form>`;
+    dlg.returnValue = '';
+    dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true });
+    dlg.showModal();
+  });
+}
+
+/** Before leaving an edit form with changes: ask. True when it's fine to go on. */
+async function okToLeave() {
+  if (!S.dirty || !panel().querySelector('form.edit')) { S.dirty = false; return true; }
+  const ok = await ask('Discard your changes?', 'You’ve changed this record but not saved it. If you go on, the changes are lost.',
+    { ok: 'Discard changes', cancel: 'Keep editing', danger: true });
+  if (ok) S.dirty = false;
+  return ok;
+}
 const isSupervisor = () => ['supervisor', 'admin'].includes(S.me?.role);
 
 // ---------- start ----------
@@ -66,10 +93,11 @@ async function start() {
     document.body.innerHTML = '<p style="padding:2rem">The web map needs team sharing set up (config.js) and an internet connection.</p>';
     return;
   }
+  // Arriving from a login link (a client's invitation, or a new password): the link's details are in the address
+  const link = new URLSearchParams(location.hash.slice(1));
+  const linkType = link.get('type');
+  const linkError = link.get('error_description') || link.get('error');
   S.sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
-  const { data } = await S.sb.auth.getSession();
-  if (data?.session) await signedIn();
-  else showSignIn();
 
   $('signin-form').onsubmit = async (e) => {
     e.preventDefault();
@@ -78,9 +106,24 @@ async function start() {
     if (error) { $('signin-msg').textContent = error.message === 'Invalid login credentials' ? 'That email and password don’t match.' : error.message; return; }
     await signedIn();
   };
-  $('signout').onclick = async () => { await S.sb.auth.signOut().catch(() => {}); location.reload(); };
-  $('project').onchange = () => openProject($('project').value);
-  $('preview').onchange = () => openProject(S.project.id);
+  $('signout').onclick = async () => {
+    if (!(await okToLeave())) return;
+    await S.sb.auth.signOut().catch(() => {}); location.reload();
+  };
+  $('project').onchange = async () => {
+    if (!(await okToLeave())) { $('project').value = S.project.id; return; }
+    openProject($('project').value);
+  };
+  $('preview').onchange = async () => {
+    if (!(await okToLeave())) { $('preview').checked = !$('preview').checked; return; }
+    openProject(S.project.id);
+  };
+  // Closing the tab or following a link away with unsaved changes: the browser asks
+  window.addEventListener('beforeunload', (e) => {
+    if (S.dirty && panel().querySelector('form.edit')) { e.preventDefault(); e.returnValue = ''; }
+  });
+  document.addEventListener('keydown', onKey);
+  setupHeader();
   $('refresh-btn').onclick = refreshProject;
   $('clients-btn').onclick = clientsDialog;
   $('archive-btn').onclick = archiveDialog;
@@ -89,6 +132,41 @@ async function start() {
   $('reg-filter').oninput = drawRegister;
   setupSearch();
   window.addEventListener('hashchange', fromHash);
+
+  const { data } = await S.sb.auth.getSession();
+  if (linkError && (link.has('error') || link.has('error_code'))) {
+    history.replaceState(null, '', location.pathname);
+    showSignIn();
+    $('signin-msg').textContent = /expired|invalid/i.test(linkError)
+      ? 'That login link has run out or has been used already. Ask your project manager for a new one.' : linkError;
+  } else if (data?.session && ['invite', 'recovery'].includes(linkType)) showSetPassword(data.session.user.email);
+  else if (data?.session) await signedIn();
+  else showSignIn();
+}
+
+function showSetPassword(email) {
+  history.replaceState(null, '', location.pathname);
+  $('signin').hidden = false;
+  $('main').hidden = true;
+  $('signin-form').innerHTML = `<h1>Choose a password</h1>
+    <p class="muted">You’re signed in as ${esc(email)}. Choose a password: next time, sign in at this page with your email and this password.</p>
+    <label>New password <input id="pw1" type="password" autocomplete="new-password" minlength="8" required></label>
+    <label>Type it again <input id="pw2" type="password" autocomplete="new-password" required></label>
+    <button class="btn primary">Save and open the map</button>
+    <p id="signin-msg" class="msg" role="alert"></p>`;
+  $('pw1').focus();
+  $('signin-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const pw = $('pw1').value;
+    if (pw.length < 8) { $('signin-msg').textContent = 'Use at least 8 characters.'; return; }
+    if (pw !== $('pw2').value) { $('signin-msg').textContent = 'The two passwords don’t match.'; return; }
+    e.submitter && (e.submitter.disabled = true);
+    const { error } = await S.sb.auth.updateUser({ password: pw });
+    if (e.submitter) e.submitter.disabled = false;
+    if (error) { $('signin-msg').textContent = error.message; return; }
+    toast('Password saved');
+    await signedIn();
+  };
 }
 
 function showSignIn() {
@@ -211,7 +289,7 @@ async function openProject(id, { refresh = false } = {}) {
 // ↻ Refresh: the latest from the phones and QGIS, without reloading the page
 async function refreshProject() {
   if (!S.project) return;
-  if (panel().querySelector('form.edit')) { toast('Save or cancel your edit first, then refresh', 'err'); return; }
+  if (!(await okToLeave())) return;
   const b = $('refresh-btn');
   const before = { records: S.records.length, shapes: Object.values(S.layers).reduce((t, l) => t + (l?.length || 0), 0) };
   b.disabled = true; b.classList.add('spinning');
@@ -244,6 +322,166 @@ function initMap() {
   L.control.scale({ imperial: false }).addTo(S.map);
   S.map.setView([52.6, -1.5], 7);
   S.map.on('zoomend', () => S.map.getContainer().classList.toggle('far', S.map.getZoom() < 18));
+  setupPanels();
+  setupMeasure();
+  setupGridRef();
+}
+
+// A button on the map (Leaflet control)
+function mapButton(position, cls, onClick) {
+  const C = L.Control.extend({ onAdd() {
+    const b = L.DomUtil.create('button', `map-btn ${cls}`);
+    b.type = 'button';
+    L.DomEvent.disableClickPropagation(b);
+    L.DomEvent.on(b, 'click', onClick);
+    return b;
+  } });
+  const c = new C({ position });
+  c.addTo(S.map);
+  return c.getContainer();
+}
+
+// ---------- side panels: hide one or both to give the map more room ----------
+const panelsHidden = () => new Set((localStorage.getItem('webgis:hide') || '').split(',').filter(Boolean));
+function setPanels(hide) {
+  localStorage.setItem('webgis:hide', [...hide].join(','));
+  document.body.classList.toggle('no-side', hide.has('side'));
+  document.body.classList.toggle('no-panel', hide.has('panel'));
+  const sb = S.sideBtn, pb = S.panelBtn;
+  sb.innerHTML = hide.has('side') ? `${icon('menu')} Layers` : '◀';
+  sb.title = hide.has('side') ? 'Show the map layers and records list' : 'Hide the map layers and records list';
+  sb.setAttribute('aria-label', sb.title);
+  pb.innerHTML = hide.has('panel') ? '◀ Details' : '▶';
+  pb.title = hide.has('panel') ? 'Show the record panel' : 'Hide the record panel';
+  pb.setAttribute('aria-label', pb.title);
+  S.map.invalidateSize();
+}
+function setupPanels() {
+  const flip = (k) => () => { const h = panelsHidden(); if (h.has(k)) h.delete(k); else h.add(k); setPanels(h); };
+  S.sideBtn = mapButton('topleft', 'side-btn', flip('side'));
+  S.panelBtn = mapButton('topright', 'panel-btn', flip('panel'));
+  setPanels(panelsHidden());
+}
+// Opening a record or shape brings the record panel back
+function showPanel() {
+  const h = panelsHidden();
+  if (h.delete('panel')) setPanels(h);
+}
+
+// ---------- grid reference under the pointer ----------
+function setupGridRef() {
+  const C = L.Control.extend({ onAdd() {
+    const d = L.DomUtil.create('button', 'gridref');
+    d.type = 'button';
+    d.title = 'British National Grid reference under the pointer. Click to copy it.';
+    L.DomEvent.disableClickPropagation(d);
+    return d;
+  } });
+  const c = new C({ position: 'bottomleft' });
+  c.addTo(S.map);
+  const el = c.getContainer();
+  const idle = 'Grid ref: point at the map';
+  el.textContent = idle;
+  let last = '';
+  S.map.on('mousemove', (e) => {
+    const { easting: E, northing: N } = wgs84ToBNG(e.latlng.lat, e.latlng.lng);
+    if (!(E > 0 && E < 700000 && N > 0 && N < 1300000)) { el.textContent = 'Outside the British National Grid'; last = ''; return; }
+    last = toGridRef(E, N);
+    el.innerHTML = `<strong>${esc(last)}</strong> <span>E ${E.toFixed(1)} N ${N.toFixed(1)}</span>`;
+  });
+  S.map.on('mouseout', () => { el.textContent = last ? `${last} (click to copy)` : idle; });
+  el.onclick = () => { if (last) navigator.clipboard?.writeText(last).then(() => toast(`Copied ${last}`), () => {}); };
+}
+
+// ---------- measuring a distance or an area ----------
+function setupMeasure() {
+  S.measureBtn = mapButton('topleft', 'measure-btn', () => (S.measuring ? stopMeasure() : startMeasure()));
+  S.measureBtn.innerHTML = icon('ruler');
+  S.measureBtn.title = 'Measure a distance or an area';
+  S.measureBtn.setAttribute('aria-label', S.measureBtn.title);
+  S.map.on('click', (e) => { if (S.measuring) { S.measuring.pts.push(e.latlng); drawMeasure(); } });
+  S.map.on('mousemove', (e) => { if (S.measuring?.pts.length) { S.measuring.hover = e.latlng; drawMeasure(); } });
+}
+function startMeasure() {
+  const box = L.DomUtil.create('div', 'measure-box', S.map.getContainer());
+  L.DomEvent.disableClickPropagation(box);
+  S.measuring = { pts: [], hover: null, layer: L.featureGroup().addTo(S.map), box };
+  S.map.doubleClickZoom.disable();
+  S.map.getContainer().classList.add('measuring');
+  S.measureBtn.classList.add('on');
+  drawMeasure();
+}
+function stopMeasure() {
+  const m = S.measuring;
+  if (!m) return;
+  S.map.removeLayer(m.layer);
+  m.box.remove();
+  S.measuring = null;
+  S.map.doubleClickZoom.enable();
+  S.map.getContainer().classList.remove('measuring');
+  S.measureBtn.classList.remove('on');
+}
+const metres = (m) => (m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${m.toFixed(m < 100 ? 2 : 1)} m`);
+const sqm = (a) => (a >= 10000 ? `${(a / 10000).toFixed(2)} ha (${Math.round(a).toLocaleString('en-GB')} m²)` : `${a.toFixed(1)} m²`);
+function drawMeasure() {
+  const m = S.measuring;
+  m.layer.clearLayers();
+  const en = m.pts.map((p) => wgs84ToBNG(p.lat, p.lng));
+  let len = 0;
+  for (let i = 1; i < en.length; i++) len += Math.hypot(en[i].easting - en[i - 1].easting, en[i].northing - en[i - 1].northing);
+  let area = 0, perim = 0;
+  if (en.length > 2) {
+    for (let i = 0, j = en.length - 1; i < en.length; j = i++) area += (en[j].easting + en[i].easting) * (en[j].northing - en[i].northing);
+    area = Math.abs(area / 2);
+    const a = en[0], z = en[en.length - 1];
+    perim = len + Math.hypot(a.easting - z.easting, a.northing - z.northing);
+    L.polygon(m.pts, { color: '#e6007e', weight: 0, fillOpacity: 0.12, interactive: false }).addTo(m.layer);
+  }
+  if (m.pts.length > 1) L.polyline(m.pts, { color: '#e6007e', weight: 3, interactive: false }).addTo(m.layer);
+  if (m.pts.length && m.hover) L.polyline([m.pts[m.pts.length - 1], m.hover], { color: '#e6007e', weight: 2, dashArray: '5 5', interactive: false }).addTo(m.layer);
+  for (const p of m.pts) L.circleMarker(p, { radius: 4, color: '#e6007e', weight: 2, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(m.layer);
+  m.box.innerHTML = `<strong>Measure</strong>
+    ${m.pts.length ? `<span>Length <b>${metres(len)}</b></span>` : '<span>Click points on the map</span>'}
+    ${area ? `<span>Area <b>${sqm(area)}</b>, perimeter ${metres(perim)}</span>` : m.pts.length ? '<span class="muted">Add a third point for an area</span>' : ''}
+    <span class="mb-btns"><button type="button" data-m="undo" ${m.pts.length ? '' : 'disabled'}>Undo</button><button type="button" data-m="clear" ${m.pts.length ? '' : 'disabled'}>Clear</button><button type="button" data-m="done">Done</button></span>`;
+  m.box.querySelector('[data-m=undo]').onclick = () => { m.pts.pop(); drawMeasure(); };
+  m.box.querySelector('[data-m=clear]').onclick = () => { m.pts = []; m.hover = null; drawMeasure(); };
+  m.box.querySelector('[data-m=done]').onclick = stopMeasure;
+}
+
+// ---------- keys: Esc closes, ↑ ↓ step through the records list ----------
+function onKey(e) {
+  if ($('dlg').open || e.ctrlKey || e.metaKey || e.altKey) return;
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+  if (e.key === 'Escape') {
+    if (S.measuring) { stopMeasure(); return; }
+    if (e.target.id === 'q') return;
+    if (panel().querySelector('form.edit')) {
+      if (S.open?.kind === 'record') openRecord(S.open.id, false);
+      else if (S.open?.kind === 'shape') openShape(S.open.name, S.open.i);
+    } else if (S.open) showSummary();
+    return;
+  }
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  if (typing || e.target.closest?.('#map') || panel().querySelector('form.edit')) return;
+  const btns = [...$('reg-list').querySelectorAll('[data-open]')];
+  if (!btns.length) return;
+  let i = btns.findIndex((b) => b.dataset.open === S.open?.id);
+  if (i < 0 && $('tab-records').hidden) return;
+  e.preventDefault();
+  i = i < 0 ? 0 : Math.min(btns.length - 1, Math.max(0, i + (e.key === 'ArrowDown' ? 1 : -1)));
+  btns[i].focus({ preventScroll: true });
+  openRecord(btns[i].dataset.open);
+}
+
+// ---------- top bar: icons, so it fits on a laptop screen ----------
+function setupHeader() {
+  const set = (id, ico, text) => { const b = $(id); b.innerHTML = `${ico}<span class="lbl"> ${text}</span>`; b.setAttribute('aria-label', b.title || text); };
+  $('archive-btn').title ||= 'Download the project archive';
+  set('archive-btn', '<span class="ico" aria-hidden="true">⬇</span>', 'Archive…');
+  $('clients-btn').title = 'Clients who can see this project';
+  set('clients-btn', icon('users'), 'Clients…');
+  set('refresh-btn', '<span class="ico" aria-hidden="true">↻</span>', 'Refresh');
 }
 
 // Layers listed (and drawn) in this order: big areas at the bottom, points on top
@@ -326,31 +564,33 @@ function drawMap(fit) {
       const sym = symbolFor(S.styles[name], f.props);
       if (sym === null) return; // QGIS wouldn't draw it either
       const label = featureLabel(name, f.props);
-      const open = () => openShape(name, i);
+      const open = () => S.measuring || openShape(name, i);
       let lyr;
       if (name === 'context_labels' && /Point/.test(g.type)) {
         const pts = g.type === 'Point' ? [g.ll] : g.ll;
-        lyr = L.layerGroup(pts.map((p) => L.marker(p, { icon: L.divIcon({ className: 'ctx-label', html: esc(label || '?'), iconSize: null }) }).on('click', open)));
+        lyr = L.layerGroup(pts.map((p) => L.marker(p, { bubblingMouseEvents: true, icon: L.divIcon({ className: 'ctx-label', html: esc(label || '?'), iconSize: null }) }).on('click', open)));
+        legend ||= { kind: 'label' };
       } else if (/Point/.test(g.type)) {
         const st = leafletStyle(sym, fallback, 'point');
-        legend ||= st.fillColor;
+        legend ||= { kind: 'point', fill: st.fillColor, stroke: st.color };
         const pts = g.type === 'Point' ? [g.ll] : g.ll;
         lyr = L.layerGroup(pts.map((p) => L.circleMarker(p, st).on('click', open)));
       } else if (/LineString/.test(g.type)) {
         const st = leafletStyle(sym, fallback, 'line');
-        legend ||= st.color;
+        legend ||= { kind: 'line', stroke: st.color, dash: st.dashArray, weight: st.weight };
         lyr = L.polyline(g.ll, st).on('click', open);
       } else {
         // No QGIS style: the red line of a site boundary is an outline, not a fill
         const st = !sym && name === 'site_boundary' ? { color: '#d7191c', weight: 3, fill: false, dashArray: '8 5' } : leafletStyle(sym, fallback, 'poly');
-        legend ||= st.fill !== false && st.fillOpacity ? st.fillColor : st.color;   // outline-only: the line colour
+        legend ||= { kind: 'poly', fill: st.fill !== false && st.fillOpacity ? st.fillColor : null, fillOpacity: st.fillOpacity,
+          stroke: st.opacity === 0 ? null : st.color, dash: st.dashArray, weight: st.weight };
         lyr = L.polygon(g.ll, st).on('click', open);
       }
       if (label && name !== 'context_labels' && lyr.bindTooltip) lyr.bindTooltip(esc(label), { sticky: true, className: 'tip' });
       lyr.featureRef = { name, i };
       group.addLayer(lyr);
     });
-    addGroup(`gis:${name}`, { title: layerTitle(name), group, count: S.layers[name].length, colour: legend || fallback, section: 'Site plan',
+    addGroup(`gis:${name}`, { title: layerTitle(name), group, count: S.layers[name].length, swatch: legend || { kind: 'poly', fill: fallback, stroke: fallback }, section: 'Site plan',
       on: !OFF.has(name) && !keepOff.has(`gis:${name}`) });
     if (!OFF.has(name) && name !== 'site_boundary') try { const b = group.getBounds(); if (b.isValid()) bounds.extend(b); } catch { /* empty */ }
   }
@@ -373,9 +613,9 @@ function drawMap(fit) {
       const c = findGroup(type, r.findType)?.colour || fallback;
       group.addLayer(L.circleMarker(ll, { radius: 6, color: '#fff', weight: 1.5, fillColor: c, fillOpacity: 0.95 })
         .bindTooltip(esc(recName(type, r) + (r.findType ? ` · ${r.findType}` : '')), { className: 'tip' })
-        .on('click', () => openRecord(r.id)));
+        .on('click', () => S.measuring || openRecord(r.id)));
     }
-    addGroup(`rec:${type}`, { title: `${def.plural} (GPS)`, group, count: list.length, colour: fallback, section: 'Recorded on the phones', on: !keepOff.has(`rec:${type}`) });
+    addGroup(`rec:${type}`, { title: `${def.plural} (GPS)`, group, count: list.length, swatch: { kind: 'point', fill: fallback, stroke: '#fff' }, section: 'Recorded on the phones', on: !keepOff.has(`rec:${type}`) });
     try { bounds.extend(group.getBounds()); } catch { /* empty */ }
   }
 
@@ -387,10 +627,10 @@ function drawMap(fit) {
       for (const seg of r.track.segs) {
         const pts = seg.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])).map((p) => toLatLng([p[0], p[1]]));
         if (pts.length > 1) group.addLayer(L.polyline(pts, { color: '#7b3294', weight: 3, opacity: 0.75 })
-          .bindTooltip(esc(recName('walk', r)), { sticky: true, className: 'tip' }).on('click', () => openRecord(r.id)));
+          .bindTooltip(esc(recName('walk', r)), { sticky: true, className: 'tip' }).on('click', () => S.measuring || openRecord(r.id)));
       }
     }
-    addGroup('walks', { title: 'Walked routes', group, count: walks.length, colour: '#7b3294', section: 'Recorded on the phones', on: !keepOff.has('walks') });
+    addGroup('walks', { title: 'Walked routes', group, count: walks.length, swatch: { kind: 'line', stroke: '#7b3294', weight: 3 }, section: 'Recorded on the phones', on: !keepOff.has('walks') });
     try { bounds.extend(group.getBounds()); } catch { /* empty */ }
   }
 
@@ -415,8 +655,8 @@ function drawLayerList() {
   }
   el.innerHTML = [...sections].map(([title, list]) => `<h3>${esc(title)}</h3><ul class="layers">${list.map(([key, g]) => `
     <li><label><input type="checkbox" data-key="${esc(key)}" ${g.on ? 'checked' : ''}>
-      <span class="swatch" style="background:${esc(g.colour)}"></span>${esc(g.title)}</label>
-      <button class="zoom" data-zoom="${esc(key)}" title="Zoom to this layer" aria-label="Zoom to ${esc(g.title)}">⤢</button>
+      ${swatchSVG(g.swatch)}${esc(g.title)}</label>
+      <button class="zoom" data-zoom="${esc(key)}" title="Zoom the map to this layer" aria-label="Zoom to ${esc(g.title)}">Zoom to</button>
       <span class="count">${g.count}</span></li>`).join('')}</ul>`).join('')
     + '<p class="muted pad small">Hover over a shape to see its number; click it for the full record.</p>';
   el.querySelectorAll('input[data-key]').forEach((cb) => (cb.onchange = () => {
@@ -428,6 +668,19 @@ function drawLayerList() {
     const g = S.groups.get(b.dataset.zoom);
     try { const bb = g.group.getBounds(); if (bb.isValid()) S.map.fitBounds(bb.pad(0.15), { maxZoom: 20 }); } catch { /* empty */ }
   }));
+}
+
+// A legend key drawn the way the layer is drawn: outline or fill, dashed or solid, line or point
+function swatchSVG(sw = {}) {
+  const a = (v) => esc(v || 'none');
+  const dash = sw.dash ? ` stroke-dasharray="${esc(String(sw.dash).split(/\s+/).map((n) => Math.max(1, Math.round(n / 2))).join(' '))}"` : '';
+  const w = Math.min(3, Math.max(1, sw.weight || 1.5));
+  let body;
+  if (sw.kind === 'line') body = `<path d="M2 11 Q7 3 11 8 T20 4" fill="none" stroke="${a(sw.stroke)}" stroke-width="${w}"${dash}/>`;
+  else if (sw.kind === 'point') body = `<circle cx="11" cy="7.5" r="5" fill="${a(sw.fill)}" stroke="${a(sw.stroke || '#222')}" stroke-width="1"/>`;
+  else if (sw.kind === 'label') body = '<text x="11" y="11.5" text-anchor="middle" font-size="10" font-weight="700" fill="#222">12</text>';
+  else body = `<rect x="2" y="2" width="18" height="11" rx="1" fill="${a(sw.fill)}" fill-opacity="${sw.fill ? Math.max(0.35, sw.fillOpacity || 0) : 0}" stroke="${a(sw.stroke)}" stroke-width="${sw.stroke ? w : 0}"${dash}/>`;
+  return `<svg class="swatch" viewBox="0 0 22 15" width="22" height="15" aria-hidden="true">${body}</svg>`;
 }
 
 function showTab(tab) {
@@ -520,7 +773,8 @@ function fromHash() {
   if (h.get('r') && S.byId.has(h.get('r'))) openRecord(h.get('r'), false);
 }
 
-function showSummary() {
+async function showSummary() {
+  if (!(await okToLeave())) return;
   S.open = null;
   setHash();
   const p = S.project;
@@ -533,6 +787,20 @@ function showSummary() {
   const trenches = S.records.filter((r) => r.type === 'trench');
   const yes = trenches.filter((t) => t.archaeologyPresent === 'Yes').length;
   const back = trenches.filter((t) => t.backfilled === 'Yes').length;
+  // Trenches planned: the trench outlines on the site plan, or the trenches recorded if there are more
+  const planned = Math.max(trenches.length, new Set((S.layers.trench_location || []).map((f) => bare(f.props?.trench_no)).filter(Boolean)).size);
+  // The last day work was recorded: the latest record date (not the latest edit, which can be in the office)
+  const lastDay = S.records.reduce((m, r) => (/^\d{4}-\d{2}-\d{2}/.test(r.date || '') && r.date > m ? r.date.slice(0, 10) : m), '');
+  const bar = (n, of) => `<span class="bar" aria-hidden="true"><span style="width:${of ? Math.round((100 * n) / of) : 0}%"></span></span>`;
+  const n = (t) => counts.get(t) || 0;
+  const progress = trenches.length || planned || lastDay ? `<h3>Progress</h3><div class="progress">
+    ${planned ? `<div><span>Trenches opened</span><b>${trenches.length} of ${planned}</b>${bar(trenches.length, planned)}</div>
+      <div><span>Backfilled</span><b>${back} of ${planned}</b>${bar(back, planned)}</div>` : ''}
+    ${trenches.length ? `<div><span>With archaeology</span><b>${yes} of ${trenches.length} opened</b></div>` : ''}
+    <div><span>Finds so far</span><b>${n('find')} small find${n('find') === 1 ? '' : 's'}${n('bulk') ? `, ${n('bulk')} bulk` : ''}${n('detect') ? `, ${n('detect')} metal detected` : ''}${n('fieldwalk') ? `, ${n('fieldwalk')} fieldwalking` : ''}</b></div>
+    <div><span>Samples so far</span><b>${n('sample')}</b></div>
+    ${lastDay ? `<div><span>Last day of work recorded</span><b>${esc(niceDate(lastDay))}</b></div>` : ''}
+  </div>` : '';
   panel().innerHTML = `
     <div class="sheet">
       <p class="kicker">${esc(p.projectType || 'Project')}</p>
@@ -542,7 +810,7 @@ function showSummary() {
         ${p.client ? `<dt>Client</dt><dd>${esc(p.client)}</dd>` : ''}
         ${latest ? `<dt>Last updated</dt><dd>${esc(whenText(latest))}</dd>` : ''}
       </dl>
-      ${trenches.length ? `<h3>Progress</h3><p>${trenches.length} trench${trenches.length === 1 ? '' : 'es'} recorded: archaeology in ${yes}, ${back} backfilled.</p>` : ''}
+      ${progress}
       <h3>Records</h3>
       ${counts.size ? `<ul class="counts">${[...counts].filter(([t]) => TYPES[t]).sort((a, b) => b[1] - a[1]).map(([t, n]) => `
         <li><button class="link" data-reg="${esc(t)}">${esc(TYPES[t].plural)}</button><span>${n}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing recorded yet.</p>'}
@@ -628,7 +896,9 @@ function sheetHTML(r) {
 async function openRecord(id, zoom = true) {
   const r = S.byId.get(id);
   if (!r) return;
+  if (!(await okToLeave())) return;
   S.open = { kind: 'record', id };
+  showPanel();
   setHash('r', id);
   const def = TYPES[r.type] || { label: r.type, fields: [] };
   const shapes = shapesForRecord(r);
@@ -665,6 +935,15 @@ async function openRecord(id, zoom = true) {
   if ($('edit')) $('edit').onclick = () => editRecord(r);
   if (pics.length) loadPics(pics);
   if (zoom) zoomToRecord(r, shapes, true);
+  markInList(id);
+}
+
+function markInList(id) {
+  for (const b of $('reg-list').querySelectorAll('[data-open]')) {
+    const on = b.dataset.open === id;
+    b.classList.toggle('on', on);
+    if (on) b.scrollIntoView({ block: 'nearest' });
+  }
 }
 
 function zoomToRecord(r, shapes, quiet = false) {
@@ -694,10 +973,12 @@ async function loadPics(pics) {
 
 // ---------- a site plan shape ----------
 const NOT_SHOWN = new Set(['fid', 'id', 'geom', 'site_code']);
-function openShape(name, i) {
+async function openShape(name, i) {
   const f = S.layers[name]?.[i];
   if (!f) return;
+  if (!(await okToLeave())) return;
   S.open = { kind: 'shape', name, i };
+  showPanel();
   setHash();
   const form = S.forms[name];
   const alias = (c) => form?.columns?.find((x) => x.name === c)?.alias || c.replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase());
@@ -786,9 +1067,15 @@ function inputFor(f, v) {
 }
 const READ_ONLY = new Set(['gps', 'sketch', 'staff', 'track']);
 
-function editRecord(r) {
+/**
+ * The edit form. opts.draft: start from these values instead of the record's (after a clash,
+ * their version with your changes on top); opts.notice: a message at the top; opts.mine: the
+ * boxes you had changed, marked so you can check them.
+ */
+function editRecord(r, opts = {}) {
   const def = TYPES[r.type];
-  const draft = { ...r };
+  const draft = opts.draft || { ...r };
+  const mine = opts.mine || new Set();
   const lists = [...new Set(def.fields.filter((f) => f.list && VOCAB[f.list]).map((f) => f.list))];
   const render = () => {
     let sec = '';
@@ -796,10 +1083,11 @@ function editRecord(r) {
       const shown = !f.showIf || safeShow(f, draft);
       const head = f.section && f.section !== sec ? ((sec = f.section), `<h3 class="wide">${esc(sec)}</h3>`) : '';
       const ro = READ_ONLY.has(f.type);
-      return `${head}<div class="field${f.wide || f.type === 'textarea' || f.type === 'tags' ? ' wide' : ''}" data-key="${esc(f.key)}" ${shown ? '' : 'hidden'}>
+      return `${head}<div class="field${f.wide || f.type === 'textarea' || f.type === 'tags' ? ' wide' : ''}${mine.has(f.key) ? ' mine' : ''}" data-key="${esc(f.key)}" ${shown ? '' : 'hidden'}>
         <label for="f-${esc(f.key)}">${esc(f.label)}${f.required ? ' *' : ''}</label>
         ${ro ? `<div class="ro">${display(f, draft[f.key], draft) || '<span class="muted">—</span>'} <span class="muted small">(change this on the phone)</span></div>` : inputFor(f, draft[f.key])}
-        ${f.hint && !ro ? `<small>${esc(f.hint)}</small>` : ''}</div>`;
+        ${f.hint && !ro ? `<small>${esc(f.hint)}</small>` : ''}
+        ${opts.theirs?.[f.key] != null ? `<small class="theirs">Their version: ${esc(opts.theirs[f.key]) || '(empty)'}</small>` : ''}</div>`;
     }).join('');
     panel().innerHTML = `
       <form class="sheet edit" id="edit-form" novalidate>
@@ -809,21 +1097,26 @@ function editRecord(r) {
         </div>
         <p class="kicker">Editing · ${esc(def.label)}</p>
         <h2>${esc(recName(r.type, r))}</h2>
+        ${opts.notice ? `<div class="notice" role="alert">${opts.notice}</div>` : ''}
+        <div id="stale" class="notice err" role="alert" hidden></div>
         <p class="muted small">The number can only be changed on the phone, where the app also renumbers everything linked to it.${r.type === 'context' ? ' Relationships too.' : ''}</p>
         <div class="grid">${html}</div>
         ${lists.map((l) => `<datalist id="dl-${esc(l)}">${VOCAB[l].map(([t]) => `<option value="${esc(t)}">`).join('')}</datalist>`).join('')}
         <div class="actions"><button class="btn primary">Save</button> <button type="button" class="btn" id="cancel2">Cancel</button></div>
       </form>`;
     const form = $('edit-form');
+    S.dirty = !!opts.draft;
     form.oninput = form.onchange = () => {
+      S.dirty = true;
       readInto(form, def, draft);
       for (const el of form.querySelectorAll('.field[data-key]')) {
         const f = def.fields.find((x) => x.key === el.dataset.key);
         if (f?.showIf) el.hidden = !safeShow(f, draft);
       }
     };
-    $('cancel').onclick = $('cancel2').onclick = () => openRecord(r.id, false);
+    $('cancel').onclick = $('cancel2').onclick = () => { S.dirty = false; openRecord(r.id, false); };
     form.onsubmit = (e) => { e.preventDefault(); readInto(form, def, draft); saveRecord(r, draft, form); };
+    form.querySelector('.field.mine input, .field.mine select, .field.mine textarea')?.scrollIntoView({ block: 'center' });
   };
   render();
 }
@@ -858,7 +1151,7 @@ async function saveRecord(original, draft, form) {
     }];
   }
   const by = `${S.me.name} (web map)`;
-  if (!logChanges(original.type, original, rec, by)) { toast('Nothing has changed.'); openRecord(original.id, false); return; }
+  if (!logChanges(original.type, original, rec, by)) { S.dirty = false; toast('Nothing has changed.'); openRecord(original.id, false); return; }
   try { def.derive?.(rec); } catch { /* keep going */ }
   const now = new Date().toISOString();
   rec.updated = now;
@@ -872,10 +1165,8 @@ async function saveRecord(original, draft, form) {
     .select('id,type,number,data,updated_at,easting,northing');
   for (const b of form.querySelectorAll('button')) b.disabled = false;
   if (error) { toast(`Not saved: ${error.message}`, 'err'); return; }
-  if (!saved?.length) {
-    toast('Not saved: someone changed this record since you opened it. Reload the page to see their version, then make your change again.', 'err');
-    return;
-  }
+  if (!saved?.length) { staleSave(original, draft, form); return; }
+  S.dirty = false;
   const fresh = fromRow(saved[0]);
   Object.keys(original).forEach((k) => delete original[k]);
   Object.assign(original, fresh);
@@ -888,6 +1179,44 @@ async function saveRecord(original, draft, form) {
   } catch (err) { console.warn('Shape update skipped:', err); }
   openRecord(original.id, false);
   drawRegister();
+}
+
+/**
+ * Someone else saved this record after it was opened here. Say so in the form (the typed
+ * changes stay in the boxes), and offer to fetch their version with these changes put back on top.
+ */
+function staleSave(original, draft, form) {
+  const box = form.querySelector('#stale');
+  box.innerHTML = `<p><strong>Not saved: someone else changed this record since you opened it.</strong>
+    Your changes are still in the boxes below.</p>
+    <button type="button" class="btn" id="stale-load">↻ Get their version and keep my changes</button>`;
+  box.hidden = false;
+  box.scrollIntoView({ block: 'nearest' });
+  toast('Not saved: someone else changed this record. See the message in the form.', 'err');
+  $('stale-load').onclick = async (e) => {
+    e.target.disabled = true;
+    const { data, error } = await S.sb.from('fw_records').select('id,type,number,data,updated_at,easting,northing').eq('id', original.id).maybeSingle();
+    if (error || !data) { e.target.disabled = false; toast(`Couldn’t fetch it: ${error?.message || 'the record has been deleted'}`, 'err'); return; }
+    const def = TYPES[original.type];
+    const norm = (v) => (Array.isArray(v) ? v.join('; ') : v === false ? '' : String(v ?? ''));
+    const same = (x, y) => norm(x) === norm(y);
+    const fresh = fromRow(data);
+    const mine = new Set(), theirs = {};
+    for (const f of def.fields) {
+      if (f.hidden || READ_ONLY.has(f.type) || same(draft[f.key], original[f.key])) continue;
+      mine.add(f.key);
+      // both changed the same box: show what theirs says under it
+      if (!same(fresh[f.key], original[f.key]) && !same(fresh[f.key], draft[f.key])) theirs[f.key] = norm(fresh[f.key]);
+    }
+    const next = { ...fresh };
+    for (const k of mine) next[k] = draft[k];
+    Object.keys(original).forEach((k) => delete original[k]);
+    Object.assign(original, fresh);
+    const n = Object.keys(theirs).length;
+    editRecord(original, { draft: next, mine, theirs,
+      notice: `Their version is loaded, with your ${mine.size} change${mine.size === 1 ? '' : 's'} put back on top (marked in yellow).${n ? ` You both changed ${n} box${n === 1 ? '' : 'es'}: their wording is shown under ${n === 1 ? 'it' : 'each'}.` : ''} Check, then Save.` });
+    drawRegister();
+  };
 }
 
 async function reloadLayers() {
@@ -916,7 +1245,9 @@ function editShape(name, i) {
       </div>`).join('')}</div>
       <div class="actions"><button class="btn primary">Save</button> <button type="button" class="btn" id="cancel2">Cancel</button></div>
     </form>`;
-  $('cancel').onclick = $('cancel2').onclick = () => openShape(name, i);
+  S.dirty = false;
+  $('shape-form').oninput = $('shape-form').onchange = () => { S.dirty = true; };
+  $('cancel').onclick = $('cancel2').onclick = () => { S.dirty = false; openShape(name, i); };
   $('shape-form').onsubmit = async (e) => {
     e.preventDefault();
     const changes = {};
@@ -927,11 +1258,12 @@ function editShape(name, i) {
       const old = f.props?.[c.name] ?? null;
       if (String(old ?? '') !== String(v ?? '')) changes[c.name] = v;
     }
-    if (!Object.keys(changes).length) { toast('Nothing has changed.'); openShape(name, i); return; }
+    if (!Object.keys(changes).length) { S.dirty = false; toast('Nothing has changed.'); openShape(name, i); return; }
     const key = f.props?.[form.key || 'fid'];
     const { data, error } = await S.sb.rpc('fw_update_gis_feature', { p_site_code: S.project.siteCode, p_layer: name, p_key: String(key), p_changes: changes });
     if (error) { toast(`Not saved: ${error.message}`, 'err'); return; }
     f.props = data;
+    S.dirty = false;
     toast('Saved');
     drawMap(false);
     drawLayerList();
@@ -1184,6 +1516,8 @@ async function archiveDialog() {
 }
 
 // ---------- clients (supervisors and admins) ----------
+// Adding a client puts them in fw_clients; "Login link" asks the fw-invite function
+// (supabase/functions/fw-invite) for a one-off link that lets them set a password and sign in.
 async function clientsDialog() {
   const dlg = $('dlg');
   const draw = async () => {
@@ -1194,31 +1528,63 @@ async function clientsDialog() {
         <p class="muted">Clients see this project on the web map, read only: the site plan and the main registers, without staff names, the site diary, notes, the staff log, photos or the change history.</p>
         ${error ? `<p class="msg">${esc(/fw_clients/.test(error.message) ? 'The database needs updating: run supabase/webgis.sql.' : error.message)}</p>` : ''}
         <ul class="cl-list">${(data || []).map((c) => `<li><span><strong>${esc(c.name || c.email)}</strong> ${esc(c.organisation)} <span class="muted">${esc(c.email)}</span></span>
-          <button type="button" class="btn ghost" data-rm="${esc(c.email)}">Remove</button></li>`).join('') || '<li class="muted">No clients yet.</li>'}</ul>
+          <span class="cl-btns"><button type="button" class="btn" data-inv="${esc(c.email)}" data-name="${esc(c.name || '')}" title="Make a link that lets them set a password and sign in">${icon('mail')} Login link</button>
+          <button type="button" class="btn ghost" data-rm="${esc(c.email)}">Remove</button></span>
+          <div class="inv" data-for="${esc(c.email)}" hidden></div></li>`).join('') || '<li class="muted">No clients yet.</li>'}</ul>
         <h3>Add a client</h3>
         <div class="grid">
           <label>Email <input name="email" type="email"></label>
           <label>Name <input name="name"></label>
           <label class="wide">Organisation <input name="org"></label>
         </div>
-        <p class="muted small"><strong>Then create their login:</strong> Supabase → Authentication → Users → Add user → Create new user, with the same email and a password, and tick <em>Auto confirm user</em>. Send them the link to this page and their password.</p>
+        <p class="muted small">Then click <strong>Login link</strong> next to them and send them the link. It lets them choose a password and sign in; after that they sign in at this page with their email and password.</p>
         <div class="actions"><button type="button" class="btn primary" id="cl-add">Add</button> <button class="btn">Close</button></div>
       </form>`;
     dlg.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = async () => {
-      if (!confirm(`Remove ${b.dataset.rm}? They’ll lose access to this project straight away.`)) return;
-      const { error: e2 } = await S.sb.from('fw_clients').delete().eq('project_id', S.project.id).eq('email', b.dataset.rm);
-      if (e2) toast(e2.message, 'err'); else draw();
+      const ok = await ask(`Remove ${b.dataset.rm}?`, 'They’ll lose access to this project straight away.', { ok: 'Remove', danger: true });
+      if (ok) {
+        const { error: e2 } = await S.sb.from('fw_clients').delete().eq('project_id', S.project.id).eq('email', b.dataset.rm);
+        if (e2) toast(e2.message, 'err');
+      }
+      await draw();
+      dlg.showModal();
     }));
+    dlg.querySelectorAll('[data-inv]').forEach((b) => (b.onclick = () => loginLink(b)));
     $('cl-add').onclick = async () => {
       const f = $('cl-form').elements;
       const email = f.email.value.trim().toLowerCase();
       if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter their email address', 'err'); return; }
       const { error: e3 } = await S.sb.from('fw_clients').upsert({ email, project_id: S.project.id, name: f.name.value.trim(), organisation: f.org.value.trim(), added_by: S.me.email });
-      if (e3) toast(e3.message, 'err'); else { toast('Added. Now create their login in Supabase.'); draw(); }
+      if (e3) { toast(e3.message, 'err'); return; }
+      toast('Added. Now send them a login link.');
+      await draw();
+      dlg.querySelector(`[data-inv="${CSS.escape(email)}"]`)?.focus();
     };
   };
   await draw();
   dlg.showModal();
+}
+
+async function loginLink(b) {
+  const email = b.dataset.inv;
+  const box = $('dlg').querySelector(`.inv[data-for="${CSS.escape(email)}"]`);
+  b.disabled = true;
+  box.hidden = false;
+  box.textContent = 'Making the link…';
+  const back = `${location.origin}${location.pathname}`;
+  const { data, error } = await S.sb.functions.invoke('fw-invite', { body: { email, project: S.project.id, redirectTo: back } });
+  b.disabled = false;
+  let msg = data?.error || '';
+  if (error && !msg) { try { msg = (await error.context?.json?.())?.error; } catch { /* keep going */ } msg ||= error.message; }
+  if (msg || !data?.link) { box.innerHTML = `<p class="msg">Couldn’t make a link: ${esc(msg || 'no answer')}</p>`; return; }
+  const who = b.dataset.name || '';
+  const site = S.project.name || S.project.siteCode;
+  const body = `Hello${who ? ` ${who.split(' ')[0]}` : ''},\n\nYou can now follow the ${site} project on our web map. Open this link to choose a password and sign in:\n\n${data.link}\n\nThe link works once and runs out after a while; if it has, ask me for a new one. After that, sign in at ${back} with this email address and your password.\n\n${S.me.name}`;
+  box.innerHTML = `<p class="small">${data.kind === 'recovery' ? 'They already have a login: this link lets them set a new password.' : 'A link to set their password and sign in.'} It works once, and runs out after a while (send it soon).</p>
+    <div class="inv-row"><input readonly value="${esc(data.link)}" aria-label="Login link">
+    <button type="button" class="btn" data-copy>Copy</button>
+    <a class="btn primary" href="mailto:${esc(email)}?subject=${encodeURIComponent(`${site}: your web map login`)}&body=${encodeURIComponent(body)}">${icon('mail')} Email it</a></div>`;
+  box.querySelector('[data-copy]').onclick = () => navigator.clipboard?.writeText(data.link).then(() => toast('Link copied'), () => box.querySelector('input').select());
 }
 
 start();
