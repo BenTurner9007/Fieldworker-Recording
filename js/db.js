@@ -136,6 +136,19 @@ export const db = {
     for (const f of await this.byIndex('files', 'recordId', id)) await this.delete('files', f.id);
     await this.delete('records', id);
   },
+  /** Everything changed on this phone that hasn't uploaded yet, by store. */
+  async unsynced() {
+    const out = {};
+    for (const s of ['projects', 'records', 'files']) out[s] = (await this.all(s)).filter((x) => x.dirty);
+    return out;
+  },
+  /** Remove every project, record, photo and map layer from this phone (used when signing out). */
+  async wipe() {
+    const names = ['projects', 'records', 'files', 'layers'];
+    const tx = (await open()).transaction(names, 'readwrite');
+    for (const n of names) tx.objectStore(n).clear();
+    await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error); });
+  },
   async pendingCount() {
     let n = 0;
     for (const s of ['projects', 'records', 'files']) n += (await this.all(s)).filter((x) => x.dirty).length;

@@ -369,7 +369,8 @@ A desktop page that shows a project's site plan and records on an OpenStreetMap 
 - **Clients** (web map) can't read any table: they only get their own projects through `fw_portal_site()`, which leaves out staff names and internal records.
 - **The `gis` schema is private:** phones only reach it through a few checked functions; QGIS and QField use their own `qfield_editor` login.
 - **In the browser:** everything typed is escaped before it's shown, and a Content Security Policy (in `index.html`) stops the page running or loading anything that isn't the app's own code or Supabase.
-- **Database hardening:** [`supabase/security-hardening.sql`](supabase/security-hardening.sql) (run last; already run on the live database).
+- **Database hardening:** [`supabase/security-hardening.sql`](supabase/security-hardening.sql) and [`supabase/security-dec26.sql`](supabase/security-dec26.sql) (run last; already run on the live database). Only admins can replace or delete stored photos (a recorder's photo delete hides it but keeps the image); the photo store takes images only, up to 25 MB; every function has a fixed search_path.
+- **Signing out clears the phone:** all projects, records, photos and map layers are removed from the phone, so a lost or shared phone shows nothing. Before that, the app lists anything not yet uploaded, warns in red that it will be lost, and offers to upload it or save a backup file; signing out with unsynced changes needs a tick to confirm.
 - **Check in the Supabase dashboard:** *Authentication → Sign In / Providers → Allow new users to sign up* must be **off** (sign-in is by team list only, and an open sign-up would let someone register a teammate's email before they do). Set a minimum password length of 10 or more under *Authentication → Policies* or *Providers → Email*.
 - **On site:** use a screen lock on every phone. Offline records are kept on the phone so they work without signal.
 
@@ -444,6 +445,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `tools/make-fish-terms.mjs` | Lists the terms for `fish-lookup.py` (run after changing a word list) |
 | `docs/FAIR.md` | How OpenTrowel supports FAIR data, the deposit pack, thesaurus links and the CRM mapping |
 | `supabase/drawing-scans.sql` | Drawing sheet scans for QGIS: `fw_drawing_files` and the `gis.drawing_scans` layer |
+| `supabase/security-dec26.sql` | December 2026 security check: admin-only photo replace/delete, images-only 25 MB photo store, fixed search_path on all functions, leftover public rights removed |
 | `supabase/security-hardening.sql` | Plain ids only, read/add/change rules (custom form designs: supervisors only), admin-only permanent deletes, no unused rights for the public roles |
 | `supabase/notebook.sql` | Notebook export view (`fw_notes`) |
 | `supabase/level-contexts.sql` | Automatic context numbers on survey levels (lowest cut / top of nearest intervention / natural) |

@@ -2705,6 +2705,106 @@ function viewSignIn() {
   };
 }
 
+// ---------- Sign out ----------
+// Signing out removes all OpenTrowel data from the phone, so a lost or shared phone can't
+// show site data to anyone else. Anything that hasn't uploaded would be lost, so the
+// dialog says so plainly and offers to upload it, or save it to a backup file, first.
+
+/** What on this phone hasn't uploaded: a list of plain descriptions, and a total. */
+async function unsyncedList() {
+  const u = await db.unsynced();
+  const projects = Object.fromEntries((await db.all('projects')).map((p) => [p.id, p]));
+  const items = [];
+  for (const p of u.projects) items.push(`${p.deleted ? 'Deleted project' : 'Project'} ${p.siteCode || p.name || ''} (its details)`);
+  for (const r of u.records) {
+    const t = TYPES[r.type];
+    const site = projects[r.projectId]?.siteCode;
+    items.push(`${r.deleted ? 'Deletion of ' : ''}${t ? `${t.label} ${t.prefix || ''}${r.number ?? ''}` : 'Record'}${site ? ` · ${site}` : ''}`);
+  }
+  const photos = u.files.filter((f) => !f.deleted).length;
+  const photoDeletes = u.files.length - photos;
+  if (photos) items.push(plural(photos, 'photo') + ' (taken or added on this phone)');
+  if (photoDeletes) items.push(plural(photoDeletes, 'photo deletion'));
+  const gis = sync.gisPendingCount();
+  if (gis) items.push(plural(gis, 'change') + ' to map shapes (cannot go in a backup file)');
+  const total = u.projects.length + u.records.length + u.files.length + gis;
+  // Projects that have something not uploaded: these get a backup file each
+  const ids = new Set([...u.projects, ...u.records, ...u.files].map((x) => x.projectId || x.id));
+  const backupProjects = Object.values(projects).filter((p) => !p.deleted && ids.has(p.id));
+  return { items, total, backupProjects };
+}
+
+async function signOutDialog() {
+  if (walk.activeWalk()) return toast('A walk is being recorded. Stop the walk first, then sign out.', 'err');
+  const d = document.createElement('dialog');
+  d.className = 'pick signout';
+  document.body.append(d);
+  let backedUp = false;
+
+  const render = async (note = '') => {
+    const { items, total, backupProjects } = await unsyncedList();
+    const online = navigator.onLine;
+    d.innerHTML = total ? `
+      <h3>⚠️ ${plural(total, 'change')} not uploaded</h3>
+      <div class="panel bad signout-warn">
+        <p><strong>If you sign out now, these changes will be deleted from this phone and lost for good.</strong>
+        They are only on this phone: nobody else has a copy, and they can’t be got back later.</p>
+      </div>
+      <ul class="signout-list">${items.slice(0, 30).map((t) => `<li>${esc(t)}</li>`).join('')}${items.length > 30 ? `<li>…and ${items.length - 30} more</li>` : ''}</ul>
+      <p><strong>What to do:</strong></p>
+      <ol class="signout-steps">
+        <li><strong>Upload them</strong> (best). ${online ? 'You have signal now.' : 'You have no signal: move somewhere with signal, then try again.'}</li>
+        <li>No signal? <strong>Save a backup file</strong>${backupProjects.length > 1 ? ` (one per project: ${backupProjects.length} files)` : ''} and keep it safe (email it to yourself, or copy it off the phone).
+          To get the changes back: sign in, choose <em>Import backup</em> on the Projects page, and they upload then.</li>
+      </ol>
+      ${note ? `<p class="muted">${esc(note)}</p>` : ''}
+      <div class="row wrap">
+        <button type="button" class="btn primary" id="so-up" ${online ? '' : 'disabled'}>⬆ Upload now</button>
+        ${backupProjects.length ? '<button type="button" class="btn" id="so-bk">💾 Save backup file' + (backupProjects.length > 1 ? 's' : '') + '</button>' : ''}
+        <button type="button" class="btn" id="so-cancel">Cancel: stay signed in</button>
+      </div>
+      <div class="panel signout-danger">
+        <label class="check"><input type="checkbox" id="so-ok"> I understand: ${backedUp ? 'I have saved the backup file. ' : ''}the ${plural(total, 'change')} above will be deleted from this phone${backedUp ? '' : ' and lost'}.</label>
+        <button type="button" class="btn danger" id="so-go" disabled>Delete them and sign out</button>
+      </div>`
+      : `
+      <h3>Sign out?</h3>
+      <p>Everything on this phone has uploaded and is safe in the shared database.</p>
+      <p>Signing out <strong>removes all OpenTrowel projects, records and photos from this phone</strong>, so nobody else who picks it up can see them.
+        They come back when you sign in again (with signal). Photos download again when you open them.</p>
+      <div class="row wrap end">
+        <button type="button" class="btn" id="so-cancel">Cancel</button>
+        <button type="button" class="btn danger" id="so-go">Sign out and clear this phone</button>
+      </div>`;
+    if (!d.open) d.showModal();
+    const $ = (id) => d.querySelector('#' + id);
+    $('so-cancel').onclick = () => d.close();
+    if ($('so-ok')) $('so-ok').onchange = (e) => ($('so-go').disabled = !e.target.checked);
+    if ($('so-up')) $('so-up').onclick = async (e) => {
+      e.target.disabled = true;
+      e.target.textContent = 'Uploading…';
+      await sync.syncNow();
+      const left = (await unsyncedList()).total;
+      render(left ? `${plural(left, 'change')} still didn’t upload${sync.status.error ? ` (${sync.status.error})` : ''}. Try again, or save a backup file.` : '');
+    };
+    if ($('so-bk')) $('so-bk').onclick = async () => {
+      for (const p of backupProjects) await saveBackup(p);
+      backedUp = true;
+      render('Backup file saved (look in Downloads or Files). Signing out does not delete it, but copy it off the phone too in case the phone is lost.');
+    };
+    $('so-go').onclick = async (e) => {
+      e.target.disabled = true;
+      e.target.textContent = 'Signing out…';
+      await sync.signOut();
+      d.close();
+      location.hash = '#/';
+      location.reload();
+    };
+  };
+  d.addEventListener('close', () => d.remove());
+  await render();
+}
+
 async function viewTeam() {
   setHeader('Team & account', '#/');
   const me = cloud.member;
@@ -2728,16 +2828,7 @@ async function viewTeam() {
     if (pw.length < 8) return toast('Too short — use at least 8 characters', 'err');
     try { await sync.changePassword(pw); toast('Password changed'); } catch (err) { toast(err.message, 'err'); }
   };
-  document.getElementById('out').onclick = async () => {
-    const pending = await db.pendingCount();
-    const warn = pending
-      ? `${pending} change(s) on this phone haven’t uploaded yet. They’ll stay on this phone and upload when someone signs in again.\n\nSign out anyway?`
-      : 'Sign out?';
-    if (!confirm(warn)) return;
-    await sync.signOut();
-    location.hash = '#/';
-    route();
-  };
+  document.getElementById('out').onclick = () => signOutDialog();
 
   if (!navigator.onLine) return;
   const $team = document.getElementById('team');

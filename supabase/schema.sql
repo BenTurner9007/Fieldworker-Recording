@@ -201,10 +201,13 @@ create policy "fw team read photos" on storage.objects
   for select to authenticated using (bucket_id = 'fieldwork-photos' and public.fw_is_member());
 create policy "fw team add photos" on storage.objects
   for insert to authenticated with check (bucket_id = 'fieldwork-photos' and public.fw_is_member());
-create policy "fw team change photos" on storage.objects
-  for update to authenticated using (bucket_id = 'fieldwork-photos' and public.fw_is_member());
-create policy "fw team remove photos" on storage.objects
-  for delete to authenticated using (bucket_id = 'fieldwork-photos' and public.fw_is_member());
+-- Replacing or deleting a stored photo is for admins only (see security-dec26.sql)
+drop policy if exists "fw admins change photos" on storage.objects;
+drop policy if exists "fw admins remove photos" on storage.objects;
+create policy "fw admins change photos" on storage.objects
+  for update to authenticated using (bucket_id = 'fieldwork-photos' and public.fw_is_admin());
+create policy "fw admins remove photos" on storage.objects
+  for delete to authenticated using (bucket_id = 'fieldwork-photos' and public.fw_is_admin());
 
 -- >>> Change this to the email address you will sign in with. You become the first admin. <<<
 insert into public.fw_team (email, name, initials, role) values

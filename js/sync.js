@@ -117,12 +117,31 @@ window.addEventListener('fw:colours', (e) => {
   cloud.client.auth.updateUser({ data: { opentrowel_colours: e.detail } }).catch(() => {});
 });
 
+/**
+ * Sign out, and remove everything OpenTrowel keeps on this phone: projects, records,
+ * photos, map layers and anything still waiting to upload. This stops a lost or shared
+ * phone showing site data to the next person. Everything that has uploaded comes back
+ * when someone signs in again. The app checks for unsynced changes before calling this.
+ */
 export async function signOut() {
-  await cloud.client.auth.signOut().catch(() => {});
-  setUser(null);
-  store.set('member', null);
   stopAutoSync();
+  if (running) await running.catch(() => {});
+  await cloud.client.auth.signOut({ scope: 'local' }).catch(() => {});
+  setUser(null);
+  await db.wipe();
+  const drop = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k.startsWith('fw-sync:') || k === 'fw:gisPending' || k === 'fr:walk' || k.startsWith('sb-')) drop.push(k);
+    }
+    drop.forEach((k) => localStorage.removeItem(k));
+    sessionStorage.clear();
+  } catch { /* storage blocked: nothing to clear */ }
 }
+
+/** Map shape changes made in the app that haven't reached the database yet. */
+export const gisPendingCount = () => gisPending().length;
 
 export async function changePassword(password) {
   const { error } = await cloud.client.auth.updateUser({ password });
@@ -264,11 +283,15 @@ async function push() {
     const ext = (f.mime || 'image/jpeg').split('/')[1]?.replace('jpeg', 'jpg') || 'jpg';
     const path = f.path || `${f.projectId}/${f.recordId}/${f.id}.${ext}`;
     if (f.deleted) {
-      await sb.storage.from(BUCKET).remove([path]);
+      // Only admins can remove the stored image (supabase/security-dec26.sql); for anyone
+      // else this is refused and the image stays in storage, hidden by fw_files.deleted
+      await sb.storage.from(BUCKET).remove([path]).catch(() => {});
     } else if (!f.uploaded) {
       if (!f.blob) continue;
-      const { error } = await sb.storage.from(BUCKET).upload(path, f.blob, { upsert: true, contentType: f.mime || 'image/jpeg' });
-      if (error) throw error;
+      // Never overwrite: stored photos can't be replaced. "Already exists" means an
+      // earlier try uploaded it before the connection dropped, so carry on.
+      const { error } = await sb.storage.from(BUCKET).upload(path, f.blob, { upsert: false, contentType: f.mime || 'image/jpeg' });
+      if (error && !/exist|duplicate/i.test(error.message || '') && String(error.statusCode) !== '409') throw error;
     }
     const { error } = await sb.from('fw_files').upsert(toRow.files({ ...f, path }));
     if (error) throw error;
