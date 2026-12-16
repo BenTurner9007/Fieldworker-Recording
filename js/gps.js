@@ -10,6 +10,7 @@
 // Works offline: GPS doesn't need signal.
 
 import { wgs84ToBNG, toGridRef } from './osgb.js';
+import { icon } from './icons.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -55,7 +56,7 @@ export function attachGPS(form, fields, isNew) {
         $main.textContent = watch != null ? 'Finding your position…' : 'No position';
         $sub.textContent = status || (watch != null ? 'Stand still at the find' : 'Tap “Take position” at the find');
       }
-      $hold.textContent = watch != null ? (pos ? '✓ Hold this position' : 'Stop') : pos ? '📍 Take again' : '📍 Take position';
+      $hold.innerHTML = watch != null ? (pos ? '✓ Hold this position' : 'Stop') : `${icon('pin')} ${pos ? 'Take again' : 'Take position'}`;
     };
     const set = (p) => {
       pos = p;

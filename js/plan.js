@@ -3,6 +3,7 @@
 // lines…) plus the app's own GPS-tagged records, drawn in British National Grid
 // on a plain background. Works offline from the copy saved at the last sync.
 import { db } from './db.js';
+import { icon } from './icons.js';
 import { TYPES, recName, bulkSurveyType, bulkMaterialFor, findGroup } from './schema.js';
 import { wgs84ToBNG } from './osgb.js';
 import * as sync from './sync.js';
@@ -258,8 +259,8 @@ export async function renderPlan($el, ctx) {
   $el.innerHTML = `
     <div class="plan-wrap${ctx.full ? ' full' : ''}">
       <div class="plan" id="plan" tabindex="0" aria-label="Site plan. Drag to pan, pinch or scroll to zoom, tap a feature for details."></div>
-      <button type="button" class="fab plan-layers-btn" id="plan-layers-btn" aria-expanded="false" aria-controls="plan-sheet">☰ Layers &amp; find</button>
-      <button type="button" class="fab plan-snap-btn" id="plan-snap" aria-label="Snapshot to the notebook" title="Snapshot this view to the notebook" ${ctx.snapshot && !ctx.snapFor ? '' : 'hidden'}>📷<span class="snap-word"> Snapshot</span></button>
+      <button type="button" class="fab plan-layers-btn" id="plan-layers-btn" aria-expanded="false" aria-controls="plan-sheet">${icon('menu')} Layers &amp; find</button>
+      <button type="button" class="fab plan-snap-btn" id="plan-snap" aria-label="Snapshot to the notebook" title="Snapshot this view to the notebook" ${ctx.snapshot && !ctx.snapFor ? '' : 'hidden'}>${icon('camera')}<span class="snap-word"> Snapshot</span></button>
       <div class="plan-fabs">
         <button type="button" class="fab" id="plan-in" aria-label="Zoom in">＋</button>
         <button type="button" class="fab" id="plan-out" aria-label="Zoom out">－</button>
@@ -267,7 +268,7 @@ export async function renderPlan($el, ctx) {
         <button type="button" class="fab" id="plan-fit" aria-label="Fit all" title="Fit all">⤢</button>
         <button type="button" class="fab" id="plan-label" aria-label="Add a context label" title="Add a context label" ${ctx.cloud ? '' : 'hidden'}><svg class="tag-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1.6"/></svg></button>
       </div>
-      ${ctx.snapFor ? `<div class="plan-banner snap" id="plan-snapbar"><span>Move the map to what you want, then add it to <strong>${esc(ctx.snapFor)}</strong></span><span class="snap-btns"><button type="button" class="btn small" id="plan-snapbar-x">Cancel</button><button type="button" class="btn primary" id="plan-snapbar-go">📷 Add this view</button></span></div>` : ''}
+      ${ctx.snapFor ? `<div class="plan-banner snap" id="plan-snapbar"><span>Move the map to what you want, then add it to <strong>${esc(ctx.snapFor)}</strong></span><span class="snap-btns"><button type="button" class="btn small" id="plan-snapbar-x">Cancel</button><button type="button" class="btn primary" id="plan-snapbar-go">${icon('camera')} Add this view</button></span></div>` : ''}
       <div class="plan-banner" id="plan-banner" hidden><span id="plan-banner-msg"></span><button type="button" class="btn small" id="plan-banner-x">Cancel</button></div>
       <div class="plan-sheet" id="plan-sheet" hidden>
         <div class="sheet-head"><strong>Layers &amp; find</strong><button type="button" class="fab small" id="plan-sheet-close" aria-label="Close">✕</button></div>
@@ -279,7 +280,7 @@ export async function renderPlan($el, ctx) {
         <div class="row wrap plan-buttons">
           <button type="button" class="btn" id="plan-refresh" ${ctx.cloud ? '' : 'hidden'}>↻ Update layers</button>
           <label class="chip on" id="plan-qgis-chip" hidden><input type="checkbox" id="plan-qgis" checked>QGIS styles</label>
-          <label class="chip${basemapOn() ? ' on' : ''}" id="plan-osm-chip"><input type="checkbox" id="plan-osm" ${basemapOn() ? 'checked' : ''}>🗺 OpenStreetMap background</label>
+          <label class="chip${basemapOn() ? ' on' : ''}" id="plan-osm-chip"><input type="checkbox" id="plan-osm" ${basemapOn() ? 'checked' : ''}>${icon('map')} OpenStreetMap background</label>
         </div>
         <p class="muted plan-status" id="plan-status"></p>
       </div>
@@ -379,6 +380,8 @@ export async function renderPlan($el, ctx) {
 
   function draw() {
     const W = $plan.clientWidth, H = $plan.clientHeight;
+    // Nothing on the map yet: no zoom or snapshot buttons over an empty screen
+    $plan.closest('.plan-wrap')?.classList.toggle('empty', !state.view);
     if (!state.view) {
       $plan.innerHTML = `<div class="plan-empty"><p><strong>Nothing to show yet.</strong></p>
         <p>Layers from QGIS appear here after a sync, and so does any record with a GPS point.</p></div>`;
@@ -621,7 +624,7 @@ export async function renderPlan($el, ctx) {
     for (const [key, type] of LINKS) {
       if (isSlot && type === 'intervention') continue;
       const rec = findRecord(type, val(p, key));
-      if (rec) links.push(`<a class="btn small" href="${ctx.href(type, rec.id)}" data-link="${esc(linkData(layer, f, key, rec))}">✏️ ${esc(TYPES[type].label)} ${esc(TYPES[type].prefix + rec.number)}</a>`);
+      if (rec) links.push(`<a class="btn small" href="${ctx.href(type, rec.id)}" data-link="${esc(linkData(layer, f, key, rec))}">${icon('pencil')} ${esc(TYPES[type].label)} ${esc(TYPES[type].prefix + rec.number)}</a>`);
       else if (bare(val(p, key))) missing.push([key, type]);
     }
     // A bulk_finds survey point: the app's bulk finds for its context under its finds type
@@ -629,7 +632,7 @@ export async function renderPlan($el, ctx) {
     if (layer.name === 'bulk_finds' && bare(val(p, 'context_no')) && val(p, 'finds_type')) {
       const c = bare(val(p, 'context_no')).toLowerCase(), ft = val(p, 'finds_type').toLowerCase();
       const bags = records.filter((r) => r.type === 'bulk' && bare(r.context ?? '').toLowerCase() === c && bulkSurveyType(r.material).toLowerCase() === ft);
-      for (const r of bags) links.push(`<a class="btn small" href="${ctx.href('bulk', r.id)}">✏️ ${esc(recName('bulk', r))}</a>`);
+      for (const r of bags) links.push(`<a class="btn small" href="${ctx.href('bulk', r.id)}">${icon('pencil')} ${esc(recName('bulk', r))}</a>`);
       if (!bags.length) {
         bulkMissing = recName('bulk', { context: bare(val(p, 'context_no')), material: bulkMaterialFor(val(p, 'finds_type')) });
         links.push(`<button type="button" class="btn small" id="plan-create-bulk">＋ Create bulk find</button>`);
@@ -650,10 +653,10 @@ export async function renderPlan($el, ctx) {
       ${isSlot && intv ? `<p><strong>${esc(TYPES.intervention.summary(intv) || 'Intervention ' + n)}</strong></p>` : ''}
       ${isSlot && inSlot.length ? `<p class="muted">Contexts in this intervention: ${inSlot.map((r) => `<a class="ctx" href="${ctx.href('context', r.id)}">${esc(r.number)}</a>`).join('')}</p>` : ''}
       <div class="row wrap">
-        ${isSlot && intv ? `<a class="btn small primary" href="${ctx.href('intervention', intv.id)}" data-link="${esc(linkData(layer, f, 'intervention_no', intv))}">✏️ Intervention ${esc(n)}</a>`
+        ${isSlot && intv ? `<a class="btn small primary" href="${ctx.href('intervention', intv.id)}" data-link="${esc(linkData(layer, f, 'intervention_no', intv))}">${icon('pencil')} Intervention ${esc(n)}</a>`
           : isSlot && n ? `<button type="button" class="btn small primary" id="plan-checkout">Check out intervention ${esc(n)}</button>` : ''}
-        ${canEdit ? '<button type="button" class="btn small" id="plan-edit">✏️ Edit attributes</button>' : ''}
-        ${layer.name === 'context_labels' && ctx.cloud && p.fid != null ? '<button type="button" class="btn small" id="plan-label-move">✥ Move</button><button type="button" class="btn small danger" id="plan-label-del">Delete label</button>' : ''}
+        ${canEdit ? `<button type="button" class="btn small" id="plan-edit">${icon('pencil')} Edit attributes</button>` : ''}
+        ${layer.name === 'context_labels' && ctx.cloud && p.fid != null ? `<button type="button" class="btn small" id="plan-label-move">${icon('move')} Move</button><button type="button" class="btn small danger" id="plan-label-del">Delete label</button>` : ''}
         ${links.join('')}
         <button type="button" class="btn small" id="plan-zoomto">Zoom to this</button>
       </div>
@@ -1087,20 +1090,20 @@ export async function renderPlan($el, ctx) {
   document.getElementById('plan-me').onclick = (e) => {
     if (!navigator.geolocation) return;
     const btn = e.currentTarget;
-    btn.textContent = '📍 Finding you…';
+    btn.innerHTML = `${icon('pin')} Finding you…`;
     if (watch != null) navigator.geolocation.clearWatch(watch);
     let first = true;
     watch = navigator.geolocation.watchPosition((p) => {
       const { easting, northing } = wgs84ToBNG(p.coords.latitude, p.coords.longitude);
       state.me = { e: easting, n: northing, acc: p.coords.accuracy };
-      btn.textContent = `📍 ± ${Math.round(p.coords.accuracy)} m`;
+      btn.innerHTML = `${icon('pin')} ± ${Math.round(p.coords.accuracy)} m`;
       if (first) {
         first = false;
         if (!state.view) state.view = { cx: easting, cy: northing, k: 8 };
         else { state.view.cx = easting; state.view.cy = northing; }
       }
       requestDraw();
-    }, () => { btn.textContent = '📍 No GPS fix'; }, { enableHighAccuracy: true, maximumAge: 5000 });
+    }, () => { btn.innerHTML = `${icon('pin')} No GPS fix`; }, { enableHighAccuracy: true, maximumAge: 5000 });
   };
   const refreshBtn = document.getElementById('plan-refresh');
   refreshBtn.onclick = async () => {

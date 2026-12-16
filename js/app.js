@@ -1,5 +1,6 @@
 // OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 import { db, uid, numericSort } from './db.js';
+import { icon } from './icons.js';
 import { TYPES, PROJECT_FIELDS, PROJECT_REGISTERS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
 import { shapeFields, recordToShapes, measure, surveyMatches, surveyMatcher, surveyCheck, recordNo, OWN_COLUMN } from './shape-fields.js';
 import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
@@ -50,11 +51,41 @@ function setHeader(title, backHref) {
   $back.onclick = () => (location.hash = backHref);
 }
 
+/**
+ * A question in the app's own panel (easier to read in sun than the phone's grey pop-up).
+ * Resolves true for the main button, false for Cancel / Esc / tapping outside.
+ */
+function ask(title, { body = '', items = [], ok = 'OK', cancel = 'Cancel', danger = false } = {}) {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog');
+    d.className = 'pick ask';
+    d.innerHTML = `<h3>${esc(title)}</h3>${body ? `<p>${body}</p>` : ''}
+      ${items.length ? `<ul class="ask-list">${items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      <div class="row wrap end">
+        <button type="button" class="btn" data-a="0">${esc(cancel)}</button>
+        <button type="button" class="btn ${danger ? 'danger' : 'primary'}" data-a="1">${esc(ok)}</button>
+      </div>`;
+    document.body.append(d);
+    let answer = false;
+    d.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-a]');
+      if (b) { answer = b.dataset.a === '1'; d.close(); } else if (e.target === d) d.close();
+    });
+    d.addEventListener('close', () => { d.remove(); resolve(answer); });
+    d.showModal();
+    d.querySelector('[data-a="1"]').focus();
+  });
+}
+
 function fieldHTML(f, value) {
   const id = `f-${f.key}`;
   if (f.hidden) return `<input type="hidden" id="${id}" name="${f.key}" value="${esc(value)}">`;
   const req = f.required ? ' required' : '';
-  const hint = f.hint ? ` placeholder="${esc(f.hint)}"` : '';
+  // A short example ("e.g. 1000", "Initials") sits inside the box; anything longer is shown
+  // under it, so it isn't cut off and doesn't vanish once you start typing.
+  const inBox = f.hint && (f.type === 'textarea' || f.hint.length <= 32);
+  const help = f.hint && !inBox ? `<small class="help" id="${id}-help">${esc(f.hint)}</small>` : '';
+  const hint = (inBox ? ` placeholder="${esc(f.hint)}"` : '') + (help ? ` aria-describedby="${id}-help"` : '');
   let input;
   switch (f.type) {
     case 'textarea':
@@ -78,7 +109,7 @@ function fieldHTML(f, value) {
         <p class="staff-total" id="staff-total"></p></fieldset>`;
     case 'select': {
       const opts = (list) => list.map((o) => `<option${o === value ? ' selected' : ''}>${esc(o)}</option>`).join('');
-      const sel = (cls = '') => `<select id="${id}" name="${f.key}"${cls}${req}><option value=""></option>${f.groups
+      const sel = (cls = '') => `<select id="${id}" name="${f.key}"${cls}${req}${hint}><option value="">Choose…</option>${f.groups
         ? f.groups.map(([g, list]) => `<optgroup label="${esc(g)}">${opts(list)}</optgroup>`).join('')
         : opts(f.options)}</select>`;
       // A short list becomes big tap buttons (the select stays underneath as the value)
@@ -106,14 +137,19 @@ function fieldHTML(f, value) {
     default:
       input = `<input id="${id}" name="${f.key}" type="${f.type}" value="${esc(value)}"${f.list ? ` list="${f.list}" autocomplete="off"` : ''}${f.readonly ? ' readonly tabindex="-1" class="ro"' : ''}${hint}${req}>`;
   }
-  return `<div class="field${f.wide ? ' wide' : ''}${f.type === 'number' ? ' num' : ''}" data-key="${f.key}"><label for="${id}">${esc(f.label)}${f.required ? ' *' : ''}</label>${input}</div>`;
+  return `<div class="field${f.wide ? ' wide' : ''}${f.type === 'number' ? ' num' : ''}" data-key="${f.key}"><label for="${id}">${esc(f.label)}${f.required ? ' *' : ''}</label>${input}${help}</div>`;
 }
 
 // Fields in collapsible sections (a field with `section` starts a new one)
 function fieldsHTML(fields, record, first = '') {
   if (!fields.some((f) => f.section)) return `<div class="grid">${first}${fields.map((f) => fieldHTML(f, record[f.key])).join('')}</div>`;
-  let out = '', open = false;
-  const start = (title) => { out += `${open ? '</div></details>' : ''}<details class="sect" open><summary>${esc(title)}</summary><div class="grid">`; open = true; };
+  // Only the first section starts open, so the form is short; the jump bar and the ticks
+  // (enhanceSections) show what is further down and what has been filled in.
+  let out = '', open = false, n = 0;
+  const start = (title) => {
+    out += `${open ? '</div></details>' : ''}<details class="sect" id="sect-${n}"${n === 0 ? ' open' : ''}><summary>${esc(title)}<span class="sect-done" hidden>✓</span></summary><div class="grid">`;
+    open = true; n++;
+  };
   if (!fields[0].section) start('Details');
   fields.forEach((f, i) => {
     if (f.section) start(f.section);
@@ -121,6 +157,35 @@ function fieldsHTML(fields, record, first = '') {
     out += fieldHTML(f, record[f.key]);
   });
   return out + '</div></details>';
+}
+
+/**
+ * Long forms: a jump bar to each section (and the panels below, e.g. Stratigraphy), and a
+ * tick on each section with something filled in. A section opens when you jump to it.
+ */
+function enhanceSections(form) {
+  const sects = [...form.querySelectorAll('details.sect')];
+  if (sects.length < 3) return;
+  const done = (d) => [...d.querySelectorAll('input, select, textarea')].some((el) =>
+    el.type === 'checkbox' ? el.checked : el.type !== 'hidden' && el.type !== 'file' && String(el.value).trim() !== '');
+  const mark = () => sects.forEach((d) => { d.querySelector('.sect-done').hidden = !done(d); });
+  mark();
+  form.addEventListener('input', mark);
+  form.addEventListener('change', mark);
+  const panels = [...form.querySelectorAll('fieldset.panel > legend')].map((l) => l.parentElement)
+    .filter((f) => ['Stratigraphy', 'Finds & samples', 'Photos'].includes(f.querySelector('legend').textContent.trim()));
+  panels.forEach((f, i) => { f.id ||= `panel-${i}`; });
+  const targets = [...sects.map((d) => [d.id, d.querySelector('summary').firstChild.textContent]),
+    ...panels.map((f) => [f.id, f.querySelector('legend').textContent.trim()])];
+  form.insertAdjacentHTML('afterbegin', `<nav class="jump" aria-label="Jump to">${targets.map(([id, t]) =>
+    `<button type="button" data-jump="${id}">${esc(t)}</button>`).join('')}</nav>`);
+  form.querySelector('.jump').onclick = (e) => {
+    const b = e.target.closest('[data-jump]');
+    if (!b) return;
+    const el = document.getElementById(b.dataset.jump);
+    if (el.tagName === 'DETAILS') el.open = true;
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 }
 
 // Tap buttons for short lists: they set the select underneath, so the rest of
@@ -240,7 +305,7 @@ async function viewProjects() {
       <div class="row wrap">
         <a class="btn primary" href="#/project/new">+ New project</a>
         <label class="btn">Import backup<input type="file" accept=".json,application/json" id="import" hidden></label>
-        ${cloud.enabled ? `<a class="btn" href="#/team">👥 Team &amp; account</a>` : ''}
+        ${cloud.enabled ? `<a class="btn" href="#/team">${icon('users')} Team &amp; account</a>` : ''}
       </div>
       ${projects.length ? '' : `<div class="empty">
         <h2>No projects yet</h2>
@@ -316,7 +381,7 @@ async function viewProject(pid, tab) {
   const project = await db.get('projects', pid);
   if (!project || project.deleted) return notFound();
   curProject = project;
-  if (tab === 'export') tab = 'more';
+  if (tab === 'export') { tab = 'more'; pref.set('moreTab', 'backup'); }
   if (TYPES[tab] && !canSee(tab)) tab = 'records';
   tab = TYPES[tab] || ['records', 'more', 'matrix', 'plan'].includes(tab) ? tab : pref.get('tab', 'records');
   if (TYPES[tab] && !canSee(tab)) tab = 'records';
@@ -459,7 +524,7 @@ async function emailNote(project, type, record, pics) {
       : files.length ? 'Send opens your email app with the note, and saves the pictures to Downloads for you to attach.' : 'Send opens your email app with the note.'}</p>
     <div class="row wrap end"><button class="btn" value="cancel">Cancel</button>
       ${files.length ? '<button type="button" class="btn" id="em-text">Text only</button>' : ''}
-      <button type="button" class="btn primary" id="em-send">✉️ Send</button></div></form>`;
+      <button type="button" class="btn primary" id="em-send">${icon('mail')} Send</button></div></form>`;
   document.body.append(d);
   d.addEventListener('close', () => d.remove());
   d.querySelector('#em-send').onclick = async () => {
@@ -494,7 +559,7 @@ function attachWalkPanel($el, project) {
   btn.onclick = async () => {
     try {
       if (btn.dataset.act === 'stop') {
-        if (!confirm('Stop logging this walk?')) return;
+        if (!(await ask('Stop logging this walk?', { ok: 'Stop the walk' }))) return;
         const r = await walk.stopWalk();
         toast(`Walk ${r?.number || ''} saved`);
       } else {
@@ -574,14 +639,28 @@ function renderTiles($el, project, counts, records = []) {
       <a class="btn" href="#/project/${pid}">Edit</a>
     </div>
     ${canSee('walk') ? walkPanel(project) : ''}
+    ${carryOn()}
     ${tiles(Object.entries(TYPES).filter(([t, d]) => !d.group && canSee(t)))}
     ${Object.entries(TYPES).some(([t, d]) => d.group === 'custom' && canSee(t)) ? `<h2 class="sect-title">Custom forms</h2>
     ${tiles(Object.entries(TYPES).filter(([t, d]) => d.group === 'custom' && canSee(t)))}` : ''}
     <h2 class="sect-title">Site diary &amp; staff</h2>
     ${tiles(Object.entries(TYPES).filter(([t, d]) => d.group === 'site' && canSee(t)))}`;
+  // Where you left off: the record last edited on this phone, and a new one of the same kind
+  function carryOn() {
+    const last = records.filter((r) => !r.deleted && TYPES[r.type] && canSee(r.type) && r.type !== 'walk')
+      .sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')))[0];
+    if (!last) return '';
+    const d = TYPES[last.type];
+    const sum = d.summary?.(last);
+    return `<div class="carry-on">
+      <span class="muted">Carry on</span>
+      <a class="carry-last" href="#/p/${pid}/${last.type}/${last.id}"><strong>${esc(recName(last.type, last))}</strong>${sum ? ` <span class="muted">· ${esc(sum)}</span>` : ''}</a>
+      ${d.noNew ? '' : `<a class="btn small primary" href="#/p/${pid}/${last.type}/new">＋ New ${esc(d.label.toLowerCase())}</a>`}
+    </div>`;
+  }
   function tiles(list) {
     return `<ul class="tiles">${list.map(([t, d]) => `
-      <li class="tile">
+      <li class="tile${counts[t] ? '' : ' zero'}">
         <a class="tile-main" href="#/p/${pid}/${t}"><span class="tile-n">${counts[t]}</span><span class="tile-l">${esc(d.plural)}</span></a>
         ${d.noNew ? '' : `<a class="tile-add" href="#/p/${pid}/${t}/new" aria-label="New ${esc(d.label.toLowerCase())}">＋</a>`}
       </li>`).join('')}
@@ -599,33 +678,56 @@ function renderTiles($el, project, counts, records = []) {
 
 // More: project settings, sun mode, team and the exports
 function renderMore($el, project, counts, records = []) {
+  // Three short pages instead of one long one: everyday jobs first, settings out of the way
+  const tabs = [['backup', 'save', 'Backup'], ['setup', 'settings', 'Setup'], ['display', 'palette', 'Display']];
+  let cur = pref.get('moreTab', 'backup');
+  if (!tabs.some(([k]) => k === cur)) cur = 'backup';
   $el.innerHTML = `
-    <div class="panel more-list">
-      <a class="btn" href="#/project/${project.id}">✎ Edit project details</a>
-      <label class="field check sun-switch"><input type="checkbox" id="sun-mode" ${sunMode() ? 'checked' : ''}> ☀ Sun mode: extra contrast for bright light</label>
-      <div class="field"><label for="cvd-mode">👁 Colour vision</label>
-        <select id="cvd-mode">
-          ${[['', 'Standard colours'], ['rg', 'Red–green colour blind (deuteranopia / protanopia)'], ['by', 'Blue–yellow colour blind (tritanopia)']]
-            .map(([v, l]) => `<option value="${v}"${cvdMode() === v ? ' selected' : ''}>${l}</option>`).join('')}
-        </select>
-        <small class="muted">Safer colours for warnings and the Site plan, with shapes and line patterns so colour isn’t the only clue. This phone only.</small></div>
-      <label class="field check"><input type="checkbox" id="osm-base" ${basemapOn() ? 'checked' : ''}> 🗺 OpenStreetMap background on the maps
-        <small class="muted">Streets, fields and buildings under the Site plan and trench maps. Needs signal; map data © OpenStreetMap contributors. This phone only.</small></label>
-      ${cloud.enabled ? '<a class="btn" href="#/team">👥 Team &amp; account</a>' : ''}
-      ${cloud.enabled ? `<a class="btn" href="webgis.html#p=${encodeURIComponent(project.id)}" target="_blank" rel="noopener">🖥 Web map (desktop): this project for the office and clients</a>` : ''}
-      <a class="btn" href="#/">⌂ All projects</a>
-    </div>
-    <h2 class="sect-title">🎨 App colours</h2>
-    <div class="panel" id="colours"></div>
-    ${isSupervisor() ? `<h2 class="sect-title">📍 Survey check</h2>
-    <div class="panel" id="survey-check"></div>` : ''}
-    <h2 class="sect-title">📋 Custom forms</h2>
-    <div class="panel" id="custom-forms"></div>
-    <h2 class="sect-title">Number blocks</h2>
-    <div class="panel" id="blocks"></div>
-    <h2 class="sect-title">Export</h2>
-    <div id="export"></div>
+    <div class="subtabs" role="tablist" aria-label="More">${tabs.map(([k, i, l]) =>
+      `<button type="button" role="tab" data-more="${k}" aria-selected="${k === cur}">${icon(i)} ${l}</button>`).join('')}</div>
+
+    <section data-pane="backup">
+      <div id="export"></div>
+    </section>
+
+    <section data-pane="setup">
+      <div class="panel more-list">
+        <a class="btn" href="#/project/${project.id}">${icon('pencil')} Edit project details</a>
+        ${cloud.enabled ? `<a class="btn" href="#/team">${icon('users')} Team &amp; account</a>` : ''}
+        ${cloud.enabled ? `<a class="btn" href="webgis.html#p=${encodeURIComponent(project.id)}" target="_blank" rel="noopener">${icon('monitor')} Web map (desktop): this project for the office and clients</a>` : ''}
+        <a class="btn" href="#/">${icon('home')} All projects</a>
+      </div>
+      ${isSupervisor() ? `<h2 class="sect-title">${icon('pin')} Survey check</h2>
+      <div class="panel" id="survey-check"></div>` : ''}
+      <h2 class="sect-title">${icon('hash')} Number blocks</h2>
+      <div class="panel" id="blocks"></div>
+      <h2 class="sect-title">${icon('clipboard')} Custom forms</h2>
+      <div class="panel" id="custom-forms"></div>
+    </section>
+
+    <section data-pane="display">
+      <div class="panel more-list">
+        <label class="field check sun-switch"><input type="checkbox" id="sun-mode" ${sunMode() ? 'checked' : ''}> <span>${icon('sun')} Sun mode: extra contrast for bright light</span></label>
+        <div class="field"><label for="cvd-mode">${icon('eye')} Colour vision</label>
+          <select id="cvd-mode">
+            ${[['', 'Standard colours'], ['rg', 'Red–green colour blind (deuteranopia / protanopia)'], ['by', 'Blue–yellow colour blind (tritanopia)']]
+              .map(([v, l]) => `<option value="${v}"${cvdMode() === v ? ' selected' : ''}>${l}</option>`).join('')}
+          </select>
+          <small class="muted">Safer colours for warnings and the Site plan, with shapes and line patterns so colour isn’t the only clue. This phone only.</small></div>
+        <label class="field check"><input type="checkbox" id="osm-base" ${basemapOn() ? 'checked' : ''}> <span>${icon('map')} OpenStreetMap background on the maps</span>
+          <small class="muted">Streets, fields and buildings under the Site plan and trench maps. Needs signal; map data © OpenStreetMap contributors. This phone only.</small></label>
+      </div>
+      <h2 class="sect-title">${icon('palette')} App colours</h2>
+      <div class="panel" id="colours"></div>
+    </section>
     <p class="muted copyright">OpenTrowel · © 2026 Ben Turner · Free software under the <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GNU GPL v3</a> or later · <a href="https://github.com/BenTurner9007/Fieldworker-Recording" target="_blank" rel="noopener">Source code</a></p>`;
+  const show = (k) => {
+    cur = k; pref.set('moreTab', k);
+    $el.querySelectorAll('[data-more]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.more === k)));
+    $el.querySelectorAll('[data-pane]').forEach((p) => { p.hidden = p.dataset.pane !== k; });
+  };
+  $el.querySelectorAll('[data-more]').forEach((b) => (b.onclick = () => show(b.dataset.more)));
+  show(cur);
   document.getElementById('sun-mode').onchange = (e) => setSunMode(e.target.checked);
   document.getElementById('cvd-mode').onchange = (e) => setCvdMode(e.target.value);
   document.getElementById('osm-base').onchange = (e) => { setBasemap(e.target.checked); toast(e.target.checked ? 'Map background on' : 'Map background off'); };
@@ -634,6 +736,9 @@ function renderMore($el, project, counts, records = []) {
   renderFormsPanel(document.getElementById('custom-forms'), project, counts);
   if (isSupervisor()) renderSurveyCheck(document.getElementById('survey-check'), project, records);
   renderExport(document.getElementById('export'), project, counts, records);
+  // The daily backup is the most important thing on this page: put it first
+  const $bk = document.getElementById('backup-panel');
+  $bk?.parentElement.prepend($bk);
 }
 
 // Two numbers one keystroke apart (one digit wrong, missing, extra, or two swapped): a likely typo
@@ -878,6 +983,8 @@ function renderList($el, project, type, records) {
   const seen = {};
   for (const r of records) seen[key(r)] = (seen[key(r)] || 0) + 1;
   const dupes = Object.keys(seen).filter((n) => seen[n] > 1);
+  // Records still missing things worth recording (the form's own "second look" checks)
+  const todo = new Map(def.check ? records.map((r) => [r.id, def.check(r)]).filter(([, l]) => l.length) : []);
   $el.innerHTML = `
     ${dupes.length ? (def.noNumber || def.uniqueKey ? `<div class="panel warn"><h3>Recorded twice</h3>
       <p>${dupes.map((n) => `<strong>${esc(n)}</strong>`).join(', ')} ${dupes.length === 1 ? 'has' : 'have'} more than one entry
@@ -890,20 +997,27 @@ function renderList($el, project, type, records) {
       <input type="search" id="q" placeholder="Search ${def.plural.toLowerCase()}…" aria-label="Search">
     </div>
     ${records.length ? '' : `<div class="empty"><p>No ${def.plural.toLowerCase()} recorded yet.</p></div>`}
+    ${todo.size ? `<div class="row wrap list-filter"><button type="button" class="btn small" id="todo-only" aria-pressed="false">
+      <span class="todo" aria-hidden="true">●</span> ${plural(todo.size, def.label.toLowerCase())} to finish</button></div>` : ''}
     <ul class="list" id="list">
       ${records.map((r) => `
-        <li data-search="${esc(JSON.stringify(r).toLowerCase())}">
+        <li data-id="${r.id}" data-search="${esc(JSON.stringify(r).toLowerCase())}">
           <a href="#/p/${project.id}/${type}/${r.id}"${seen[key(r)] > 1 ? ' class="dupe"' : ''}>
             <span class="num">${esc(recName(type, r))}</span>
             <span class="sum">${esc(def.summary(r) || '—')}${cloud.enabled && r.recorder ? ` <small>· ${esc(r.recorder)}</small>` : ''}</span>
-            ${cloud.enabled && r.dirty ? '<span class="pending" title="Not uploaded yet">↑</span>' : ''}
+            ${todo.has(r.id) ? `<span class="todo" title="${esc(todo.get(r.id).join('; '))}" aria-label="To finish: ${esc(todo.get(r.id).join('; '))}">●</span>` : ''}
+            ${cloud.enabled && r.dirty ? '<span class="pending" title="Not uploaded yet" aria-label="Not uploaded yet">↑</span>' : ''}
           </a>
         </li>`).join('')}
     </ul>`;
-  document.getElementById('q').oninput = (e) => {
-    const q = e.target.value.toLowerCase().trim();
-    for (const li of document.querySelectorAll('#list li')) li.hidden = q && !li.dataset.search.includes(q);
+  let todoOnly = false;
+  const filter = () => {
+    const q = document.getElementById('q').value.toLowerCase().trim();
+    for (const li of document.querySelectorAll('#list li')) li.hidden = (q && !li.dataset.search.includes(q)) || (todoOnly && !todo.has(li.dataset.id));
   };
+  document.getElementById('q').oninput = filter;
+  const $todo = document.getElementById('todo-only');
+  if ($todo) $todo.onclick = () => { todoOnly = !todoOnly; $todo.setAttribute('aria-pressed', String(todoOnly)); filter(); };
 }
 
 function renderExport($el, project, counts, records = []) {
@@ -1164,7 +1278,9 @@ function renderMatrix($el, project, contexts) {
       ${uncertain.length ? `<div class="panel warn"><h3>Relationships to check (${uncertain.length})</h3>
         <p>Marked probable or possible. Confirm them as excavation goes on.</p>
         <ul>${uncertain.map((u) => `<li>${link(u.from)} ${esc(RELATIONSHIPS[u.rel] || u.rel)} ${link(u.to)} <span class="tag">${esc(u.certainty)}</span></li>`).join('')}</ul></div>` : ''}
-      ${!cycles.length && !conflicts.length && !missing.length && contexts.length ? '<div class="panel good"><h3>No problems found</h3></div>' : ''}
+      ${contexts.length && !levels.length ? `<div class="panel"><h3>No matrix yet</h3>
+        <p>Add relationships on the context sheets (<em>Stratigraphy</em>: “1001 is ABOVE 1000”) and the matrix builds itself here.</p></div>` : ''}
+      ${!cycles.length && !conflicts.length && !missing.length && levels.length ? '<div class="panel good"><h3>✓ No problems found</h3></div>' : ''}
       ${levels.length ? `<div class="panel"><h3>Harris matrix (latest at top)</h3>
         <p class="muted">Built from the relationships: only direct links are drawn. [Cuts] in square brackets, (deposits) in round; “=” joins contexts recorded as the same; dashed lines are probable or possible. <strong>Drag a box</strong> to rearrange (the links follow); tap a number to open it.</p>
         <div class="row wrap"><button type="button" class="btn small" id="mx-reset"${project.matrixLayout && Object.keys(project.matrixLayout).length ? '' : ' hidden'}>↺ Reset layout</button>
@@ -1379,6 +1495,21 @@ async function viewRecord(pid, type, rid) {
           <input id="f-number" name="number" type="text" inputmode="numeric" value="${esc(record.number)}"${def.numberHint ? ` placeholder="${esc(def.numberHint)}"` : ''} required>
           <small class="num-note" id="num-note"></small></div>`)}
 
+      ${type === 'context' ? `
+        <fieldset class="panel"><legend>Stratigraphy</legend>
+          <ul class="rels" id="rels"></ul>
+          <div class="row wrap rel-row">
+            <span class="rel-me">Context <strong id="rel-me">${esc(record.number)}</strong></span>
+            <select id="rel-type" aria-label="Relationship">${Object.entries(RELATIONSHIPS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+            <span>context</span>
+            <input id="rel-target" type="text" inputmode="numeric" list="context-list" placeholder="no." aria-label="Other context number">
+            <select id="rel-cert" aria-label="How sure">${CONFIDENCE.map((c) => `<option>${c}</option>`).join('')}</select>
+            <button type="button" class="btn" id="rel-add">Add</button>
+          </div>
+          <p class="muted">e.g. <em>Context 1001 is ABOVE context 1000</em> and <em>is BELOW context 1002</em>. The other context gets the matching entry when you save.
+            Not sure? Mark it <em>probable</em> or <em>possible</em> (tap it in the list to change), so the matrix shows which links need checking.</p>
+        </fieldset>` : ''}
+
       ${linked.length ? `
         <fieldset class="panel"><legend>Linked records</legend>
           ${linked.map(([t, list]) => `<p><span class="muted">${esc(TYPES[t].plural)}:</span> ${list.map((r) =>
@@ -1423,35 +1554,21 @@ async function viewRecord(pid, type, rid) {
             <p>${fromContext.photo.length ? fromContext.photo.map((r) => `<a class="ctx" href="#/p/${pid}/photo/${r.id}" title="${esc(TYPES.photo.summary(r))}">${esc(recName('photo', r))}</a>`).join('') : '<span class="muted">No shots logged yet</span>'}</p>
             <div class="row wrap"><button type="button" class="btn small" data-add="photo">+ Photo</button></div>`
           : '<p class="muted">Save the context, then log its photos (JPEG numbers) here.</p>'}
-        </fieldset>
-
-        <fieldset class="panel"><legend>Stratigraphy</legend>
-          <ul class="rels" id="rels"></ul>
-          <div class="row wrap rel-row">
-            <span class="rel-me">Context <strong id="rel-me">${esc(record.number)}</strong></span>
-            <select id="rel-type" aria-label="Relationship">${Object.entries(RELATIONSHIPS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
-            <span>context</span>
-            <input id="rel-target" type="text" inputmode="numeric" list="context-list" placeholder="no." aria-label="Other context number">
-            <select id="rel-cert" aria-label="How sure">${CONFIDENCE.map((c) => `<option>${c}</option>`).join('')}</select>
-            <button type="button" class="btn" id="rel-add">Add</button>
-          </div>
-          <p class="muted">e.g. <em>Context 1001 is ABOVE context 1000</em> and <em>is BELOW context 1002</em>. The other context gets the matching entry when you save.
-            Not sure? Mark it <em>probable</em> or <em>possible</em> (tap it in the list to change), so the matrix shows which links need checking.</p>
         </fieldset>` : ''}
 
       ${def.hasImages ? `
         <fieldset class="panel"><legend>${esc(def.imagesLabel || 'Images')}</legend>
           <div class="thumbs" id="thumbs"></div>
           <div class="row wrap">
-            <label class="btn">📷 Take photo<input type="file" accept="image/*" capture="environment" id="img" hidden></label>
-            <label class="btn">🖼️ Upload file<input type="file" accept="image/*" id="img-file" multiple hidden></label>
-            ${def.annotate ? '<button type="button" class="btn" id="img-snap">🗺️ Site plan snapshot</button>' : ''}
+            <label class="btn">${icon('camera')} Take photo<input type="file" accept="image/*" capture="environment" id="img" hidden></label>
+            <label class="btn">${icon('image')} Upload file<input type="file" accept="image/*" id="img-file" multiple hidden></label>
+            ${def.annotate ? `<button type="button" class="btn" id="img-snap">${icon('map')} Site plan snapshot</button>` : ''}
           </div>
           ${def.annotate ? '<p class="muted">Tap ✎ on a picture to draw on it. The picture itself is kept as it was, so you can change the drawing later.</p>' : ''}
           ${def.imageMax ? '<p class="muted">Kept at full size, so you can georeference it in QGIS. Lay the sheet flat and photograph it square-on, or upload a scan.</p>' : ''}
         </fieldset>` : ''}
 
-      ${def.email ? `<div class="row wrap"><button type="button" class="btn" id="note-email">✉️ Email this note</button></div>` : ''}
+      ${def.email ? `<div class="row wrap"><button type="button" class="btn" id="note-email">${icon('mail')} Email this note</button></div>` : ''}
 
       ${isNew ? '' : historyHTML(type, record)}
 
@@ -1463,6 +1580,7 @@ async function viewRecord(pid, type, rid) {
     </form>`;
 
   const form = document.getElementById('form');
+  enhanceSections(form);
   form.querySelectorAll('[data-survey]').forEach((b) => (b.onclick = () => {
     const hide = b.dataset.survey === 'close';
     surveyHidden.set(record.id, hide);
@@ -1483,7 +1601,7 @@ async function viewRecord(pid, type, rid) {
   let shapeLink = null;
   try { shapeLink = JSON.parse(sessionStorage.getItem('fw:link') || 'null'); } catch {}
   if (shapeLink?.recordId !== record.id) shapeLink = null;
-  if (shapeLink) form.insertAdjacentHTML('beforebegin', `<p class="link-note">🔗 Linked to <strong>${esc(shapeLink.label)}</strong> on the site plan. Changes here update this record and that shape (number, context, trench, type…).</p>`);
+  if (shapeLink) form.insertAdjacentHTML('beforebegin', `<p class="link-note">${icon('link')} Linked to <strong>${esc(shapeLink.label)}</strong> on the site plan. Changes here update this record and that shape (number, context, trench, type…).</p>`);
 
   // Under the number: which block it comes from, or a warning
   const $numNote = document.getElementById('num-note');
@@ -1510,7 +1628,7 @@ async function viewRecord(pid, type, rid) {
       const changed = isNew || String(original?.number) !== v;
       let msg = '', warn = false;
       if (b && changed && !blocks.sameWho(b.who, me())) { msg = `⚠ ${v} is in ${b.who}’s block (${b.from}–${b.to})`; warn = true; }
-      else if (isNew && issue?.full && !b) { msg = `⚠ Your ${def.label.toLowerCase()} block is used up: ask for a new one (More → Number blocks)`; warn = true; }
+      else if (isNew && issue?.full && !b) { msg = `⚠ Your ${def.label.toLowerCase()} block is used up: ask for a new one (More → Setup → Number blocks)`; warn = true; }
       else if (b && changed) {
         const left = b.to - b.from + 1 - blocks.usedIn(b, own) - (own.some((r) => String(r.number) === v) ? 0 : 1);
         msg = `From your block ${b.from}–${b.to} · ${left} left after this`;
@@ -1890,6 +2008,14 @@ async function viewRecord(pid, type, rid) {
 
   // Save
   const save = async () => {
+    // A relationship typed but not added yet: add it, rather than lose it
+    const $rt = document.getElementById('rel-target');
+    if ($rt?.value.trim()) {
+      const typed = `${document.getElementById('rel-type').selectedOptions[0]?.text || ''} ${$rt.value.trim()}`;
+      document.getElementById('rel-add').click();
+      if ($rt.value.trim()) return false;          // it couldn't be added (e.g. its own number)
+      toast(`Relationship added: ${typed}`);
+    }
     const number = String(field(form, "number").value).trim();
     if (!number) { toast('Number is required', 'err'); field(form, "number").focus(); return false; }
     for (const f of def.fields) {
@@ -1897,6 +2023,7 @@ async function viewRecord(pid, type, rid) {
       const hidden = el && el.closest('.field')?.hidden;
       if (f.required && el && !hidden && !el.value.trim()) {
         toast(`${f.label} is required`, 'err');
+        el.closest('details')?.setAttribute('open', '');
         el.focus();
         return false;
       }
@@ -1907,7 +2034,9 @@ async function viewRecord(pid, type, rid) {
       const issues = def.check(readForm(form, def.fields, { ...record, relationships: record.relationships }));
       const ack = issues.join('|');
       if (issues.length && ack !== record.qualityAck
-        && !confirm(`Worth a second look before saving:\n\n• ${issues.join('\n• ')}\n\nOK saves anyway (you won’t be asked about these again). Cancel goes back to the form.`)) return false;
+        && !(await ask('Worth a second look before saving', { items: issues,
+          body: 'Not a problem if you’ve thought about it: <strong>Save anyway</strong> won’t ask about these again.',
+          ok: 'Save anyway', cancel: 'Back to the form' }))) return false;
       if (issues.length) record.qualityAck = ack; else delete record.qualityAck;
     }
     if (type === 'walk') {
@@ -1922,7 +2051,7 @@ async function viewRecord(pid, type, rid) {
       const ctxNo = bareNo(field(form, 'context')?.value), mat = field(form, 'material')?.value;
       const same = siblings.find((r) => r.id !== record.id && bareNo(r.context) === ctxNo && r.material === mat);
       if (same) {
-        if (confirm(`${recName(type, same)} is already recorded.\n\nOpen it to add to its count and weight?`)) location.hash = `#/p/${pid}/${type}/${same.id}`;
+        if (await ask(`${recName(type, same)} is already recorded`, { body: 'Open it to add to its count and weight?', ok: 'Open it' })) location.hash = `#/p/${pid}/${type}/${same.id}`;
         return false;
       }
     } else if (def.uniqueKey) {
@@ -1930,7 +2059,7 @@ async function viewRecord(pid, type, rid) {
       const same = siblings.find((r) => r.id !== record.id && def.uniqueKey(r) === def.uniqueKey(draft));
       if (same && def.noNumber) {
         // e.g. one staff log per day: open the one already there
-        if (confirm(`There is already a ${def.label.toLowerCase()} for ${recName(type, same)}.\n\nOpen it?`)) location.hash = `#/p/${pid}/${type}/${same.id}`;
+        if (await ask(`There is already a ${def.label.toLowerCase()} for ${recName(type, same)}`, { ok: 'Open it' })) location.hash = `#/p/${pid}/${type}/${same.id}`;
         return false;
       }
       if (same) { toast(`${def.label} ${recName(type, same)} is already logged`, 'err'); return false; }
@@ -1942,7 +2071,8 @@ async function viewRecord(pid, type, rid) {
     // A number from someone else's block: only if they've agreed
     if (!def.noNumber && (isNew || renumbered)) {
       const b = blocks.blockOf(project, type, number);
-      if (b && !blocks.sameWho(b.who, me()) && !confirm(`${def.label} ${def.prefix}${number} is in ${b.who}’s block (${b.from}–${b.to}).\n\nUse it anyway? Only if ${b.who} has agreed, or two people could record the same number.`)) return false;
+      if (b && !blocks.sameWho(b.who, me()) && !(await ask(`${def.label} ${def.prefix}${number} is in ${b.who}’s block (${b.from}–${b.to})`, {
+        body: `Use it anyway? Only if ${esc(b.who)} has agreed, or two people could record the same number.`, ok: 'Use it anyway' }))) return false;
     }
 
     // Renumbering: carry the records and shapes that point at the old number across.
@@ -1999,7 +2129,8 @@ async function viewRecord(pid, type, rid) {
       const reg = await db.records(pid, f.refType);
       if (reg.some((r) => String(r.number) === n)) continue;
       const t = TYPES[f.refType];
-      if (!confirm(`${t.label} ${t.prefix}${n} hasn’t been issued yet.\n\nCheck it out of the ${t.label.toLowerCase()} register now? (You can fill in its details later.)`)) {
+      if (!(await ask(`${t.label} ${t.prefix}${n} hasn’t been issued yet`, {
+        body: `Check it out of the ${t.label.toLowerCase()} register now? You can fill in its details later.`, ok: 'Check it out' }))) {
         el.focus();
         return false;
       }
@@ -2100,7 +2231,7 @@ async function viewRecord(pid, type, rid) {
   };
   const del = document.getElementById('del');
   if (del) del.onclick = async () => {
-    if (!confirm(`Delete ${def.label.toLowerCase()} ${def.noNumber || def.name ? recName(type, record) : def.prefix + record.number}${cloud.enabled ? ' for the whole team' : ''}?`)) return;
+    if (!(await ask(`Delete ${def.label.toLowerCase()} ${def.noNumber || def.name ? recName(type, record) : def.prefix + record.number}${cloud.enabled ? ' for the whole team' : ''}?`, { ok: 'Delete', danger: true }))) return;
     await db.deleteRecord(record.id);
     sync.syncSoon();
     toast('Deleted');
@@ -2265,17 +2396,17 @@ function surveyNoteHTML(type, def, record, cache, quiet = false) {
   if (m.hits.length) {
     const total = m.hits.reduce((a, h) => a + h.n, 0);
     const where = m.hits.map((h) => `${layerLabel(h.layer)}${h.n > 1 ? ` (${h.n})` : ''}`).join(', ');
-    return `<p class="survey-status on" role="note">📍 <strong>On the survey</strong>: linked to ${total} GIS shape${total === 1 ? '' : 's'} in ${esc(where)}.
+    return `<p class="survey-status on" role="note">${icon('pin')} <strong>On the survey</strong>: linked to ${total} GIS shape${total === 1 ? '' : 's'} in ${esc(where)}.
       ${OWN_COLUMN[type] ? `Changes saved here update ${total === 1 ? 'that shape' : 'those shapes'} too.` : ''}
       <a class="survey-map" href="#/p/${record.projectId}/plan" data-survey-map>Show on the map ›</a></p>`;
   }
   const name = `${def.label.toLowerCase()} ${def.prefix}${record.number}`;
   const hidden = surveyHidden.has(record.id);
   return `<p class="survey-status off" id="survey-mini"${hidden ? '' : ' hidden'}>
-      <button type="button" class="survey-open" data-survey="open" aria-label="Not on the survey yet: show the note">📍 Not on the survey yet <span aria-hidden="true">›</span></button></p>
+      <button type="button" class="survey-open" data-survey="open" aria-label="Not on the survey yet: show the note">${icon('pin')} Not on the survey yet <span aria-hidden="true">›</span></button></p>
     <div class="panel survey-note" id="survey-note" role="note"${hidden ? ' hidden' : ''}>
       <button type="button" class="info-close" data-survey="close" aria-label="Close this note">✕</button>
-      <p><strong>📍 Not on the survey yet</strong></p>
+      <p><strong>${icon('pin')} Not on the survey yet</strong></p>
       <p>No shape on the site plan is numbered as ${esc(name)} yet. Usually that just means it hasn’t been surveyed yet, so nothing to worry about.</p>
       <p>If it has been surveyed, the number may have gone in a little differently on the survey (a slip of the finger happens to everyone). It’s worth a quick check with the surveyor.</p>
       <p class="muted">Looked in: ${esc(m.layers.map(layerLabel).join(', '))}. Site plan on this phone updated ${esc(whenText(cache.fetched))}. If this ${esc(def.label.toLowerCase())} doesn’t need surveying, close this note.</p>
@@ -2329,7 +2460,7 @@ async function trenchPlan(form, project, record, isNew) {
       <p>${outline ? `Outline from QGIS${m ? `: <strong>${m.length} × ${m.width} m</strong>, ${m.area} m², ${esc(m.orientation)}` : ''}.`
         : `No trench outline in QGIS yet. When the surveyor’s <code>trench_location</code> shape has trench number ${esc(record.number)}, it appears here.`}</p>
       ${inside.length ? `<p class="muted">In this trench: ${esc(inside.join(' · '))}</p>` : ''}
-      ${m ? '<button type="button" class="btn small" id="trench-measure">📐 Fill dimensions from the outline</button>' : ''}
+      ${m ? `<button type="button" class="btn small" id="trench-measure">${icon('ruler')} Fill dimensions from the outline</button>` : ''}
       <div id="trench-map"></div>`}
     </section>`);
   if (isNew) return;
@@ -2471,6 +2602,7 @@ async function viewFormBuilder(pid, fid) {
   if (!project || project.deleted) return notFound();
   curProject = project;
   if (!isSupervisor()) { toast('Only supervisors can change forms', 'err'); location.hash = `#/p/${pid}/more`; return; }
+  pref.set('moreTab', 'setup');   // back to the More page lands on the forms
   const all = await db.records(pid, 'formdef');
   const isNew = fid === 'new';
   const saved = isNew ? null : all.find((f) => f.id === fid);
@@ -2745,7 +2877,7 @@ async function signOutDialog() {
     const { items, total, backupProjects } = await unsyncedList();
     const online = navigator.onLine;
     d.innerHTML = total ? `
-      <h3>⚠️ ${plural(total, 'change')} not uploaded</h3>
+      <h3>${icon('warning')} ${plural(total, 'change')} not uploaded</h3>
       <div class="panel bad signout-warn">
         <p><strong>If you sign out now, these changes will be deleted from this phone and lost for good.</strong>
         They are only on this phone: nobody else has a copy, and they can’t be got back later.</p>
@@ -2759,8 +2891,8 @@ async function signOutDialog() {
       </ol>
       ${note ? `<p class="muted">${esc(note)}</p>` : ''}
       <div class="row wrap">
-        <button type="button" class="btn primary" id="so-up" ${online ? '' : 'disabled'}>⬆ Upload now</button>
-        ${backupProjects.length ? '<button type="button" class="btn" id="so-bk">💾 Save backup file' + (backupProjects.length > 1 ? 's' : '') + '</button>' : ''}
+        <button type="button" class="btn primary" id="so-up" ${online ? '' : 'disabled'}>${icon('upload')} Upload now</button>
+        ${backupProjects.length ? '<button type="button" class="btn" id="so-bk">' + icon('save') + ' Save backup file' + (backupProjects.length > 1 ? 's' : '') + '</button>' : ''}
         <button type="button" class="btn" id="so-cancel">Cancel: stay signed in</button>
       </div>
       <div class="panel signout-danger">

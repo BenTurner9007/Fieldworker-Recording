@@ -156,9 +156,10 @@ main { max-width: 900px; margin: 0 auto; padding: 16px; }
 
 /* Forms */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .9rem 1rem; margin-bottom: 1.2rem; }
-.field { display: grid; gap: .25rem; position: relative; }
+.field { display: grid; gap: .25rem; position: relative; align-content: start; }
 .field.wide { grid-column: 1 / -1; }
 .field[hidden] { display: none; }
+.field .help { color: var(--muted); font-size: .82rem; line-height: 1.35; }
 .field label { font-weight: 600; font-size: .92rem; }
 .field.check { display: flex; align-items: center; gap: .6rem; min-height: var(--tap); font-weight: 600; }
 .field.check input { width: 24px; height: 24px; }
@@ -204,15 +205,18 @@ textarea { resize: vertical; }
 
 /* Toast */
 .toast {
-  position: fixed; left: 50%; top: calc(4px + env(safe-area-inset-top)); transform: translateX(-50%); pointer-events: none;
+  /* at the bottom, above the tab bar / Save bar, so it never hides the title or the back button */
+  position: fixed; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom)); transform: translateX(-50%); pointer-events: none;
+  text-align: center;
   max-width: calc(100% - 32px); padding: .8em 1.2em; border-radius: var(--radius);
   background: var(--text); color: var(--bg); font-weight: 600; z-index: 100;
   box-shadow: 0 6px 20px rgb(0 0 0 / .25); animation: pop .2s ease-out;
 }
 .toast.err { background: var(--danger); color: #fff; }
-@keyframes pop { from { opacity: 0; transform: translate(-50%, -10px); } }
+@keyframes pop { from { opacity: 0; transform: translate(-50%, 10px); } }
 
 /* Sharing */
+.sync[hidden] { display: none; }
 .sync {
   margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: .35em;
   min-height: 44px; padding: 0 .9em; border-radius: 99px; border: 1px solid rgb(255 255 255 / .35);
@@ -744,3 +748,60 @@ dialog.signout .signout-steps li { margin-bottom: 6px; }
 dialog.signout .signout-danger { margin-top: 14px; border: 1px dashed var(--danger); display: grid; gap: 10px; }
 dialog.signout .signout-danger .check { display: flex; gap: 10px; align-items: flex-start; }
 dialog.signout .signout-danger input { width: 22px; height: 22px; flex: none; }
+
+/* In-app questions (ask() in js/app.js) */
+dialog.ask[open] { display: block; overflow: auto; }
+dialog.ask h3 { margin: 0 0 .5rem; font-size: 1.15rem; }
+dialog.ask ul.ask-list { list-style: disc; padding-left: 1.4rem; max-height: 40dvh; }
+dialog.ask ul.ask-list li { min-height: 0; border: 0; padding: 3px 0; }
+dialog.ask .row.end { justify-content: flex-end; margin-top: 12px; }
+
+/* Long forms: jump bar and section ticks (enhanceSections in js/app.js) */
+.jump {
+  position: sticky; top: calc(56px + env(safe-area-inset-top)); z-index: 8;
+  display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none;
+  margin: -16px -16px .8rem; padding: .5rem 16px; background: var(--bg); border-bottom: 1px solid var(--line);
+}
+.jump::-webkit-scrollbar { display: none; }
+.jump button {
+  flex: none; min-height: 40px; padding: 0 .9rem; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: .88rem; font-weight: 600; cursor: pointer;
+}
+details.sect, .form fieldset.panel { scroll-margin-top: calc(118px + env(safe-area-inset-top)); }
+.sect-done { margin-left: .5rem; color: var(--good); font-weight: 800; }
+
+/* More page: three short pages */
+.subtabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; margin: 0 0 1rem; }
+.subtabs::-webkit-scrollbar { display: none; }
+.subtabs button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+  min-height: 48px; padding: 0 .5rem; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); color: var(--text); font: inherit; font-weight: 700; font-size: .92rem; cursor: pointer;
+}
+.subtabs button[aria-selected="true"] { background: var(--brand); border-color: var(--brand); color: var(--brand-text); }
+[data-pane][hidden] { display: none; }
+
+/* Project home: quieter empty registers, and where you left off */
+.tile.zero .tile-n { color: var(--muted); opacity: .55; }
+.tile.zero .tile-add { background: var(--surface); color: var(--brand); border: 2px solid var(--brand); }
+.carry-on {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; margin: 0 0 .8rem; padding: 10px 14px;
+  background: var(--surface); border: 1px solid var(--line); border-left: 5px solid var(--brand); border-radius: var(--radius);
+}
+.carry-on > .muted { width: 100%; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.carry-on .carry-last { flex: 1 1 auto; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: .3rem; color: var(--text); text-decoration: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.carry-on .carry-last .muted { overflow: hidden; text-overflow: ellipsis; }
+
+/* Record lists: records still to finish */
+.list .todo, .list-filter .todo { color: var(--warn); font-size: .8rem; }
+.list-filter { margin: 0 0 .6rem; }
+.list-filter .btn[aria-pressed="true"] { background: var(--warn-bg); border-color: var(--warn); }
+
+/* Line icons (js/icons.js) */
+.ico-svg { flex: none; vertical-align: -0.2em; }
+.sect-title .ico-svg { margin-right: .15em; }
+.plan-wrap.empty .plan-fabs, .plan-wrap.empty .plan-snap-btn { display: none; }
+
+.more-list .field.check { flex-wrap: wrap; }
+.more-list .field.check > span { flex: 1 1 0; min-width: 0; }
+.more-list .field.check small { flex-basis: 100%; padding-left: calc(24px + .6rem); font-weight: 400; }
