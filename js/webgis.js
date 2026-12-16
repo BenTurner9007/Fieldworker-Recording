@@ -16,7 +16,7 @@ import { toGridRef, wgs84ToBNG } from './osgb.js';
 import { icon } from './icons.js';
 import { symbolFor, colour, evalLabel } from './qgis-style.js';
 import { registerForms } from './custom-forms.js';
-import { recordNo, OWN_COLUMN, recordToShapes } from './shape-fields.js';
+import { recordNo, OWN_COLUMN, recordToShapes, bulkRecordKey, bulkShapeKey } from './shape-fields.js';
 import { munsellHex } from './munsell.js';
 import { depositPack, archiveTypes } from './archive.js';
 import { download } from './export.js';
@@ -723,13 +723,25 @@ function recordsForShape(props) {
   if (props.area_no != null && props.area_no !== '') {
     const want = bare(props.area_no);
     const ctx = S.records.filter((r) => r.type === 'context' && bare(r.area) === want);
-    if (ctx.length) out.push({ col: 'area_no', type: 'context', value: props.area_no, list: ctx });
+    if (ctx.length) out.push({ col: 'area_no', type: 'context', value: props.area_no, list: ctx, title: `Contexts in area ${props.area_no}` });
+  }
+  // A bulk finds survey point: the bulk finds for its context under its finds type (no number of their own)
+  const bk = bulkShapeKey(props);
+  if (bk) {
+    const bags = S.records.filter((r) => r.type === 'bulk' && bulkRecordKey(r) === bk);
+    out.push({ col: 'finds_type', type: 'bulk', value: `context ${bare(props.context_no)} · ${props.finds_type}`, list: bags, title: 'Bulk finds' });
   }
   return out;
 }
 
 /** Shapes that are (or carry the number of) a record */
 function shapesForRecord(r) {
+  if (r.type === 'bulk') {
+    const want = bulkRecordKey(r);
+    const hits = [];
+    if (want) for (const [name, feats] of Object.entries(S.layers)) feats.forEach((f, i) => { if (bulkShapeKey(f.props) === want) hits.push({ name, i, f }); });
+    return hits;
+  }
   const col = OWN_COLUMN[r.type] || (r.type === 'feature' ? 'feature_no' : null);
   if (!col) return [];
   const want = bare(r.number);
@@ -1000,7 +1012,8 @@ async function openShape(name, i) {
       <h2>${esc(label || layerTitle(name))}</h2>
       ${measureText(f.geom)}
       ${links.length ? `<h3>Records</h3><ul class="links">${links.map((l) => l.list
-        ? `<li>Contexts in area ${esc(l.value)}: ${l.list.map((c) => `<button class="link" data-open="${esc(c.id)}">${esc(recName('context', c))}</button>`).join(', ')}</li>`
+        ? (l.list.length ? `<li>${esc(l.title)}: ${l.list.map((c) => `<button class="link" data-open="${esc(c.id)}">${esc(recName(l.type, c))}</button>${(() => { try { const s = TYPES[l.type].summary?.(c); return s ? ` <span class="muted">${esc(s)}</span>` : ''; } catch { return ''; } })()}`).join(', ')}</li>`
+          : `<li>${esc(TYPES[l.type].label)}, ${esc(l.value)} <span class="muted">(not recorded in the app yet)</span></li>`)
         : `<li>${l.rec ? `<button class="link" data-open="${esc(l.rec.id)}">${esc(recName(l.type, l.rec))}</button> <span class="muted">${esc(TYPES[l.type].label.toLowerCase())}${(() => { try { const s = TYPES[l.type].summary?.(l.rec); return s ? ': ' + esc(s) : ''; } catch { return ''; } })()}</span>`
           : `${esc(TYPES[l.type]?.label || l.type)} ${esc(l.value)} <span class="muted">(not recorded in the app yet)</span>`}</li>`).join('')}</ul>` : ''}
       <h3>Details</h3>

@@ -2,7 +2,7 @@
 import { db, uid, numericSort } from './db.js';
 import { icon } from './icons.js';
 import { TYPES, PROJECT_FIELDS, PROJECT_REGISTERS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
-import { shapeFields, recordToShapes, measure, surveyMatches, surveyMatcher, surveyCheck, recordNo, OWN_COLUMN } from './shape-fields.js';
+import { shapeFields, recordToShapes, measure, surveyMatches, surveyMatcher, surveyCheck, surveyKey, recordNo, OWN_COLUMN } from './shape-fields.js';
 import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
 import { sketchFieldHTML, attachSketches, annotateImage, composeImage } from './sketch.js';
 import { attachMunsell } from './munsell.js';
@@ -768,17 +768,16 @@ async function renderSurveyCheck($el, project, records) {
     return;
   }
   const pid = project.id;
-  const bare = (type, v) => recordNo(type, v).toLowerCase();
-  const recLabel = (type, r) => `${TYPES[type].label} ${TYPES[type].prefix}${r.number}`;
+  const recLabel = (type, r) => (TYPES[type].noNumber ? `${TYPES[type].label}: ${recName(type, r)}` : `${TYPES[type].label} ${TYPES[type].prefix}${r.number}`);
   const unlinked = res.types.flatMap((t) => t.unlinked.map((r) => ({ type: t.type, r })))
     .sort((a, b) => a.type.localeCompare(b.type) || numericSort(a.r.number, b.r.number));
   const orphans = [...res.orphans].sort((a, b) => a.type.localeCompare(b.type) || numericSort(a.number, b.number));
   // likely matches between the two lists, same record type, one slip apart
   const matchFor = (type, n, list) => list.filter((x) => x.type === type && oneSlip(n, x.n)).map((x) => x.label);
-  const orphanNs = orphans.map((o) => ({ type: o.type, n: bare(o.type, o.number), label: `${TYPES[o.type].prefix}${o.number} on ${[...new Set(o.shapes.map((s) => layerLabel(s.layer)))].join(', ')}` }));
-  const unlinkedNs = unlinked.map(({ type, r }) => ({ type, n: bare(type, r.number), label: recLabel(type, r) }));
-  const rowsU = unlinked.map(({ type, r }) => ({ type, r, match: matchFor(type, bare(type, r.number), orphanNs) }));
-  const rowsO = orphans.map((o) => ({ ...o, match: matchFor(o.type, bare(o.type, o.number), unlinkedNs) }));
+  const orphanNs = orphans.map((o) => ({ type: o.type, n: o.key, label: `${TYPES[o.type].prefix}${o.number} on ${[...new Set(o.shapes.map((s) => layerLabel(s.layer)))].join(', ')}` }));
+  const unlinkedNs = unlinked.map(({ type, r }) => ({ type, n: surveyKey(type, r), label: recLabel(type, r) }));
+  const rowsU = unlinked.map(({ type, r }) => ({ type, r, match: matchFor(type, surveyKey(type, r), orphanNs) }));
+  const rowsO = orphans.map((o) => ({ ...o, match: matchFor(o.type, o.key, unlinkedNs) }));
   const by = (o) => [...new Set(o.shapes.map((s) => s.props.edited_by).filter(Boolean))].join(', ');
 
   $el.innerHTML = `
@@ -2380,18 +2379,18 @@ const surveyHidden = {
 // and zooms to its shapes (the same ones the "On the survey" line counts).
 const MAP_FOCUS = 'fw:map-focus';
 function setMapFocus(type, record) {
-  try { sessionStorage.setItem(MAP_FOCUS, JSON.stringify({ type, number: String(record.number ?? ''), projectId: record.projectId })); } catch {}
+  try { sessionStorage.setItem(MAP_FOCUS, JSON.stringify({ type, number: String(record.number ?? ''), context: record.context, material: record.material, projectId: record.projectId })); } catch {}
 }
 async function takeMapFocus(project) {
   let f = null;
   try { f = JSON.parse(sessionStorage.getItem(MAP_FOCUS) || 'null'); sessionStorage.removeItem(MAP_FOCUS); } catch {}
   if (!f || f.projectId !== project.id || !TYPES[f.type]) return undefined;
-  const match = surveyMatcher(f.type, f.number, await db.get('layers', project.siteCode));
+  const match = surveyMatcher(f.type, f, await db.get('layers', project.siteCode));
   return match ? { match, fresh: true } : undefined;
 }
 
 function surveyNoteHTML(type, def, record, cache, quiet = false) {
-  const m = surveyMatches(type, record.number, cache);
+  const m = surveyMatches(type, record, cache);
   if (!m || (quiet && !m.hits.length)) return '';
   if (m.hits.length) {
     const total = m.hits.reduce((a, h) => a + h.n, 0);
@@ -2402,12 +2401,15 @@ function surveyNoteHTML(type, def, record, cache, quiet = false) {
   }
   const name = `${def.label.toLowerCase()} ${def.prefix}${record.number}`;
   const hidden = surveyHidden.has(record.id);
+  const what = type === 'bulk'
+    ? `No bulk finds point on the survey has context ${esc(record.context || '?')} with a finds type that covers ${esc((record.material || '?').toLowerCase())} yet.`
+    : `No shape on the site plan is numbered as ${esc(name)} yet.`;
   return `<p class="survey-status off" id="survey-mini"${hidden ? '' : ' hidden'}>
       <button type="button" class="survey-open" data-survey="open" aria-label="Not on the survey yet: show the note">${icon('pin')} Not on the survey yet <span aria-hidden="true">›</span></button></p>
     <div class="panel survey-note" id="survey-note" role="note"${hidden ? ' hidden' : ''}>
       <button type="button" class="info-close" data-survey="close" aria-label="Close this note">✕</button>
       <p><strong>${icon('pin')} Not on the survey yet</strong></p>
-      <p>No shape on the site plan is numbered as ${esc(name)} yet. Usually that just means it hasn’t been surveyed yet, so nothing to worry about.</p>
+      <p>${what} Usually that just means it hasn’t been surveyed yet, so nothing to worry about.</p>
       <p>If it has been surveyed, the number may have gone in a little differently on the survey (a slip of the finger happens to everyone). It’s worth a quick check with the surveyor.</p>
       <p class="muted">Looked in: ${esc(m.layers.map(layerLabel).join(', '))}. Site plan on this phone updated ${esc(whenText(cache.fetched))}. If this ${esc(def.label.toLowerCase())} doesn’t need surveying, close this note.</p>
     </div>`;

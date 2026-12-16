@@ -2,7 +2,7 @@
 // Which QGIS shape attributes (gis schema columns) fill which app record fields.
 // Used when the Site plan creates a record from a shape, and when a shape's
 // attributes are edited so the linked app record stays the same.
-import { TYPES, bulkMaterialFor } from './schema.js';
+import { TYPES, bulkMaterialFor, bulkSurveyType } from './schema.js';
 
 const bare = (v) => String(v ?? '').trim().replace(/^[[(]\s*|\s*[\])]$/g, '').replace(/^[A-Za-z]+\s*/, ''); // "[1000]" / "(1001)" too
 // Drawing points are surveyed as drawing.point ("3.1", "3.2"…): the drawing is the
@@ -156,7 +156,24 @@ export function recordToShapes(type, before, after, cache) {
 // ---------- is a record on the survey? ----------
 
 // The shape column that holds each record type's own number. Features are drawn on the site plan.
-const SURVEY_COLUMN = { ...OWN_COLUMN, feature: 'feature_no' };
+// Bulk finds have no number: a bulk_finds survey point is matched on its context and finds type
+// (the same rule as gis.bulk_finds_linked in supabase/linked-views.sql).
+const SURVEY_COLUMN = { ...OWN_COLUMN, feature: 'feature_no', bulk: 'finds_type' };
+const BULK_COLS = ['context_no', 'finds_type'];
+const bulkKey = (ctx, ft) => {
+  const c = bare(ctx).toLowerCase(), t = String(ft ?? '').trim().toLowerCase();
+  return c && t ? `${c}|${t}` : '';
+};
+/** A bulk find's survey key: its context and the finds type its material falls under ("1004|bone"). */
+export const bulkRecordKey = (r) => bulkKey(r?.context, r?.material ? bulkSurveyType(r.material) : '');
+/** A bulk_finds survey point's key, to compare with bulkRecordKey. */
+export const bulkShapeKey = (p) => bulkKey(p?.context_no, p?.finds_type);
+/** Does a layer hold bulk find points (it has both columns)? */
+export const isBulkLayer = (cols) => BULK_COLS.every((c) => cols.includes(c));
+
+/** What links a record to the survey: its number, or for a bulk find its context and finds type. '' if nothing. */
+export const surveyKey = (type, r) => (type === 'bulk' ? bulkRecordKey(r) : recordNo(type, r?.number).toLowerCase());
+const shapeKey = (type, props) => (type === 'bulk' ? bulkShapeKey(props) : recordNo(type, props?.[SURVEY_COLUMN[type]]).toLowerCase());
 
 /** A level whose context number the database worked out (context_from 'auto: …'), not one the surveyor typed:
  *  it doesn't show the record was surveyed. */
@@ -170,6 +187,7 @@ function surveyLayers(type, cache) {
   return Object.entries(cache.layers).filter(([layer, feats]) => {
     if (!Array.isArray(feats)) return false;
     const cols = cache.forms?.[layer]?.columns?.map((c) => c.name) || Object.keys(feats[0]?.props || {});
+    if (type === 'bulk') return isBulkLayer(cols);
     if (!cols.includes(col)) return false;
     return !(type === 'context' && (cols.some((c) => c === 'find_no' || c === 'sample_no') || /find|sample/i.test(layer)));
   }).map(([layer]) => layer);
@@ -177,28 +195,26 @@ function surveyLayers(type, cache) {
 
 /**
  * (layer, props) → is this shape the record? The same rule as surveyMatches, for zooming the Site plan to it.
- * null if nothing surveyed could carry that number.
+ * record: { number } (a bulk find: { context, material }). null if nothing surveyed could carry it.
  */
-export function surveyMatcher(type, number, cache) {
-  const col = SURVEY_COLUMN[type];
-  const want = recordNo(type, number).toLowerCase();
+export function surveyMatcher(type, record, cache) {
+  const want = surveyKey(type, record);
   const layers = new Set(surveyLayers(type, cache));
   if (!want || !layers.size) return null;
-  return (layer, props) => layers.has(layer) && !isGuess(props) && recordNo(type, props?.[col]).toLowerCase() === want;
+  return (layer, props) => layers.has(layer) && !isGuess(props) && shapeKey(type, props) === want;
 }
 
 /**
  * Where a record shows on the surveyed layers: { layers: [layers that could hold it], hits: [{ layer, n }: layers that do, and how many shapes] }.
  * null = can't tell (no copy of the site's layers on this phone, or nothing surveyed carries that number type).
  */
-export function surveyMatches(type, number, cache) {
-  const col = SURVEY_COLUMN[type];
-  const want = recordNo(type, number).toLowerCase();
+export function surveyMatches(type, record, cache) {
+  const want = surveyKey(type, record);
   const layers = surveyLayers(type, cache);
   if (!want || !layers.length) return null;
   const hits = [];
   for (const layer of layers) {
-    const n = cache.layers[layer].filter((f) => !isGuess(f.props) && recordNo(type, f.props?.[col]).toLowerCase() === want).length;
+    const n = cache.layers[layer].filter((f) => !isGuess(f.props) && shapeKey(type, f.props) === want).length;
     if (n) hits.push({ layer, n });
   }
   return { layers, hits };
@@ -222,16 +238,20 @@ export function surveyCheck(records, cache) {
       const key = cache.forms?.[layer]?.key || 'fid';
       for (const f of cache.layers[layer]) {
         if (isGuess(f.props)) continue;
-        const n = recordNo(type, f.props?.[col]).toLowerCase();
+        const n = shapeKey(type, f.props);
         if (!n) continue;
         if (!onSurvey.has(n)) onSurvey.set(n, []);
         onSurvey.get(n).push({ layer, key: f.props?.[key], props: f.props || {} });
       }
     }
     const recs = records.filter((r) => r.type === type && !r.deleted);
-    const have = new Set(recs.map((r) => recordNo(type, r.number).toLowerCase()));
-    const unlinked = recs.filter((r) => !onSurvey.has(recordNo(type, r.number).toLowerCase()));
-    for (const [n, shapes] of onSurvey) if (!have.has(n)) orphans.push({ type, number: recordNo(type, shapes[0].props[col]), shapes });
+    const have = new Set(recs.map((r) => surveyKey(type, r)));
+    const unlinked = recs.filter((r) => !onSurvey.has(surveyKey(type, r)));
+    for (const [n, shapes] of onSurvey) {
+      if (have.has(n)) continue;
+      const p = shapes[0].props;
+      orphans.push({ type, key: n, number: type === 'bulk' ? `context ${bare(p.context_no)} · ${String(p.finds_type).trim()}` : recordNo(type, p[col]), shapes });
+    }
     types.push({ type, layers, total: recs.length, linked: recs.length - unlinked.length, unlinked });
   }
   return { types, orphans };
