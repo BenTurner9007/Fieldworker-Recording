@@ -81,6 +81,7 @@ async function start() {
   $('signout').onclick = async () => { await S.sb.auth.signOut().catch(() => {}); location.reload(); };
   $('project').onchange = () => openProject($('project').value);
   $('preview').onchange = () => openProject(S.project.id);
+  $('refresh-btn').onclick = refreshProject;
   $('clients-btn').onclick = clientsDialog;
   $('archive-btn').onclick = archiveDialog;
   document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
@@ -147,16 +148,22 @@ async function allRows(q) {
   }
 }
 
-async function openProject(id) {
+/**
+ * Load a project. With { refresh: true }: fetch the latest records, files and map layers again
+ * but keep the map where it is, the layers that are ticked off, and the record or shape that
+ * is open (instead of reloading the whole page).
+ */
+async function openProject(id, { refresh = false } = {}) {
   S.project = S.projects.find((p) => p.id === id);
   if (!S.project) return;
+  $('refresh-btn').hidden = false;
   $('project').value = id;
   localStorage.setItem('webgis:project', id);
   S.client = !S.me.team || $('preview').checked;
   $('clients-btn').hidden = !(S.me.team && isSupervisor());
   $('archive-btn').hidden = !S.me.team || S.client;
   document.body.classList.toggle('client-view', S.client);
-  busy(true, `Loading ${S.project.name || S.project.siteCode}…`);
+  if (!refresh) busy(true, `Loading ${S.project.name || S.project.siteCode}…`);
   try {
     const [styles, forms] = await Promise.all([
       S.sb.rpc('fw_site_styles').then((r) => r.data || {}, () => ({})),
@@ -184,16 +191,37 @@ async function openProject(id) {
     }
   } catch (err) {
     busy(false);
-    toast(`Couldn’t load the project: ${err.message}`, 'err');
-    return;
+    toast(`Couldn’t ${refresh ? 'refresh' : 'load'} the project: ${err.message}`, 'err');
+    return false;
   }
   S.byId = new Map(S.records.map((r) => [r.id, r]));
+  S.loadedAt = new Date();
+  $('refresh-btn').title = `Fetch the latest records and map layers (last fetched ${S.loadedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`;
   busy(false);
-  drawMap(true);
+  drawMap(!refresh);
   drawLayerList();
   fillRegisterSelect();
-  if (S.open?.kind === 'record' && S.byId.has(S.open.id)) openRecord(S.open.id, false);
+  const was = S.open;
+  if (was?.kind === 'record' && S.byId.has(was.id)) openRecord(was.id, false);
+  else if (refresh && was?.kind === 'shape' && S.layers[was.name]?.[was.i]) openShape(was.name, was.i);
   else showSummary();
+  return true;
+}
+
+// ↻ Refresh: the latest from the phones and QGIS, without reloading the page
+async function refreshProject() {
+  if (!S.project) return;
+  if (panel().querySelector('form.edit')) { toast('Save or cancel your edit first, then refresh', 'err'); return; }
+  const b = $('refresh-btn');
+  const before = { records: S.records.length, shapes: Object.values(S.layers).reduce((t, l) => t + (l?.length || 0), 0) };
+  b.disabled = true; b.classList.add('spinning');
+  const ok = await openProject(S.project.id, { refresh: true });
+  b.disabled = false; b.classList.remove('spinning');
+  if (!ok) return;
+  const shapes = Object.values(S.layers).reduce((t, l) => t + (l?.length || 0), 0);
+  const d = (n, w) => (n ? `${n > 0 ? '+' : ''}${n} ${w}` : '');
+  const diff = [d(S.records.length - before.records, 'records'), d(shapes - before.shapes, 'map shapes')].filter(Boolean).join(', ');
+  toast(diff ? `Refreshed: ${diff}` : 'Refreshed: up to date');
 }
 
 // ---------- the map ----------

@@ -144,3 +144,9 @@ main { flex: 1; display: grid; grid-template-columns: 290px 1fr 460px; min-heigh
 .dlg .ar-list label { display: flex; gap: 0.6rem; align-items: flex-start; font-weight: 400; font-size: 0.95rem; }
 .dlg .ar-list input { width: auto; margin-top: 0.25rem; flex: none; padding: 0; }
 .dlg-body .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+/* ↻ Refresh */
+#refresh-btn .ico { display: inline-block; }
+#refresh-btn.spinning .ico { animation: wg-spin .8s linear infinite; }
+@keyframes wg-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #refresh-btn.spinning .ico { animation: none; } }
