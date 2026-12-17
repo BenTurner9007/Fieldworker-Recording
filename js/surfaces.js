@@ -408,7 +408,7 @@ function along(line, e, n) {
  * modelled top down by its modelled thickness, where both can be modelled; boreholes within
  * `buffer` metres of the line stand as columns at their place along it.
  */
-export function drawnSectionSVG(line, boreholes, { joinBy = 'unit', colour = () => '#ccc', buffer = 25, width = 900, title = '' } = {}) {
+export function drawnSectionSVG(line, boreholes, { joinBy = 'unit', colour = () => '#ccc', buffer = 25, width = 900, title = '', water = null } = {}) {
   const { L, pts } = sampleLine(line);
   if (L < 1) return '';
   const ground = makeTin(boreholes.map((b) => ({ e: b.e, n: b.n, v: b.gl, label: b.label })));
@@ -427,6 +427,7 @@ export function drawnSectionSVG(line, boreholes, { joinBy = 'unit', colour = () 
   const zs = [...gl.filter((v) => !Number.isNaN(v)), ...bands.flatMap((B) => B.vals.filter(Boolean).flat()),
     ...near.flatMap(({ b }) => [b.gl, b.gl - b.end])];
   if (!zs.length) return '';
+  if (water != null && Number.isFinite(water)) zs.push(water);
   const zTop = Math.max(...zs), zBot = Math.min(...zs), zPad = Math.max(0.3, (zTop - zBot) * 0.08);
   const left = 64, right = 24, top = 58, plotW = width - left - right;
   const natural = plotW * (zTop - zBot + 2 * zPad) / L;
@@ -466,6 +467,10 @@ export function drawnSectionSVG(line, boreholes, { joinBy = 'unit', colour = () 
     body += `<g class="bh-col" data-id="${esc(b.id)}" tabindex="0" role="link" aria-label="${esc(b.label)}">${b.units.map((u) => `<rect x="${f1(x)}" y="${f1(Y(b.gl - u.top))}" width="10" height="${f1(Math.max(0.6, Y(b.gl - u.base) - Y(b.gl - u.top)))}" fill="${colour(u.lith)}" stroke="#111" stroke-width=".6"><title>${esc(`${b.label} (${Math.round(off)} m off the line) · ${m2(u.top)}–${m2(u.base)} m · ${[u.lith, u.unit].filter(Boolean).join(' · ')}`)}</title></rect>`).join('')}
       <text x="${f1(X(ch))}" y="${f1(Y(b.gl) - 6)}" text-anchor="middle" font-weight="700" font-size="10">${esc(b.label)}</text></g>`;
   }
+  const runs = []; let cur = [];
+  gl.forEach((v, i) => { if (Number.isNaN(v)) { if (cur.length) runs.push(cur); cur = []; } else cur.push([X(pts[i].ch), v]); });
+  if (cur.length) runs.push(cur);
+  body += waterSVG(water, { x0: left, x1: left + plotW, Y, ground: runs });
   const used = [...new Map(bands.map((B) => [B.U.lith, 1])).keys()];
   const per = Math.max(1, Math.floor(plotW / 150)), ky = top + plotH + 40;
   const key = used.map((l, i) => `<rect x="${left + (i % per) * 150}" y="${ky + Math.floor(i / per) * 18}" width="18" height="12" fill="${colour(l)}" stroke="#222" stroke-width=".5"/><text x="${left + (i % per) * 150 + 24}" y="${ky + Math.floor(i / per) * 18 + 10}">${esc(l)}</text>`).join('');
@@ -614,11 +619,40 @@ export function fenceGLB(scene, boreholes, { colour = () => '#cccccc', joinBy = 
 // ---- The panel ----------------------------------------------------------------------------------
 
 /**
+ * A water level on a 2D section, as SVG: a dashed blue line across the plot, and a pale blue fill where the
+ * ground lies below it (what would be under water). level: m OD. x0, x1: the plot's left and right (px).
+ * Y(z): m OD to px. ground: runs of [x px, z m OD] along the ground surface (a gap starts a new run).
+ */
+export function waterSVG(level, { x0, x1, Y, ground = [] }) {
+  if (level == null || !Number.isFinite(level)) return '';
+  const yl = Y(level);
+  let flood = '';
+  for (const seg of ground) {
+    let run = [];
+    const close = () => {
+      if (run.length > 1) flood += `<path d="M${run.map(([x, z]) => `${f1(x)} ${f1(Y(z))}`).join('L')}L${f1(run[run.length - 1][0])} ${f1(yl)}L${f1(run[0][0])} ${f1(yl)}Z" fill="#2f7fd0" fill-opacity=".28"/>`;
+      run = [];
+    };
+    seg.forEach(([x, z], i) => {
+      if (i) {
+        const [px, pz] = seg[i - 1];
+        if ((pz < level) !== (z < level)) { run.push([px + ((level - pz) / (z - pz)) * (x - px), level]); if (z >= level) close(); }
+      }
+      if (z < level) run.push([x, z]);
+    });
+    close();
+  }
+  return `<g class="water-level">${flood}<path d="M${f1(x0)} ${f1(yl)}H${f1(x1)}" stroke="#1d70b8" stroke-width="1.5" stroke-dasharray="7 4"/>
+    <text x="${f1(x1 - 4)}" y="${f1(yl - 5)}" text-anchor="end" font-size="10" font-weight="700" fill="#1d5fa0" paint-order="stroke" stroke="rgba(255,255,255,.85)" stroke-width="3">▽ Water level ${(+level).toFixed(2)} m OD</text><title>Water level ${(+level).toFixed(2)} m OD</title></g>`;
+}
+
+/**
  * The surface map in $box, with a picker of surfaces, contour interval, drawing a section, and the
  * downloads. boreholes(): the usable boreholes [{id, label, e, n, gl, units, end}]; transects: lines.
- * joinBy(): 'unit' or 'lith'. Returns {draw}.
+ * joinBy(): 'unit' or 'lith'. water(): a water level (m OD) for the drawn section, or null.
+ * Returns {draw, section} (section redraws just the drawn section, e.g. when the water level moves).
  */
-export function surfacePanel($box, { boreholes, transects = [], joinBy = () => 'unit', colour, open, download, name = 'site', buffer = () => 25 }) {
+export function surfacePanel($box, { boreholes, transects = [], joinBy = () => 'unit', colour, open, download, name = 'site', buffer = () => 25, water = () => null }) {
   $box.innerHTML = `
     <div class="row wrap dm-controls sf-controls">
       <label>Surface <select data-sf="surface"></select></label>
@@ -657,7 +691,7 @@ export function surfacePanel($box, { boreholes, transects = [], joinBy = () => '
     for (const k of ['tif', 'geojson']) $box.querySelector(`[data-sf-${k}]`).disabled = !model.tin;
   };
   const renderSection = () => {
-    st.sectionSVG = st.line.length > 1 ? drawnSectionSVG(st.line, bhs, { joinBy: joinBy(), colour, buffer: buffer(), width: Math.max(320, Math.round($box.clientWidth || 900)), title: name }) : '';
+    st.sectionSVG = st.line.length > 1 ? drawnSectionSVG(st.line, bhs, { joinBy: joinBy(), colour, buffer: buffer(), width: Math.max(320, Math.round($box.clientWidth || 900)), title: name, water: water() }) : '';
     $sec.innerHTML = st.sectionSVG;
     $box.querySelector('[data-sf-section-svg]').hidden = !st.sectionSVG;
     $box.querySelector('[data-sf-clear]').hidden = !st.line.length;
@@ -703,5 +737,5 @@ export function surfacePanel($box, { boreholes, transects = [], joinBy = () => '
   $box.querySelector('[data-sf-section-svg]').onclick = () => st.sectionSVG && download(`${safe}_drawn_section.svg`, new Blob([st.sectionSVG], { type: 'image/svg+xml' }));
   let w0 = 0;
   new ResizeObserver(() => { const w = Math.round($box.clientWidth); if (w && Math.abs(w - w0) > 20 && model) { w0 = w; render(); renderSection(); } }).observe($box);
-  return { draw };
+  return { draw, section: () => bhs.length && renderSection() };
 }

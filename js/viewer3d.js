@@ -18,9 +18,10 @@ const niceStep = (range, target) => {
 /**
  * The viewer in $box. scene(): the fence scene (js/boreholes.js fenceScene). joinBy(): 'unit' or 'lith'.
  * colour(lith): its fill. open(id): open a borehole. download(name, blob). name: the site code.
+ * water: {on, level (m OD)}, shared with the 2D sections so they all show the same level; changed in place.
  * Returns {draw} (rebuilds the model from scene()) and {dispose} (frees the WebGL context: call it when the box goes away).
  */
-export function viewer3d($box, { scene, joinBy = () => 'unit', colour = () => '#ccc', open = () => {}, download = () => {}, name = 'site' }) {
+export function viewer3d($box, { scene, joinBy = () => 'unit', colour = () => '#ccc', open = () => {}, download = () => {}, name = 'site', water: W = { on: false, level: null } }) {
   $box.innerHTML = `
     <div class="row wrap dm-controls v3-controls">
       <label>Vertical exaggeration <select data-v3="ve"><option value="0">Auto</option>${VES.map((v) => `<option value="${v}">×${v}</option>`).join('')}</select></label>
@@ -35,7 +36,7 @@ export function viewer3d($box, { scene, joinBy = () => 'unit', colour = () => '#
   const $stage = $box.querySelector('.v3-stage'), $canvas = $box.querySelector('.v3-canvas'), $msg = $box.querySelector('.v3-msg');
   const $north = $box.querySelector('.v3-north'), $toggles = $box.querySelector('.v3-toggles');
   const $ve = $box.querySelector('[data-v3="ve"]'), $water = $box.querySelector('[data-v3="water"]'), $waterOn = $box.querySelector('[data-v3="waterOn"]'), $waterOut = $box.querySelector('.v3-water-out');
-  const state = { hidden: new Set(['ground']), ve: 0, water: null };
+  const state = { hidden: new Set(['ground']), ve: 0 };
   let T = null, renderer, cam, controls, world, labels, model = null, ready = null, frame = 0, watch = null, gone = false;
 
   const render = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (renderer) { renderer.render(world, cam); $north.style.transform = `rotate(${controls.getAzimuthalAngle()}rad)`; } }); };
@@ -179,8 +180,9 @@ export function viewer3d($box, { scene, joinBy = () => 'unit', colour = () => '#
     // the water slider runs from the floor to the highest ground
     const lo = floorZ, hi = x.z1 + 0.2;
     $water.min = String(lo.toFixed(2)); $water.max = String(hi.toFixed(2));
-    if (state.water == null || state.water < lo || state.water > hi) state.water = +(x.z0 + (x.z1 - x.z0) * 0.6).toFixed(2);
-    $water.value = String(state.water);
+    if (W.level == null || W.level < lo || W.level > hi) W.level = +(x.z0 + (x.z1 - x.z0) * 0.6).toFixed(2);
+    $water.value = String(W.level);
+    $waterOn.checked = !!W.on; $water.disabled = !W.on;
     toggles(); apply(); render();
   }
 
@@ -194,9 +196,9 @@ export function viewer3d($box, { scene, joinBy = () => 'unit', colour = () => '#
     const ve = state.ve || model.x.autoVe;
     model.root.scale.y = ve;
     for (const [id, l] of model.layers) l.obj.visible = !state.hidden.has(id);
-    model.water.visible = $waterOn.checked;
-    model.water.position.y = state.water - model.x.cz;
-    $waterOut.textContent = $waterOn.checked ? `${m2(state.water)} m OD` : '';
+    model.water.visible = !!W.on;
+    model.water.position.y = W.level - model.x.cz;
+    $waterOut.textContent = W.on ? `${m2(W.level)} m OD` : '';
     const span = model.x.span, h = span / 28;
     for (const L of model.labelled) {
       const [px, py, pz] = model.P(L.e, L.n, L.z);
@@ -224,10 +226,10 @@ export function viewer3d($box, { scene, joinBy = () => 'unit', colour = () => '#
     e.stopPropagation();
     if (lid) { if (e.target.checked) state.hidden.delete(lid); else state.hidden.add(lid); }
     if (k === 've') { state.ve = Number(e.target.value) || 0; apply(); view(); return; }
-    if (k === 'waterOn') $water.disabled = !e.target.checked;
+    if (k === 'waterOn') { W.on = e.target.checked; $water.disabled = !W.on; }
     apply();
   });
-  $water.addEventListener('input', () => { state.water = Number($water.value); apply(); });
+  $water.addEventListener('input', () => { W.level = Number($water.value); apply(); });
   $box.querySelector('[data-v3-reset]').onclick = () => view();
   $box.querySelector('[data-v3-plan]').onclick = () => view(0, 89.5);
   const safe = String(name).replace(/[^\w-]+/g, '_');
