@@ -292,6 +292,7 @@ main { --side: 290px; --panel: 420px; flex: 1; display: grid; grid-template-colu
 .bh-log { border: 1px solid var(--line); border-radius: 6px; padding: .5rem .75rem; }
 .bh-log-body { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: .75rem; align-items: start; }
 .bh-samples { display: block; }
+.bh-sample-name .bh-warn { color: #b45309; font-weight: 600; }
 .bh-sample-list { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .5rem; }
 .bh-units { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .5rem; }
 .bh-unit { border: 1px solid var(--line); border-radius: 6px; padding: .4rem .5rem; background: var(--card); }

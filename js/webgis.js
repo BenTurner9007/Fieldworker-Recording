@@ -1292,7 +1292,7 @@ function editRecord(r, opts = {}) {
         unitNames: S.records.filter((x) => x.type === r.type).flatMap((x) => (Array.isArray(x.log) ? x.log : []).map((u) => String(u.unit || '').trim())).filter(Boolean),
         get: () => ({ groundLevel: form.elements.groundLevel?.value, finalDepth: form.elements.finalDepth?.value, waterStrike: form.elements.waterStrike?.value, samples: jsonOf(form.elements.samples) }),
       });
-      bh.samplesEditor(form, { log: () => jsonOf(form.elements.log) });
+      bh.samplesEditor(form, { log: () => jsonOf(form.elements.log), taken: bh.sampleNumbersIn(S.records.filter((x) => x.type === r.type), r.id) });
     }
     S.dirty = !!opts.draft;
     form.oninput = form.onchange = () => {

@@ -1959,7 +1959,7 @@ async function viewRecord(pid, type, rid) {
       unitNames: others.flatMap((r) => (Array.isArray(r.log) ? r.log : []).map((u) => String(u.unit || '').trim())).filter(Boolean),
       get: () => ({ groundLevel: field(form, 'groundLevel')?.value, finalDepth: field(form, 'finalDepth')?.value, waterStrike: field(form, 'waterStrike')?.value, samples: jsonOf(field(form, 'samples')) }),
     });
-    bh.samplesEditor(form, { log: () => jsonOf(field(form, 'log')) });
+    bh.samplesEditor(form, { log: () => jsonOf(field(form, 'log')), taken: bh.sampleNumbersIn(others, record?.id) });
   }
 
   // Relationships

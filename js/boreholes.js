@@ -255,13 +255,28 @@ export function logEditor(form, { unitNames = [], get = () => ({}) } = {}) {
 export function samplesFieldHTML(f, value) {
   return `<fieldset class="field wide bh-samples" data-key="${f.key}"><legend>${esc(f.label)}</legend>
     <input type="hidden" id="f-${f.key}" name="${f.key}" value="${esc(JSON.stringify(Array.isArray(value) ? value : []))}">
-    <small class="help">Each sample taken from the borehole, with the depth it came from (m below ground). Leave the base empty for a spot sample. Samples show on the strip log and the deposit model.</small>
+    <small class="help">Each sample taken from the borehole, with the depth it came from (m below ground). Leave the base empty for a spot sample. Sample numbers run on through the whole project (they don't start again at 1 in each borehole). Samples show on the strip log and the deposit model.</small>
     <ol class="bh-sample-list"></ol>
     <button type="button" class="btn" data-bh-sample-add>＋ Add sample</button></fieldset>`;
 }
 
-/** Make the samples field work: one row per sample, kept in the hidden input. log(): the units, to suggest depths. */
-export function samplesEditor(form, { log = () => [] } = {}) {
+/** The sample numbers used on a project's other boreholes: Map of number (no S, lower case) → borehole no. */
+export function sampleNumbersIn(records, exceptId) {
+  const used = new Map();
+  for (const r of records || []) {
+    if (r.id === exceptId || r.deleted) continue;
+    for (const x of Array.isArray(r.samples) ? r.samples : []) {
+      const n = String(x.no ?? '').trim().replace(/^s/i, '').toLowerCase();
+      if (n && !used.has(n)) used.set(n, r.number);
+    }
+  }
+  return used;
+}
+
+/** Make the samples field work: one row per sample, kept in the hidden input. log(): the units, to suggest depths.
+ *  taken: the numbers used on the project's other boreholes (sampleNumbersIn), as sample numbers run on
+ *  through the whole project rather than starting at 1 in each borehole. */
+export function samplesEditor(form, { log = () => [], taken = new Map() } = {}) {
   const box = form.querySelector('.bh-samples');
   if (!box) return;
   const $in = box.querySelector('input[type=hidden]'), $list = box.querySelector('.bh-sample-list');
@@ -270,7 +285,11 @@ export function samplesEditor(form, { log = () => [] } = {}) {
   const save = () => { $in.value = JSON.stringify(list); $in.dispatchEvent(new Event('change', { bubbles: true })); };
   const opt = (v) => `<option value="">Choose…</option>${SAMPLE_TYPES.map((o) => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}${v && !SAMPLE_TYPES.includes(v) ? `<option selected>${esc(v)}</option>` : ''}`;
   const unitAt = (d) => units(log()).find((u) => d != null && d >= u.top && d < u.base);
-  const headText = (x) => { const u = unitAt(num(x.top)); return `<strong>Sample S${esc(x.no || '?')}</strong>${u ? ` <span class="muted">in ${esc(u.unit || u.lith)}</span>` : ''}`; };
+  const usedOn = (x) => taken.get(String(x.no ?? '').trim().replace(/^s/i, '').toLowerCase());
+  const headText = (x) => {
+    const u = unitAt(num(x.top)), on = usedOn(x);
+    return `<strong>Sample S${esc(x.no || '?')}</strong>${u ? ` <span class="muted">in ${esc(u.unit || u.lith)}</span>` : ''}${on != null ? ` <span class="bh-warn">⚠ S${esc(String(x.no).trim().replace(/^s/i, ''))} is already used on BH${esc(String(on).replace(/^bh/i, ''))}</span>` : ''}`;
+  };
   const draw = () => {
     $list.innerHTML = list.map((x, i) => {
       return `<li class="bh-unit bh-sample-row" data-i="${i}">
@@ -307,7 +326,8 @@ export function samplesEditor(form, { log = () => [] } = {}) {
     save(); draw();
   });
   box.querySelector('[data-bh-sample-add]').onclick = () => {
-    const next = Math.max(0, ...list.map((x) => parseInt(String(x.no).replace(/\D/g, ''), 10) || 0)) + 1;
+    // the next number in the whole project (numbers run on from borehole to borehole)
+    const next = Math.max(0, ...[...list.map((x) => x.no), ...taken.keys()].map((n) => parseInt(String(n).replace(/\D/g, ''), 10) || 0)) + 1;
     list.push({ no: String(next), top: '', base: '', type: '', notes: '' });
     save(); draw();
     const li = $list.lastElementChild;
