@@ -318,3 +318,8 @@ main { --side: 290px; --panel: 420px; flex: 1; display: grid; grid-template-colu
 .dm-fence svg { display: block; width: 100%; height: auto; }
 .dm-fence .bh-col { cursor: pointer; }
 .dm-fence .bh-col:hover rect, .dm-fence .bh-col:focus rect { stroke-width: 1.4; }
+.sf-map, .sf-section { background: #fff; border: 1px solid var(--line); border-radius: 6px; margin-top: .5rem; overflow: hidden; touch-action: manipulation; }
+.sf-map svg, .sf-section svg { display: block; width: 100%; height: auto; }
+.sf-map .bh-col, .sf-section .bh-col { cursor: pointer; }
+.sf-map.sf-drawing { cursor: crosshair; outline: 2px solid #c81e1e; }
+.sf-section:empty { display: none; }

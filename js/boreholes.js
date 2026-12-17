@@ -9,6 +9,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
 const m2 = (v) => (v == null ? '' : Number(v).toFixed(2));
 import { fenceView, VES } from './fence3d.js';
+import { surfacePanel, fenceGLB } from './surfaces.js';
 
 // ---- Word lists --------------------------------------------------------------------------
 
@@ -572,22 +573,25 @@ export function depositModelPanel($box, { records, cache, open, download, name =
   const state = { t: transects.find((t) => String(t.fid) === String(first) || t.label === first) || transects[0], joinBy: 'unit', buffer: 25, mode: 'section' };
   $box.innerHTML = `
     <div class="row wrap dm-controls">
-      <label>Show <select data-dm="mode"><option value="section">Section along a transect</option><option value="fence">3D fence diagram (all transects)</option></select></label>
+      <label>Show <select data-dm="mode"><option value="section">Section along a transect</option><option value="fence">3D fence diagram (all transects)</option><option value="surface">Modelled surfaces &amp; contours</option></select></label>
       <label class="dm-2d">Transect <select data-dm="t">${transects.map((t, i) => `<option value="${i}"${t === state.t ? ' selected' : ''}>${esc(t.label)}</option>`).join('')}</select></label>
       <label>Join units by <select data-dm="joinBy"><option value="unit">Unit name</option><option value="lith">Lithology</option></select></label>
       <label>Search width (m) <input data-dm="buffer" type="number" min="1" max="500" step="1" value="25" inputmode="numeric" style="width:5em"></label>
       <label class="dm-3d" hidden>Vertical exaggeration <select data-dm="ve"><option value="0">Auto</option>${VES.map((v) => `<option value="${v}">×${v}</option>`).join('')}</select></label>
       <button type="button" class="btn dm-3d" data-dm-reset hidden>Reset view</button>
       <button type="button" class="btn dm-3d" data-dm-plan hidden>Plan view</button>
-      <button type="button" class="btn" data-dm-svg>⬇ SVG</button>
+      <button type="button" class="btn dm-not-sf" data-dm-svg>⬇ SVG</button>
+      <button type="button" class="btn dm-3d" data-dm-glb hidden>⬇ 3D model (GLB)</button>
     </div>
     <div class="dm-scroll"></div>
     <div class="dm-fence" hidden></div>
+    <div class="dm-surface" hidden></div>
     <p class="muted dm-note"></p>`;
-  const $scroll = $box.querySelector('.dm-scroll'), $note = $box.querySelector('.dm-note'), $fence = $box.querySelector('.dm-fence');
-  let svg = '', fence = null;
+  const $scroll = $box.querySelector('.dm-scroll'), $note = $box.querySelector('.dm-note'), $fence = $box.querySelector('.dm-fence'), $surface = $box.querySelector('.dm-surface');
+  let svg = '', fence = null, surf = null;
   const draw = () => {
     if (state.mode === 'fence') return drawFence();
+    if (state.mode === 'surface') return drawSurface();
     const model = onTransect(state.t, boreholes, { buffer: state.buffer });
     svg = depositModelSVG(state.t, model, { joinBy: state.joinBy, prefix: `dm${state.t.fid ?? 'x'}` }) || '';
     $scroll.innerHTML = svg || `<p class="muted">No borehole on transect ${esc(state.t.label)} can be drawn yet${model.missing.length ? `: ${esc(model.missing.map((m) => `${m.label} (${m.why})`).join(', '))}` : '. None is within the search width of the line, and none names it.'}</p>`;
@@ -606,11 +610,20 @@ export function depositModelPanel($box, { records, cache, open, download, name =
   });
   // The 3D fence diagram: all transects at once, turnable
   const showMode = () => {
-    const f = state.mode === 'fence';
-    $box.querySelectorAll('.dm-2d').forEach((el) => { el.hidden = f; });
+    const f = state.mode === 'fence', sf = state.mode === 'surface';
+    $box.querySelectorAll('.dm-2d').forEach((el) => { el.hidden = f || sf; });
     $box.querySelectorAll('.dm-3d').forEach((el) => { el.hidden = !f; });
-    $scroll.hidden = f; $fence.hidden = !f;
+    $box.querySelectorAll('.dm-not-sf').forEach((el) => { el.hidden = sf; });
+    $scroll.hidden = f || sf; $fence.hidden = !f; $surface.hidden = !sf;
   };
+  // Modelled surfaces: contour maps between the boreholes, and sections drawn anywhere (js/surfaces.js)
+  const usable = () => fenceScene(transects, boreholes, { joinBy: state.joinBy, buffer: state.buffer }).columns;
+  function drawSurface() {
+    if (!surf) surf = surfacePanel($surface, { boreholes: usable, transects, joinBy: () => state.joinBy, buffer: () => state.buffer, colour: (l) => lithOf(l).fill, open, download, name });
+    surf.draw();
+    const m = scene().missing;
+    $note.textContent = `Surfaces are modelled by straight lines between neighbouring boreholes (a TIN), only inside the area the boreholes cover, and fade with distance from the nearest borehole. Units are matched by ${state.joinBy === 'lith' ? 'lithology' : 'unit name'}. Where a unit is missing but a unit below it was reached, its thickness counts as 0. A model is only as good as the spread of boreholes: check it against the logs.${m.length ? ` Not used: ${m.map((x) => `${x.label} (${x.why})`).join(', ')}.` : ''}`;
+  }
   const scene = () => fenceScene(transects, boreholes, { joinBy: state.joinBy, buffer: state.buffer });
   function drawFence() {
     if (!fence) fence = fenceView($fence, { scene, colour: (l) => lithOf(l).fill, open, title: `${name}: 3D fence diagram` });
@@ -619,6 +632,10 @@ export function depositModelPanel($box, { records, cache, open, download, name =
     $note.textContent = `Drag to turn it, scroll or pinch to zoom (arrow keys also turn it). Tap a borehole to open its log. Panels join the same ${state.joinBy === 'lith' ? 'lithology' : 'unit name'} in neighbouring boreholes on a transect; nothing is drawn between transects.${m.length ? ` Not drawn: ${m.map((x) => `${x.label} (${x.why})`).join(', ')}.` : ''}`;
     $box.querySelector('[data-dm-svg]').disabled = false;
   }
+  $box.querySelector('[data-dm-glb]').onclick = () => {
+    const sc = scene();
+    if (sc.columns.length) download(`${String(name).replace(/[^\w-]+/g, '_')}_borehole_model.glb`, fenceGLB(sc, sc.columns, { colour: (l) => lithOf(l).fill, joinBy: state.joinBy, ve: Number($box.querySelector('[data-dm="ve"]').value) || 0, site: name }));
+  };
   $box.querySelector('[data-dm-reset]').onclick = () => fence?.reset();
   $box.querySelector('[data-dm-plan]').onclick = () => fence?.plan();
   $box.querySelector('[data-dm-svg]').onclick = () => (state.mode === 'fence'
