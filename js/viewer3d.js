@@ -18,7 +18,7 @@ const niceStep = (range, target) => {
 /**
  * The viewer in $box. scene(): the fence scene (js/boreholes.js fenceScene). joinBy(): 'unit' or 'lith'.
  * colour(lith): its fill. open(id): open a borehole. download(name, blob). name: the site code.
- * Returns {draw} (rebuilds the model from scene()).
+ * Returns {draw} (rebuilds the model from scene()) and {dispose} (frees the WebGL context: call it when the box goes away).
  */
 export function viewer3d($box, { scene, joinBy = () => 'unit', colour = () => '#ccc', open = () => {}, download = () => {}, name = 'site' }) {
   $box.innerHTML = `
@@ -30,13 +30,13 @@ export function viewer3d($box, { scene, joinBy = () => 'unit', colour = () => '#
       <button type="button" class="btn" data-v3-png>⬇ Image (PNG)</button>
       <button type="button" class="btn" data-v3-glb>⬇ 3D model (GLB)</button>
     </div>
-    <details class="v3-layers" open><summary>Layers</summary><div class="v3-toggles"></div></details>
+    <details class="v3-layers"${window.matchMedia?.('(max-width: 640px)').matches ? '' : ' open'}><summary>Layers</summary><div class="v3-toggles"></div></details>
     <div class="v3-stage"><div class="v3-canvas"></div><div class="v3-north" aria-hidden="true"><span>N</span>▲</div><p class="v3-msg muted">Loading the 3D viewer…</p></div>`;
   const $stage = $box.querySelector('.v3-stage'), $canvas = $box.querySelector('.v3-canvas'), $msg = $box.querySelector('.v3-msg');
   const $north = $box.querySelector('.v3-north'), $toggles = $box.querySelector('.v3-toggles');
   const $ve = $box.querySelector('[data-v3="ve"]'), $water = $box.querySelector('[data-v3="water"]'), $waterOn = $box.querySelector('[data-v3="waterOn"]'), $waterOut = $box.querySelector('.v3-water-out');
   const state = { hidden: new Set(['ground']), ve: 0, water: null };
-  let T = null, renderer, cam, controls, world, labels, model = null, ready = null, frame = 0;
+  let T = null, renderer, cam, controls, world, labels, model = null, ready = null, frame = 0, watch = null, gone = false;
 
   const render = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (renderer) { renderer.render(world, cam); $north.style.transform = `rotate(${controls.getAzimuthalAngle()}rad)`; } }); };
 
@@ -67,7 +67,8 @@ export function viewer3d($box, { scene, joinBy = () => 'unit', colour = () => '#
       const hit = ray.intersectObjects(model.layers.get('boreholes').obj.children, false)[0];
       if (hit?.object.userData.id) open(hit.object.userData.id);
     });
-    new ResizeObserver(size).observe($stage);
+    if (gone) { renderer.dispose(); renderer = null; return false; }
+    watch = new ResizeObserver(size); watch.observe($stage);
     size();
     $msg.hidden = true;
     return true;
@@ -240,6 +241,14 @@ export function viewer3d($box, { scene, joinBy = () => 'unit', colour = () => '#
       const first = !model;
       build();
       if (first) view();
+    },
+    dispose() {
+      gone = true;
+      watch?.disconnect();
+      if (frame) cancelAnimationFrame(frame);
+      controls?.dispose();
+      world?.traverse((o) => { o.geometry?.dispose(); [].concat(o.material || []).forEach((m) => { m.map?.dispose(); m.dispose(); }); });
+      renderer?.dispose(); renderer?.forceContextLoss(); renderer = null;
     },
   };
 }

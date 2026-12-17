@@ -928,7 +928,7 @@ async function showSummary() {
         ${latest ? `<dt>Last updated</dt><dd>${esc(whenText(latest))}</dd>` : ''}
       </dl>
       ${progress}
-      ${bh.transectsIn({ layers: S.layers }).length ? '<p><button class="btn" id="dm-all">Borehole deposit models</button></p>' : ''}
+      ${bh.transectsIn({ layers: S.layers }).length ? '<p class="row wrap"><button class="btn" id="dm-all">Borehole deposit models</button><button class="btn" id="dm-3d">3D model</button></p>' : ''}
       <h3>Records</h3>
       ${counts.size ? `<ul class="counts">${[...counts].filter(([t]) => TYPES[t]).sort((a, b) => b[1] - a[1]).map(([t, n]) => `
         <li><button class="link" data-reg="${esc(t)}">${esc(TYPES[t].plural)}</button><span>${n}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing recorded yet.</p>'}
@@ -938,10 +938,12 @@ async function showSummary() {
     </div>`;
   panel().querySelectorAll('[data-reg]').forEach((b) => (b.onclick = () => { showTab('records'); $('reg').value = b.dataset.reg; drawRegister(); }));
   if ($('dm-all')) $('dm-all').onclick = () => depositDialog();
+  if ($('dm-3d')) $('dm-3d').onclick = () => depositDialog(null, 'viewer');
 }
 
-/** The deposit model of a borehole transect (js/boreholes.js), in a dialog. transect: its fid or name. */
-function depositDialog(transect = null) {
+/** The deposit model of a borehole transect (js/boreholes.js), in a dialog. transect: its fid or name.
+ *  mode: what to show first (section | fence | surface | viewer, the 3D viewer). */
+function depositDialog(transect = null, mode = 'section') {
   const dlg = $('dlg');
   dlg.innerHTML = `<form method="dialog" class="dlg-body dm-dlg">
       <h2>Deposit models: ${esc(S.project.name || S.project.siteCode)}</h2>
@@ -949,11 +951,12 @@ function depositDialog(transect = null) {
       <p class="muted small">Positions and ground levels come from the <strong>boreholes</strong> survey layer (else the level typed on the log); the lines from <strong>borehole_transects</strong>.</p>
       <div class="actions"><button class="btn">Close</button></div>
     </form>`;
-  bh.depositModelPanel(dlg.querySelector('.dm-body'), {
-    records: S.records, cache: { layers: S.layers }, name: S.project.siteCode, transect,
+  const panel = bh.depositModelPanel(dlg.querySelector('.dm-body'), {
+    records: S.records, cache: { layers: S.layers }, name: S.project.siteCode, transect, mode,
     open: (id) => { dlg.close(); openRecord(id); },
     download: (name, svg) => download(name, svg, 'image/svg+xml'),
   });
+  dlg.addEventListener('close', () => panel?.dispose(), { once: true }); // free the 3D viewer's graphics
   dlg.showModal();
 }
 
@@ -1066,7 +1069,7 @@ async function openRecord(id, zoom = true) {
         <button class="link" id="back">← Project summary</button>
         <span class="spacer"></span>
         ${shapes.length || posOf(r) ? '<button class="btn" id="zoom">Show on map</button>' : ''}
-        ${r.type === 'borehole' && bh.transectsIn({ layers: S.layers }).length ? '<button class="btn" id="dm">Deposit model</button>' : ''}
+        ${r.type === 'borehole' && bh.transectsIn({ layers: S.layers }).length ? '<button class="btn" id="dm">Deposit model</button><button class="btn" id="dm-3d">3D model</button>' : ''}
         ${editable ? '<button class="btn primary" id="edit">Edit</button>' : ''}
       </div>
       <p class="kicker">${esc(def.label)}</p>
@@ -1087,6 +1090,7 @@ async function openRecord(id, zoom = true) {
   $('back').onclick = showSummary;
   if ($('zoom')) $('zoom').onclick = () => zoomToRecord(r, shapes);
   if ($('dm')) $('dm').onclick = () => depositDialog(r.transect || null);
+  if ($('dm-3d')) $('dm-3d').onclick = () => depositDialog(r.transect || null, 'viewer');
   if ($('edit')) $('edit').onclick = () => editRecord(r);
   // A "to finish" item opens the edit form at its box
   panel().querySelectorAll('[data-jump]').forEach((b) => (b.onclick = () => {
@@ -1170,7 +1174,7 @@ async function openShape(name, i) {
       <div class="sheet-top">
         <button class="link" id="back">← Project summary</button><span class="spacer"></span>
         <button class="btn" id="zoom">Show on map</button>
-        ${name === 'borehole_transects' || name === 'boreholes' ? '<button class="btn" id="dm">Deposit model</button>' : ''}
+        ${name === 'borehole_transects' || name === 'boreholes' ? '<button class="btn" id="dm">Deposit model</button><button class="btn" id="dm-3d">3D model</button>' : ''}
         ${editable ? '<button class="btn primary" id="edit">Edit details</button>' : ''}
       </div>
       <p class="kicker">${esc(layerTitle(name))}</p>
@@ -1188,6 +1192,7 @@ async function openShape(name, i) {
   $('back').onclick = showSummary;
   $('zoom').onclick = () => highlightGeom([f.geom]);
   if ($('dm')) $('dm').onclick = () => depositDialog(name === 'borehole_transects' ? props.fid : null);
+  if ($('dm-3d')) $('dm-3d').onclick = () => depositDialog(name === 'borehole_transects' ? props.fid : null, 'viewer');
   if ($('edit')) $('edit').onclick = () => editShape(name, i);
   highlightGeom([f.geom]);
 }

@@ -338,3 +338,7 @@ main { --side: 290px; --panel: 420px; flex: 1; display: grid; grid-template-colu
 .v3-toggles { display: flex; flex-wrap: wrap; gap: .25rem 1rem; padding: .35rem 0; }
 .v3-toggle { display: flex; align-items: center; gap: .35rem; font-size: .9rem; }
 .v3-toggle i { width: 14px; height: 10px; border: 1px solid #333; display: inline-block; }
+/* inside the web map's dialogs, whose labels and inputs are styled for forms */
+.dlg .v3-toggle, .dlg .v3-water span { display: flex; align-items: center; gap: .35rem; font-weight: 400; font-size: .9rem; }
+.dlg .v3-toggle input, .dlg .v3-water input { width: auto; padding: 0; border: 0; }
+.dlg .v3-water input[type="range"] { width: 100%; }

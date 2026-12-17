@@ -561,17 +561,19 @@ export function depositModelSVG(transect, model, { joinBy = 'unit', prefix = 'dm
  * Fill $box with a transect picker, options and the deposit model.
  * records: the project's records. cache: its GIS layers ({layers:{…}}). open(id): open a borehole record.
  * download(name, svgText): save the drawing. name: the file name start (e.g. the site code).
+ * transect: the transect to show first (fid or name). mode: what to show first: section | fence | surface | viewer.
+ * Returns {dispose}: frees the 3D viewer's WebGL context; call it when the panel goes away.
  */
-export function depositModelPanel($box, { records, cache, open, download, name = 'site', transect: first = null } = {}) {
+export function depositModelPanel($box, { records, cache, open, download, name = 'site', transect: first = null, mode = 'section' } = {}) {
   const transects = transectsIn(cache);
   const boreholes = boreholesWithSurvey(records, cache);
   if (!transects.length) {
     $box.innerHTML = `<p class="muted">No transects drawn yet. Draw each transect as a line in the <strong>borehole_transects</strong> layer in QGIS or QField
       (give it a <em>transect_no</em> such as “T1”), then refresh the site’s layers. Boreholes within 25 m of the line, or with the transect named on their record, are drawn on it.</p>
       ${boreholes.length ? `<p class="muted">${boreholes.filter((b) => b.onSurvey).length} of ${boreholes.length} boreholes have a survey point.</p>` : ''}`;
-    return;
+    return { dispose() {} };
   }
-  const state = { t: transects.find((t) => String(t.fid) === String(first) || t.label === first) || transects[0], joinBy: 'unit', buffer: 25, mode: 'section' };
+  const state = { t: transects.find((t) => String(t.fid) === String(first) || t.label === first) || transects[0], joinBy: 'unit', buffer: 25, mode: ['section', 'fence', 'surface', 'viewer'].includes(mode) ? mode : 'section' };
   $box.innerHTML = `
     <div class="row wrap dm-controls">
       <label>Show <select data-dm="mode"><option value="section">Section along a transect</option><option value="fence">3D fence diagram (all transects)</option><option value="surface">Modelled surfaces &amp; contours</option><option value="viewer">3D model with surfaces (3D viewer)</option></select></label>
@@ -654,5 +656,8 @@ export function depositModelPanel($box, { records, cache, open, download, name =
   const go = (e) => { const g = e.target.closest('.bh-col'); if (g) open(g.dataset.id); };
   $scroll.addEventListener('click', go);
   $scroll.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(e); });
+  $box.querySelector('[data-dm="mode"]').value = state.mode;
+  showMode();
   draw();
+  return { dispose: () => v3?.dispose() };
 }
