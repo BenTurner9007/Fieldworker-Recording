@@ -839,3 +839,48 @@ details.sect, .form fieldset.panel { scroll-margin-top: calc(118px + env(safe-ar
 .combo-opt.cur span { font-weight: 700; }
 .combo-opt[aria-selected="true"], .combo-opt:hover { background: color-mix(in srgb, var(--brand) 12%, var(--surface)); }
 .vocab-note .vocab-use { background: none; border: 1px solid var(--brand); color: var(--brand); border-radius: 6px; padding: .15rem .55rem; margin-left: .3rem; font: inherit; min-height: 32px; cursor: pointer; }
+
+/* ---- Experience points and daily quests (js/xp.js) ---- */
+.xp-card { padding: .6rem .9rem; }
+.xp-card > summary { display: flex; align-items: center; gap: .75rem; cursor: pointer; list-style: none; }
+.xp-card > summary::-webkit-details-marker { display: none; }
+.xp-badge { flex: none; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border-radius: 50%;
+  background: var(--brand); color: var(--brand-text, #fff); font-weight: 800; font-size: 1.15rem; box-shadow: inset 0 0 0 3px var(--accent); }
+.xp-who { display: grid; gap: .2rem; flex: 1; min-width: 0; }
+.xp-who small, .xp-quests small { color: var(--muted); font-size: .82rem; }
+.xp-bar { display: block; height: .55rem; border-radius: 99px; background: var(--line); overflow: hidden; }
+.xp-bar i { display: block; height: 100%; background: var(--brand); border-radius: inherit; transition: width .4s ease; }
+.xp-bar.thin { height: .3rem; margin-top: .2rem; }
+.xp-head { font-size: .95rem; margin: .8rem 0 .3rem; }
+.xp-quests { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.xp-quests li { display: grid; grid-template-columns: 1.4rem 1fr; gap: .4rem; align-items: start; }
+.xp-quests li > span:last-child { display: grid; }
+.xp-quests .xp-tick { font-weight: 800; color: var(--muted); text-align: center; }
+.xp-quests li.done .xp-tick { color: var(--ok, #1e7b4f); }
+.xp-quests li.done > span:last-child { opacity: .75; }
+.xp-how { margin-top: .6rem; font-size: .9rem; }
+.xp-how summary { cursor: pointer; color: var(--brand); font-weight: 600; }
+.xp-how ul { margin: .4rem 0; padding-left: 1.2rem; }
+.xp-pop { position: fixed; left: 50%; bottom: calc(185px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 101;
+  display: grid; gap: .2rem; text-align: center; pointer-events: none; max-width: calc(100% - 32px);
+  padding: .45rem 1rem; border-radius: 99px; background: var(--brand); color: var(--brand-text, #fff);
+  box-shadow: 0 6px 20px rgb(0 0 0 / .25); animation: xp-rise .35s ease-out; }
+.xp-pop span { font-size: .85rem; font-weight: 600; }
+@keyframes xp-rise { from { opacity: 0; transform: translate(-50%, 16px) scale(.9); } }
+.lvl-up { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: rgb(0 0 0 / .45); padding: 1rem; }
+.lvl-card { position: relative; overflow: hidden; display: grid; justify-items: center; gap: .3rem; padding: 1.6rem 2rem 1.3rem;
+  border-radius: 18px; background: var(--surface); color: var(--text); text-align: center; min-width: min(20rem, 90vw);
+  box-shadow: 0 16px 50px rgb(0 0 0 / .35); animation: lvl-in .45s cubic-bezier(.2, 1.4, .4, 1); }
+.lvl-card small { text-transform: uppercase; letter-spacing: .12em; font-weight: 700; color: var(--brand); }
+.lvl-card b { display: grid; place-items: center; width: 4.5rem; height: 4.5rem; border-radius: 50%; font-size: 2rem;
+  background: var(--brand); color: var(--brand-text, #fff); box-shadow: inset 0 0 0 4px var(--accent); }
+.lvl-card strong { font-size: 1.25rem; margin-bottom: .6rem; }
+.confetti { position: absolute; inset: 0; pointer-events: none; }
+.confetti i { position: absolute; top: -10px; left: calc(var(--i) * 4.2%); width: 7px; height: 12px; border-radius: 2px;
+  background: hsl(calc(var(--i) * 47deg) 75% 55%); animation: fall 1.8s calc(var(--i) * 45ms) ease-in forwards; }
+@keyframes fall { to { transform: translateY(320px) rotate(calc(var(--i) * 70deg)); opacity: 0; } }
+@keyframes lvl-in { from { transform: scale(.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .xp-pop, .lvl-card { animation: none; }
+  .confetti { display: none; }
+}

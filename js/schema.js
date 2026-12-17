@@ -680,6 +680,7 @@ export const PROJECT_FIELDS = [
     hint: 'Check what your archive accepts' },
   { key: 'archive', label: 'Archive / repository', type: 'text', hint: 'e.g. Archaeology Data Service, or the county museum' },
   { key: 'accession', label: 'Archive accession no.', type: 'text' },
+  { key: 'gamify', label: 'Experience points and daily quests for this project: XP, levels and three random recording quests a day, for everyone recording on it', type: 'checkbox', wide: true },
 ];
 
 /** How a record is named on screen: "SF12", "Context 1001 · Pottery"… */
