@@ -34,7 +34,10 @@ export function flatten(record, type, walks = {}) {
       const t = record[f.key];
       Object.assign(row, { length_m: Math.round(walkMetres(t)), sections: (t?.segs || []).filter((s) => s.length > 1).length, look_width_m: t?.lookWidth ?? '' });
     } else if (f.key === 'walkId') row.walk = walks[record.walkId] || '';
-    else if (f.type === 'boreholeLog') { // one unit per part: "0.00–0.30 m Topsoil (Topsoil): dark brown silty loam"
+    else if (f.type === 'boreholeSamples') { // "S1 1.20–1.30 m Pollen; S2 2.05 m Radiocarbon dating"
+      const m = (v) => (v === '' || v == null || isNaN(Number(v)) ? '' : Number(v).toFixed(2));
+      row[f.key] = (Array.isArray(record[f.key]) ? record[f.key] : []).map((x) => `S${x.no ?? ''} ${m(x.top)}${m(x.base) && m(x.base) !== m(x.top) ? `–${m(x.base)}` : ''} m ${x.type || ''}${x.notes ? ` (${x.notes})` : ''}`.trim()).join('; ');
+    } else if (f.type === 'boreholeLog') { // one unit per part: "0.00–0.30 m Topsoil (Topsoil): dark brown silty loam"
       const m = (v) => (v === '' || v == null || isNaN(Number(v)) ? '?' : Number(v).toFixed(2));
       row[f.key] = (Array.isArray(record[f.key]) ? record[f.key] : []).map((u) => `${m(u.top)}–${m(u.base)} m ${u.lith || ''}${u.unit ? ` (${u.unit})` : ''}${u.desc ? `: ${u.desc}` : ''}`.trim()).join('; ');
     }

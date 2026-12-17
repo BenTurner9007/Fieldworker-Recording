@@ -103,6 +103,8 @@ function fieldHTML(f, value, record = {}) {
         <p class="track-sum">${esc(walk.trackSummary(value))}</p></div>`;
     case 'boreholeLog': // a borehole's units, top down: js/boreholes.js
       return bh.logFieldHTML(f, value);
+    case 'boreholeSamples': // the samples taken from it, with depths
+      return bh.samplesFieldHTML(f, value);
     case 'staff': // list of people on site: drawn and kept in step by staffList()
       return `<fieldset class="field wide staff-field" data-key="${f.key}"><legend>${esc(f.label)}</legend>
         <input type="hidden" id="${id}" name="${f.key}" value="${esc(JSON.stringify(value || []))}">
@@ -215,12 +217,13 @@ document.addEventListener('change', (e) => {
 
 // Look inputs up by name (form.elements["length"] would return the element count!)
 const field = (form, name) => form.querySelector(`[name="${name}"]`);
+const jsonOf = (el) => { try { return JSON.parse(el?.value || '[]'); } catch { return []; } };
 
 function readForm(form, fields, target) {
   for (const f of fields) {
     const el = field(form, f.key);
     if (!el) continue;
-    if (f.type === 'staff' || f.type === 'boreholeLog') { try { target[f.key] = JSON.parse(el.value || '[]'); } catch { target[f.key] = []; } }
+    if (f.type === 'staff' || f.type === 'boreholeLog' || f.type === 'boreholeSamples') { try { target[f.key] = JSON.parse(el.value || '[]'); } catch { target[f.key] = []; } }
     else if (f.type === 'gps') { try { target[f.key] = el.value ? JSON.parse(el.value) : null; } catch { /* keep what was there */ } }
     else if (f.type === 'sketch') { try { target[f.key] = el.value ? JSON.parse(el.value) : null; } catch { /* keep what was there */ } }
     else if (f.type === 'tags') target[f.key] = [...form.querySelectorAll(`[name="${f.key}"]:checked`)].map((c) => c.value);
@@ -1954,8 +1957,9 @@ async function viewRecord(pid, type, rid) {
     const others = await db.records(pid, type);
     bh.logEditor(form, {
       unitNames: others.flatMap((r) => (Array.isArray(r.log) ? r.log : []).map((u) => String(u.unit || '').trim())).filter(Boolean),
-      get: () => ({ groundLevel: field(form, 'groundLevel')?.value, finalDepth: field(form, 'finalDepth')?.value, waterStrike: field(form, 'waterStrike')?.value }),
+      get: () => ({ groundLevel: field(form, 'groundLevel')?.value, finalDepth: field(form, 'finalDepth')?.value, waterStrike: field(form, 'waterStrike')?.value, samples: jsonOf(field(form, 'samples')) }),
     });
+    bh.samplesEditor(form, { log: () => jsonOf(field(form, 'log')) });
   }
 
   // Relationships

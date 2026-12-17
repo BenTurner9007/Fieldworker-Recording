@@ -76,7 +76,7 @@ words the recorder typed. The words are always kept as they were written.
 | Period | The period name | `period_start_year`, `period_end_year` columns (BC as negative years) | `fw_find_periods` |
 | Monument type | A FISH Monument Types term | `monumentType_fish_uri` column | `fw_context_research` |
 | Key observations | A tick list (burnt, waterlogged, truncated, redeposited…) | `data/context_observations.csv` (one row per tick) | `fw_context_observations` |
-| Borehole log | One entry per unit: top and base (m below ground), lithology, unit name, description, Munsell, lower contact, samples | The `log` column of the borehole register (one part per unit) | `fw_borehole_units` (one row per unit, tops and bases also in m OD) |
+| Borehole log | One entry per unit: top and base (m below ground), lithology, unit name, description, Munsell, lower contact; and a list of samples (number, type, top, base) | The `log` column of the borehole register (one part per unit) | `fw_borehole_units` (one row per unit) and `fw_borehole_samples` (one row per sample), with depths also in m OD |
 
 `fw_vocab_terms` lists every word list term with its thesaurus URI, so any of these can be joined to the
 thesauri in SQL. After running `fish-import.py`, run `node tools/make-research-sql.mjs` and re-apply

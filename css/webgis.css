@@ -291,6 +291,8 @@ main { --side: 290px; --panel: 420px; flex: 1; display: grid; grid-template-colu
 .bh-table td, .bh-table th { font-size: .8rem; vertical-align: top; }
 .bh-log { border: 1px solid var(--line); border-radius: 6px; padding: .5rem .75rem; }
 .bh-log-body { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: .75rem; align-items: start; }
+.bh-samples { display: block; }
+.bh-sample-list { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .5rem; }
 .bh-units { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .5rem; }
 .bh-unit { border: 1px solid var(--line); border-radius: 6px; padding: .4rem .5rem; background: var(--card); }
 .bh-unit-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .3rem; }

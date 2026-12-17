@@ -352,6 +352,7 @@ export const TYPES = {
       { key: 'waterStrike', label: 'Groundwater struck at (m below ground)', type: 'number' },
       { key: 'waterRest', label: 'Groundwater after 20 minutes (m below ground)', type: 'number' },
       { key: 'log', label: 'Borehole log', type: 'boreholeLog', section: 'Log', sectionOpen: true },
+      { key: 'samples', label: 'Samples', type: 'boreholeSamples' },
       { key: 'notes', label: 'Notes', type: 'textarea', wide: true, section: 'Notes', hint: 'e.g. backfilled with arisings; turf replaced' },
     ],
   },

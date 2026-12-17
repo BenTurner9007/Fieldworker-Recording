@@ -9,6 +9,7 @@
 --                             transect_no. The app and the web map draw a deposit model along each one.
 --   public.fw_boreholes       the app's export views (team members, like the other fw_ views): one row
 --   public.fw_borehole_units  per borehole, and one row per unit of each borehole log (depths and m OD)
+--   public.fw_borehole_samples  one row per sample taken from a borehole (depths and m OD, and the unit it came from)
 --   gis.boreholes_linked      each surveyed borehole with its log from the app, for QGIS
 --   default QGIS styles for the layers
 -- The borehole logs themselves are recorded in the app (register: Boreholes, project type
@@ -121,7 +122,8 @@ select
   coalesce(s.easting, nullif(r.data -> 'location' ->> 'easting', '')::float8) as easting,
   coalesce(s.northing, nullif(r.data -> 'location' ->> 'northing', '')::float8) as northing,
   s.geom is not null as on_survey,
-  r.updated_by, r.updated_at
+  r.updated_by, r.updated_at,
+  jsonb_array_length(case when jsonb_typeof(r.data -> 'samples') = 'array' then r.data -> 'samples' else '[]' end) as samples
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
 left join lateral public.fw_borehole_survey(p.site_code, r.number) s on true
@@ -150,6 +152,32 @@ join public.fw_records r on r.id = b.id
 cross join lateral jsonb_array_elements(case when jsonb_typeof(r.data -> 'log') = 'array' then r.data -> 'log' else '[]' end) with ordinality u(v, n);
 grant select on public.fw_borehole_units to authenticated;
 
+-- One row per sample (data.samples: [{no, top, base, type, notes}]), with the unit it came from
+create or replace view public.fw_borehole_samples with (security_invoker = true) as
+select
+  b.id as borehole_id,
+  b.site_code,
+  b.borehole_no,
+  b.transect_no,
+  'S' || regexp_replace(coalesce(nullif(x.v ->> 'no', ''), x.n::text), '^[Ss]', '') as sample_no,
+  b.borehole_no || '/S' || regexp_replace(coalesce(nullif(x.v ->> 'no', ''), x.n::text), '^[Ss]', '') as sample_ref,
+  nullif(x.v ->> 'type', '') as sample_type,
+  nullif(x.v ->> 'top', '')::numeric as top_m,
+  coalesce(nullif(x.v ->> 'base', ''), nullif(x.v ->> 'top', ''))::numeric as base_m,
+  round((b.ground_level_m_od - nullif(x.v ->> 'top', '')::float8)::numeric, 3) as top_m_od,
+  round((b.ground_level_m_od - coalesce(nullif(x.v ->> 'base', ''), nullif(x.v ->> 'top', ''))::float8)::numeric, 3) as base_m_od,
+  (select coalesce(nullif(u ->> 'unit', ''), nullif(u ->> 'lith', ''))
+     from jsonb_array_elements(case when jsonb_typeof(r.data -> 'log') = 'array' then r.data -> 'log' else '[]' end) u
+    where nullif(u ->> 'top', '')::float8 <= nullif(x.v ->> 'top', '')::float8
+      and nullif(u ->> 'base', '')::float8 > nullif(x.v ->> 'top', '')::float8
+    limit 1) as from_unit,
+  nullif(x.v ->> 'notes', '') as notes,
+  b.easting, b.northing
+from public.fw_boreholes b
+join public.fw_records r on r.id = b.id
+cross join lateral jsonb_array_elements(case when jsonb_typeof(r.data -> 'samples') = 'array' then r.data -> 'samples' else '[]' end) with ordinality x(v, n);
+grant select on public.fw_borehole_samples to authenticated;
+
 -- ---- QGIS: each surveyed borehole with its log (owner's rights, like the *_linked views) ----
 create or replace view gis.boreholes_linked as
 select
@@ -164,7 +192,9 @@ select
             coalesce(nullif(u ->> 'unit', ''), u ->> 'lith', '')), '; ' order by n)
      from jsonb_array_elements(case when jsonb_typeof(r.data -> 'log') = 'array' then r.data -> 'log' else '[]' end) with ordinality x(u, n)) as log_summary,
   r.id is not null as logged_in_app,
-  b.geom
+  b.geom,
+  (select string_agg(format('S%s %s m %s', x ->> 'no', x ->> 'top', coalesce(x ->> 'type', '')), '; ' order by n)
+     from jsonb_array_elements(case when jsonb_typeof(r.data -> 'samples') = 'array' then r.data -> 'samples' else '[]' end) with ordinality y(x, n)) as samples_summary
 from gis.boreholes b
 left join public.fw_projects p on p.site_code = b.site_code and not p.deleted
 left join public.fw_records r on r.project_id = p.id and r.type = 'borehole' and not r.deleted

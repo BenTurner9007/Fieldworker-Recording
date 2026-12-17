@@ -16,6 +16,10 @@ export const METHODS = ['Hand auger (Dutch / Edelman)', 'Gouge auger', 'Russian 
 export const TERMINATIONS = ['Target depth reached', 'Refusal (stones / hard ground)', 'Bedrock reached', 'Hole collapsed',
   'Groundwater', 'Services / obstruction', 'Other'];
 export const CONTACTS = ['Sharp', 'Clear', 'Gradual', 'Diffuse', 'Not seen'];
+// What a sample from a borehole is for
+export const SAMPLE_TYPES = ['Pollen', 'Diatoms', 'Foraminifera / ostracods', 'Plant macrofossils', 'Insects', 'Molluscs',
+  'Radiocarbon dating', 'OSL dating', 'Tephra', 'Micromorphology', 'Particle size', 'Loss on ignition / organic content',
+  'Magnetic susceptibility', 'Geochemistry (XRF)', 'Bulk', 'Whole core (archived)', 'Other'];
 
 // Lithologies, with a colour and a fill pattern in the usual geological style: dots for sand,
 // pebbles for gravel, lines for clay, short dashes for peat and organic deposits, bricks for rock
@@ -62,6 +66,15 @@ export function units(log) {
     .filter((u) => u.top != null && u.base != null && u.base > u.top)
     .sort((a, b) => a.top - b.top);
 }
+/** The samples of a borehole with usable depths, top to bottom: [{no, top, base, type, notes}] */
+export function samples(list) {
+  return (Array.isArray(list) ? list : [])
+    .map((x) => ({ ...x, top: num(x.top), base: num(x.base) ?? num(x.top) }))
+    .filter((x) => x.top != null)
+    .sort((a, b) => a.top - b.top);
+}
+const sampleName = (x, i) => (String(x.no ?? '').trim() ? `S${String(x.no).trim().replace(/^s/i, '')}` : `sample ${i + 1}`);
+const sampleText = (x) => `${sampleName(x)} ${m2(x.top)}${x.base > x.top ? `–${m2(x.base)}` : ''} m${x.type ? ` (${x.type.toLowerCase()})` : ''}`;
 const bottomOf = (r) => Math.max(num(r.finalDepth) ?? 0, ...units(r.log).map((u) => u.base), 0);
 
 /** The borehole's To-finish list (the record's `check`). */
@@ -87,14 +100,26 @@ export function logIssues(r) {
   if (num(r.finalDepth) == null) out.push({ text: 'Final depth not recorded', short: 'final depth', key: 'finalDepth' });
   else if (us.length && num(r.finalDepth) < us[us.length - 1].base - 0.005) out.push({ text: 'The final depth is less than the base of the last unit', short: 'final depth', key: 'finalDepth' });
   if (!r.termination) out.push({ text: 'Why did it stop? (termination)', short: 'termination', key: 'termination' });
+  const deepest = Math.max(num(r.finalDepth) ?? 0, ...us.map((u) => u.base), 0);
+  (Array.isArray(r.samples) ? r.samples : []).forEach((x, i) => {
+    const t = num(x.top), b = num(x.base), name = sampleName(x, i);
+    if (t == null) out.push({ text: `${name} needs a depth`, short: 'sample depth', key: 'samples' });
+    else if (b != null && b < t) out.push({ text: `${name}: the base must be deeper than the top`, short: 'sample depth', key: 'samples' });
+    else if (deepest && (b ?? t) > deepest + 0.005) out.push({ text: `${name} is deeper than the borehole`, short: 'sample depth', key: 'samples' });
+    if (!x.type) out.push({ text: `${name}: what is it for? (sample type)`, short: 'sample type', key: 'samples' });
+  });
+  const nos = (Array.isArray(r.samples) ? r.samples : []).map((x) => String(x.no ?? '').trim().toLowerCase()).filter(Boolean);
+  const twice = [...new Set(nos.filter((n, i) => nos.indexOf(n) !== i))];
+  if (twice.length) out.push({ text: `Sample number used twice: S${twice.join(', S')}`, short: 'sample numbers', key: 'samples' });
   return out;
 }
 
 /** One line for the register list, e.g. "Window sampler — 4.20 m — 6 units". */
 export function logSummary(r) {
   const n = units(r.log).length;
+  const ns = Array.isArray(r.samples) ? r.samples.length : 0;
   return [r.method, num(r.finalDepth) != null && `${m2(r.finalDepth)} m deep`, n && `${n} unit${n === 1 ? '' : 's'}`,
-    num(r.waterStrike) != null && `water at ${m2(r.waterStrike)} m`].filter(Boolean).join(' — ');
+    ns && `${ns} sample${ns === 1 ? '' : 's'}`, num(r.waterStrike) != null && `water at ${m2(r.waterStrike)} m`].filter(Boolean).join(' — ');
 }
 
 /** A strip log: the units as a column, depth below ground down the side. */
@@ -107,7 +132,7 @@ export function stripLogSVG(r, { prefix = 'bhs', height = 320, gl = null } = {})
   const step = [0.1, 0.2, 0.25, 0.5, 1, 2, 5].find((s) => depth / s <= 10) || 10;
   let ticks = '';
   for (let d = 0; d <= depth + 1e-9; d += step) {
-    ticks += `<line x1="${x - 4}" x2="${x}" y1="${y(d)}" y2="${y(d)}" stroke="#666"/><text x="${x - 6}" y="${y(d) + 3.5}" text-anchor="end">${d.toFixed(step < 1 ? 1 : 0)}</text>`;
+    ticks += `<line x1="${x - 4}" x2="${x}" y1="${y(d)}" y2="${y(d)}" stroke="#666"/><text x="${x - 6}" y="${y(d) + 3.5}" text-anchor="end">${+d.toFixed(2)}</text>`;
   }
   const rows = us.map((u) => {
     const label = u.unit || u.lith || '';
@@ -115,10 +140,20 @@ export function stripLogSVG(r, { prefix = 'bhs', height = 320, gl = null } = {})
       + (y(u.base) - y(u.top) >= 10 ? `<text x="${x + w + 6}" y="${(y(u.top) + y(u.base)) / 2 + 3.5}">${esc(label)}</text>` : '');
   }).join('');
   const water = num(r.waterStrike) != null ? `<path d="M${x + w + 2} ${y(r.waterStrike) - 7}h10l-5 7z" fill="#1d70b8"><title>Groundwater struck at ${m2(r.waterStrike)} m</title></path>` : '';
+  // Samples: a red bar over the depth taken, labelled (labels pushed down so they don't overlap)
+  const sx = 214;
+  let lastY = -Infinity;
+  const smp = samples(r.samples).map((x, i) => {
+    const y1 = y(x.top), y2 = Math.max(y(x.base), y1 + 2), ly = Math.max((y1 + y2) / 2 + 3.5, lastY + 10);
+    lastY = ly;
+    return `<g class="bh-sample"><title>${esc(sampleText({ ...x, no: x.no ?? i + 1 }))}${x.notes ? `: ${esc(x.notes)}` : ''}</title>
+      <rect x="${sx}" y="${y1.toFixed(1)}" width="5" height="${(y2 - y1).toFixed(1)}" fill="#b91c1c"/>
+      <text x="${sx + 8}" y="${ly.toFixed(1)}" fill="#b91c1c">${esc(sampleName(x, i))}</text></g>`;
+  }).join('');
   return `<svg class="bh-strip" viewBox="0 0 260 ${height}" width="260" height="${height}" role="img" aria-label="Strip log" font-family="system-ui, sans-serif" font-size="10" fill="#222">
     <defs>${patternDefs(prefix, us.map((u) => u.lith))}</defs>
     <text x="${x}" y="9" font-weight="700">m below ground${gl != null ? ` (top ${m2(gl)} m OD)` : ''}</text>
-    ${ticks}${rows}${water}
+    ${ticks}${rows}${water}${smp ? `<text x="${sx}" y="9" font-weight="700" fill="#b91c1c">Samples</text>${smp}` : ''}
     ${num(r.finalDepth) != null ? `<text x="${x}" y="${Math.min(height - 1, y(num(r.finalDepth)) + 10)}" font-size="9">End ${m2(r.finalDepth)} m</text>` : ''}
   </svg>`;
 }
@@ -165,7 +200,7 @@ export function logEditor(form, { unitNames = [], get = () => ({}) } = {}) {
         <label class="wide">Description<textarea data-k="desc" rows="2" placeholder="e.g. Soft dark grey organic silty CLAY with plant remains">${esc(u.desc)}</textarea></label>
         <label>Munsell<input data-k="munsell" autocomplete="off" placeholder="e.g. 10YR 4/2" value="${esc(u.munsell)}"></label>
         <label>Lower contact<select data-k="contact">${opt(CONTACTS, u.contact)}</select></label>
-        <label class="wide">Samples<input data-k="samples" autocomplete="off" placeholder="e.g. S1 1.20–1.30 m (pollen)" value="${esc(u.samples)}"></label>
+        ${u.samples ? `<label class="wide">Samples (old note: add them to the Samples list)<input data-k="samples" autocomplete="off" value="${esc(u.samples)}"></label>` : ''}
       </div></li>`).join('');
     strip();
   };
@@ -199,6 +234,75 @@ export function logEditor(form, { unitNames = [], get = () => ({}) } = {}) {
     li?.querySelector(last && last.base !== '' ? '[data-k="base"]' : '[data-k="top"]')?.focus();
   };
   form.addEventListener('input', (e) => { if (['groundLevel', 'finalDepth', 'waterStrike'].includes(e.target.name)) strip(); });
+  form.addEventListener('change', (e) => { if (e.target.name === 'samples') strip(); });
+  draw();
+}
+
+// ---- The samples list (phone form and web map) ------------------------------------------------
+
+/** The samples field's place in the form (the hidden input holds the samples as JSON). */
+export function samplesFieldHTML(f, value) {
+  return `<fieldset class="field wide bh-samples" data-key="${f.key}"><legend>${esc(f.label)}</legend>
+    <input type="hidden" id="f-${f.key}" name="${f.key}" value="${esc(JSON.stringify(Array.isArray(value) ? value : []))}">
+    <small class="help">Each sample taken from the borehole, with the depth it came from (m below ground). Leave the base empty for a spot sample. Samples show on the strip log and the deposit model.</small>
+    <ol class="bh-sample-list"></ol>
+    <button type="button" class="btn" data-bh-sample-add>＋ Add sample</button></fieldset>`;
+}
+
+/** Make the samples field work: one row per sample, kept in the hidden input. log(): the units, to suggest depths. */
+export function samplesEditor(form, { log = () => [] } = {}) {
+  const box = form.querySelector('.bh-samples');
+  if (!box) return;
+  const $in = box.querySelector('input[type=hidden]'), $list = box.querySelector('.bh-sample-list');
+  let list;
+  try { list = JSON.parse($in.value || '[]'); } catch { list = []; }
+  const save = () => { $in.value = JSON.stringify(list); $in.dispatchEvent(new Event('change', { bubbles: true })); };
+  const opt = (v) => `<option value="">Choose…</option>${SAMPLE_TYPES.map((o) => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}${v && !SAMPLE_TYPES.includes(v) ? `<option selected>${esc(v)}</option>` : ''}`;
+  const unitAt = (d) => units(log()).find((u) => d != null && d >= u.top && d < u.base);
+  const headText = (x) => { const u = unitAt(num(x.top)); return `<strong>Sample S${esc(x.no || '?')}</strong>${u ? ` <span class="muted">in ${esc(u.unit || u.lith)}</span>` : ''}`; };
+  const draw = () => {
+    $list.innerHTML = list.map((x, i) => {
+      return `<li class="bh-unit bh-sample-row" data-i="${i}">
+      <div class="bh-unit-head"><span class="bh-sample-name">${headText(x)}</span>
+        <span class="bh-unit-tools"><button type="button" class="btn small danger" data-del aria-label="Remove sample S${esc(x.no)}">✕</button></span></div>
+      <div class="bh-grid">
+        <label>Sample no.<input data-k="no" autocomplete="off" inputmode="numeric" value="${esc(x.no)}"></label>
+        <label>Type<select data-k="type">${opt(x.type)}</select></label>
+        <label>Top (m)<input data-k="top" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(x.top)}"></label>
+        <label>Base (m)<input data-k="base" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(x.base)}" placeholder="spot sample"></label>
+        <label class="wide">Notes<input data-k="notes" autocomplete="off" placeholder="e.g. tub 3; 1 cm slices; for the peat base date" value="${esc(x.notes)}"></label>
+      </div></li>`;
+    }).join('');
+  };
+  $list.addEventListener('input', (e) => {
+    const k = e.target.dataset.k, li = e.target.closest('[data-i]');
+    if (!k || !li) return;
+    list[li.dataset.i][k] = e.target.type === 'number' ? (e.target.value === '' ? '' : Number(e.target.value)) : e.target.value;
+    save();
+  });
+  $list.addEventListener('change', (e) => {
+    if (!e.target.dataset.k) return;
+    e.stopPropagation();
+    const li = e.target.closest('[data-i]');
+    // the heading: its number and the unit it came from (only the heading, so the next box tapped keeps focus)
+    if (li && ['top', 'no'].includes(e.target.dataset.k)) li.querySelector('.bh-sample-name').innerHTML = headText(list[li.dataset.i]);
+  });
+  $list.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-del]'), li = e.target.closest('[data-i]');
+    if (!b || !li) return;
+    const x = list[li.dataset.i];
+    if ((x.type || x.top !== '') && !confirm(`Remove sample S${x.no}?`)) return;
+    list.splice(Number(li.dataset.i), 1);
+    save(); draw();
+  });
+  box.querySelector('[data-bh-sample-add]').onclick = () => {
+    const next = Math.max(0, ...list.map((x) => parseInt(String(x.no).replace(/\D/g, ''), 10) || 0)) + 1;
+    list.push({ no: String(next), top: '', base: '', type: '', notes: '' });
+    save(); draw();
+    const li = $list.lastElementChild;
+    li?.scrollIntoView({ block: 'nearest' });
+    li?.querySelector('[data-k="type"]')?.focus();
+  };
   draw();
 }
 
@@ -233,7 +337,7 @@ export function boreholesWithSurvey(records, cache) {
       id: r.id, number: r.number, label: `BH${r.number}`, record: r,
       e: p?.e ?? num(r.location?.easting), n: p?.n ?? num(r.location?.northing),
       gl, glFrom: p?.gl != null ? 'survey' : num(r.groundLevel) != null ? 'app' : null, onSurvey: !!p,
-      units: units(r.log), finalDepth: num(r.finalDepth), waterStrike: num(r.waterStrike), transect: String(r.transect || '').trim(),
+      units: units(r.log), samples: samples(r.samples), finalDepth: num(r.finalDepth), waterStrike: num(r.waterStrike), transect: String(r.transect || '').trim(),
     };
   });
 }
@@ -352,6 +456,7 @@ export function depositModelSVG(transect, model, { joinBy = 'unit', prefix = 'dm
       <rect x="${x.toFixed(1)}" y="${Y(b.gl).toFixed(1)}" width="${colW.toFixed(1)}" height="${(Y(b.gl - end) - Y(b.gl)).toFixed(1)}" fill="none" stroke="#111" stroke-width="1"/>
       <text x="${X(b.ch).toFixed(1)}" y="${(Y(b.gl) - 18).toFixed(1)}" text-anchor="middle" font-weight="700">${esc(b.label)}</text>
       <text x="${X(b.ch).toFixed(1)}" y="${(Y(b.gl) - 6).toFixed(1)}" text-anchor="middle" font-size="9" fill="#555">${m2(b.gl)}${b.glFrom === 'app' ? '*' : ''}</text>
+      ${(b.samples || []).map((sm, j) => `<rect class="dm-sample" x="${(x - 6).toFixed(1)}" y="${Y(b.gl - sm.top).toFixed(1)}" width="4" height="${Math.max(2, Y(b.gl - sm.base) - Y(b.gl - sm.top)).toFixed(1)}" fill="#b91c1c"><title>${esc(`${b.label} ${sampleText({ ...sm, no: sm.no ?? j + 1 })}: ${m2(b.gl - sm.top)} m OD`)}</title></rect>`).join('')}
       ${b.waterStrike != null ? `<path d="M${(x + colW + 2).toFixed(1)} ${(Y(b.gl - b.waterStrike) - 7).toFixed(1)}h10l-5 7z" fill="#1d70b8"><title>${esc(`${b.label}: groundwater struck at ${m2(b.waterStrike)} m (${m2(b.gl - b.waterStrike)} m OD)`)}</title></path>` : ''}
       <text x="${X(b.ch).toFixed(1)}" y="${(Y(b.gl - end) + 12).toFixed(1)}" text-anchor="middle" font-size="9" fill="#555">${m2(end)} m</text>
     </g>`;
@@ -365,7 +470,7 @@ export function depositModelSVG(transect, model, { joinBy = 'unit', prefix = 'dm
     return `<rect x="${kx}" y="${ky}" width="22" height="13" fill="url(#${patId(prefix, name)})" stroke="#222" stroke-width=".6"/><text x="${kx + 28}" y="${ky + 10.5}">${esc(name)}</text>`;
   }).join('');
   const keyRows = Math.ceil(lithsUsed.length / perRow);
-  const extras = [items.some((b) => b.waterStrike != null) && 'Blue triangle: groundwater strike', items.some((b) => b.glFrom === 'app') && '* ground level typed in the app, not surveyed',
+  const extras = [items.some((b) => b.waterStrike != null) && 'Blue triangle: groundwater strike', items.some((b) => b.samples?.length) && 'Red bar left of a borehole: a sample (hover for its number and type)', items.some((b) => b.glFrom === 'app') && '* ground level typed in the app, not surveyed',
     model.missing.length && `Not drawn: ${model.missing.map((m) => `${m.label} (${m.why})`).join(', ')}`].filter(Boolean);
   const height = keyTop + keyRows * 20 + extras.length * 16 + 14;
 

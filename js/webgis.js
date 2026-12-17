@@ -28,6 +28,7 @@ import * as bh from './boreholes.js';
 const CFG = window.FIELDWORKER_CONFIG || {};
 const BUCKET = 'fieldwork-photos';
 const $ = (id) => document.getElementById(id);
+const jsonOf = (el) => { try { return JSON.parse(el?.value || '[]'); } catch { return []; } };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const bare = (v) => String(v ?? '').trim().replace(/^[[(]\s*|\s*[\])]$/g, '').replace(/^[A-Za-z]+\s*/, '').toLowerCase();
 const isEmpty = (v) => v == null || v === '' || v === false || (Array.isArray(v) && !v.length);
@@ -984,9 +985,17 @@ function display(f, v, r) {
       const us = Array.isArray(v) ? v : [];
       if (!us.length) return '';
       const m = (x) => (x === '' || x == null || isNaN(Number(x)) ? '' : Number(x).toFixed(2));
-      return `<div class="bh-view"><table class="mini bh-table"><tr><th>Top (m)</th><th>Base (m)</th><th>Lithology</th><th>Unit</th><th>Description</th><th>Munsell</th><th>Lower contact</th><th>Samples</th></tr>${us
-        .map((u) => `<tr><td>${m(u.top)}</td><td>${m(u.base)}</td><td>${esc(u.lith)}</td><td>${esc(u.unit)}</td><td>${esc(u.desc)}</td><td>${esc(u.munsell)}</td><td>${esc(u.contact)}</td><td>${esc(u.samples)}</td></tr>`).join('')}</table>
+      const old = us.some((u) => u.samples); // free-text sample notes from before the Samples list
+      return `<div class="bh-view"><table class="mini bh-table"><tr><th>Top (m)</th><th>Base (m)</th><th>Lithology</th><th>Unit</th><th>Description</th><th>Munsell</th><th>Lower contact</th>${old ? '<th>Samples</th>' : ''}</tr>${us
+        .map((u) => `<tr><td>${m(u.top)}</td><td>${m(u.base)}</td><td>${esc(u.lith)}</td><td>${esc(u.unit)}</td><td>${esc(u.desc)}</td><td>${esc(u.munsell)}</td><td>${esc(u.contact)}</td>${old ? `<td>${esc(u.samples)}</td>` : ''}</tr>`).join('')}</table>
         ${r ? bh.stripLogSVG(r, { prefix: `bhv${String(r.id || '').slice(0, 6)}`, gl: Number.isFinite(Number(r.groundLevel)) && r.groundLevel !== '' ? Number(r.groundLevel) : null }) : ''}</div>`;
+    }
+    case 'boreholeSamples': {
+      const xs = Array.isArray(v) ? v : [];
+      if (!xs.length) return '';
+      const m = (x) => (x === '' || x == null || isNaN(Number(x)) ? '' : Number(x).toFixed(2));
+      return `<table class="mini bh-table"><tr><th>Sample</th><th>Top (m)</th><th>Base (m)</th><th>Type</th><th>Notes</th></tr>${xs
+        .map((x) => `<tr><td>S${esc(x.no)}</td><td>${m(x.top)}</td><td>${m(x.base)}</td><td>${esc(x.type)}</td><td>${esc(x.notes)}</td></tr>`).join('')}</table>`;
     }
     case 'staff': return `<table class="mini"><tr><th>Name</th><th>Role</th><th>In</th><th>Out</th></tr>${(v || []).filter((p) => p.name)
       .map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.role)}</td><td>${esc(p.in)}</td><td>${esc(p.out)}</td></tr>`).join('')}</table>`;
@@ -1022,7 +1031,7 @@ function sheetHTML(r) {
     if (f.section && f.section !== sec) { flush(); sec = f.section; }
     const v = display(f, r[f.key], r);
     if (!v) continue;
-    rows += f.type === 'textarea' || f.type === 'boreholeLog' || f.wide ? `<dt class="wide">${esc(f.label)}</dt><dd class="wide">${v}</dd>` : `<dt>${esc(f.label)}</dt><dd>${v}</dd>`;
+    rows += f.type === 'textarea' || /^borehole/.test(f.type) || f.wide ? `<dt class="wide">${esc(f.label)}</dt><dd class="wide">${v}</dd>` : `<dt>${esc(f.label)}</dt><dd>${v}</dd>`;
   }
   flush();
   if (r.type === 'context' && r.relationships?.length) {
@@ -1209,6 +1218,7 @@ function inputFor(f, v, rec = {}) {
   switch (f.type) {
     case 'textarea': return `<textarea ${common} rows="${f.rows || 4}">${esc(v ?? '')}</textarea>`;
     case 'boreholeLog': return bh.logFieldHTML(f, v);
+    case 'boreholeSamples': return bh.samplesFieldHTML(f, v);
     case 'number': return `<input ${common} type="number" step="any" value="${esc(v ?? '')}">`;
     case 'date': return `<input ${common} type="date" value="${esc(v ?? '')}">`;
     case 'time': return `<input ${common} type="time" value="${esc(v ?? '')}">`;
@@ -1255,7 +1265,7 @@ function editRecord(r, opts = {}) {
       const shown = !f.showIf || safeShow(f, draft);
       const head = f.section && f.section !== sec ? ((sec = f.section), `<h3 class="wide">${esc(sec)}</h3>`) : '';
       const ro = READ_ONLY.has(f.type);
-      return `${head}<div class="field${f.wide || f.type === 'textarea' || f.type === 'tags' || f.type === 'boreholeLog' ? ' wide' : ''}${mine.has(f.key) ? ' mine' : ''}" data-key="${esc(f.key)}" ${shown ? '' : 'hidden'}>
+      return `${head}<div class="field${f.wide || f.type === 'textarea' || f.type === 'tags' || /^borehole/.test(f.type) ? ' wide' : ''}${mine.has(f.key) ? ' mine' : ''}" data-key="${esc(f.key)}" ${shown ? '' : 'hidden'}>
         <label for="f-${esc(f.key)}">${esc(f.label)}${f.required ? ' *' : ''}</label>
         ${ro ? `<div class="ro">${display(f, draft[f.key], draft) || '<span class="muted">—</span>'} <span class="muted small">(change this on the phone)</span></div>` : inputFor(f, draft[f.key], draft)}
         ${f.hint && !ro ? `<small>${esc(f.hint)}</small>` : ''}
@@ -1280,8 +1290,9 @@ function editRecord(r, opts = {}) {
     if (def.fields.some((f) => f.type === 'boreholeLog')) {
       bh.logEditor(form, {
         unitNames: S.records.filter((x) => x.type === r.type).flatMap((x) => (Array.isArray(x.log) ? x.log : []).map((u) => String(u.unit || '').trim())).filter(Boolean),
-        get: () => ({ groundLevel: form.elements.groundLevel?.value, finalDepth: form.elements.finalDepth?.value, waterStrike: form.elements.waterStrike?.value }),
+        get: () => ({ groundLevel: form.elements.groundLevel?.value, finalDepth: form.elements.finalDepth?.value, waterStrike: form.elements.waterStrike?.value, samples: jsonOf(form.elements.samples) }),
       });
+      bh.samplesEditor(form, { log: () => jsonOf(form.elements.log) });
     }
     S.dirty = !!opts.draft;
     form.oninput = form.onchange = () => {
@@ -1308,7 +1319,7 @@ function readInto(form, def, rec) {
     const el = box.querySelector(`[name="${CSS.escape(f.key)}"]`);
     if (!el) continue;
     if (f.type === 'checkbox') rec[f.key] = el.checked;
-    else if (f.type === 'boreholeLog') { try { rec[f.key] = JSON.parse(el.value || '[]'); } catch { /* keep what was there */ } }
+    else if (f.type === 'boreholeLog' || f.type === 'boreholeSamples') { try { rec[f.key] = JSON.parse(el.value || '[]'); } catch { /* keep what was there */ } }
     else if (f.type === 'number') rec[f.key] = el.value === '' ? '' : Number(el.value);
     else rec[f.key] = el.value.trim();
   }
