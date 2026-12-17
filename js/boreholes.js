@@ -8,6 +8,7 @@
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Number(v));
 const m2 = (v) => (v == null ? '' : Number(v).toFixed(2));
+import { fenceView, VES } from './fence3d.js';
 
 // ---- Word lists --------------------------------------------------------------------------
 
@@ -414,6 +415,46 @@ export function onTransect(transect, boreholes, { buffer = 25 } = {}) {
 
 // ---- The deposit model -------------------------------------------------------------------------
 
+/** A borehole's units with the key that joins them to the next borehole: the same name (or lithology),
+ *  the nth of its kind each time. */
+function keyedUnits(b, joinBy) {
+  const seen = new Map();
+  return b.units.map((u) => {
+    const k = String(joinBy === 'lith' ? u.lith : u.unit || '').trim().toLowerCase();
+    if (!k) return { ...u, key: null };
+    const n = (seen.get(k) || 0) + 1; seen.set(k, n);
+    return { ...u, key: `${k}#${n}` };
+  });
+}
+
+/**
+ * Everything the 3D fence diagram draws (js/fence3d.js): every borehole that has a position, a ground
+ * level and units, as a column; each transect's line; and between neighbouring boreholes on a
+ * transect, a panel for each unit they share (joined as in the deposit model).
+ */
+export function fenceScene(transects, boreholes, { joinBy = 'unit', buffer = 25 } = {}) {
+  const ok = (b) => b.e != null && b.n != null && b.gl != null && b.units.length;
+  const columns = boreholes.filter(ok).map((b) => ({ ...b, end: Math.max(b.finalDepth ?? 0, ...b.units.map((u) => u.base)) }));
+  const panels = [], grounds = [], missing = boreholes.filter((b) => !ok(b)).map((b) => ({ label: b.label,
+    why: b.e == null || b.n == null ? 'not surveyed yet (no position)' : b.gl == null ? 'no ground level' : 'no units logged' }));
+  for (const t of transects) {
+    const items = onTransect(t, boreholes, { buffer }).items;
+    if (items.length > 1) grounds.push(items.map((b) => ({ e: b.e, n: b.n, z: b.gl })));
+    const ks = items.map((b) => keyedUnits(b, joinBy));
+    for (let i = 1; i < items.length; i++) {
+      const a = items[i - 1], b = items[i];
+      for (const ua of ks[i - 1]) {
+        const ub = ua.key && ks[i].find((u) => u.key === ua.key);
+        if (!ub) continue;
+        panels.push({ transect: t.label, lith: ua.lith || 'Other', label: ua.unit || ua.lith || 'Unit', aLabel: a.label, bLabel: b.label,
+          a: { e: a.e, n: a.n, zt: a.gl - ua.top, zb: a.gl - ua.base }, b: { e: b.e, n: b.n, zt: b.gl - ub.top, zb: b.gl - ub.base } });
+      }
+    }
+  }
+  const liths = [...new Set(columns.flatMap((b) => b.units.map((u) => u.lith || 'Other')))];
+  return { columns, panels, grounds, lines: transects, liths, missing };
+}
+
 const niceStep = (range, target) => {
   const raw = range / target, p = 10 ** Math.floor(Math.log10(raw));
   return [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw) || 10 * p;
@@ -445,17 +486,7 @@ export function depositModelSVG(transect, model, { joinBy = 'unit', prefix = 'dm
   const colW = Math.max(8, Math.min(26, (gaps.length ? Math.min(...gaps) : 60) * 0.42));
   const lithsUsed = [...new Set(items.flatMap((b) => b.units.map((u) => u.lith || 'Other')))];
 
-  // Units joined from one borehole to the next: the same name (or lithology), the nth of its kind each time
-  const keyed = (b) => {
-    const seen = new Map();
-    return b.units.map((u) => {
-      const k = String(joinBy === 'lith' ? u.lith : u.unit || '').trim().toLowerCase();
-      if (!k) return { ...u, key: null };
-      const n = (seen.get(k) || 0) + 1; seen.set(k, n);
-      return { ...u, key: `${k}#${n}` };
-    });
-  };
-  const ks = items.map(keyed);
+  const ks = items.map((b) => keyedUnits(b, joinBy));
   let joins = '';
   for (let i = 1; i < items.length; i++) {
     const a = items[i - 1], b = items[i];
@@ -538,19 +569,25 @@ export function depositModelPanel($box, { records, cache, open, download, name =
       ${boreholes.length ? `<p class="muted">${boreholes.filter((b) => b.onSurvey).length} of ${boreholes.length} boreholes have a survey point.</p>` : ''}`;
     return;
   }
-  const state = { t: transects.find((t) => String(t.fid) === String(first) || t.label === first) || transects[0], joinBy: 'unit', buffer: 25 };
+  const state = { t: transects.find((t) => String(t.fid) === String(first) || t.label === first) || transects[0], joinBy: 'unit', buffer: 25, mode: 'section' };
   $box.innerHTML = `
     <div class="row wrap dm-controls">
-      <label>Transect <select data-dm="t">${transects.map((t, i) => `<option value="${i}"${t === state.t ? ' selected' : ''}>${esc(t.label)}</option>`).join('')}</select></label>
+      <label>Show <select data-dm="mode"><option value="section">Section along a transect</option><option value="fence">3D fence diagram (all transects)</option></select></label>
+      <label class="dm-2d">Transect <select data-dm="t">${transects.map((t, i) => `<option value="${i}"${t === state.t ? ' selected' : ''}>${esc(t.label)}</option>`).join('')}</select></label>
       <label>Join units by <select data-dm="joinBy"><option value="unit">Unit name</option><option value="lith">Lithology</option></select></label>
       <label>Search width (m) <input data-dm="buffer" type="number" min="1" max="500" step="1" value="25" inputmode="numeric" style="width:5em"></label>
+      <label class="dm-3d" hidden>Vertical exaggeration <select data-dm="ve"><option value="0">Auto</option>${VES.map((v) => `<option value="${v}">×${v}</option>`).join('')}</select></label>
+      <button type="button" class="btn dm-3d" data-dm-reset hidden>Reset view</button>
+      <button type="button" class="btn dm-3d" data-dm-plan hidden>Plan view</button>
       <button type="button" class="btn" data-dm-svg>⬇ SVG</button>
     </div>
     <div class="dm-scroll"></div>
+    <div class="dm-fence" hidden></div>
     <p class="muted dm-note"></p>`;
-  const $scroll = $box.querySelector('.dm-scroll'), $note = $box.querySelector('.dm-note');
-  let svg = '';
+  const $scroll = $box.querySelector('.dm-scroll'), $note = $box.querySelector('.dm-note'), $fence = $box.querySelector('.dm-fence');
+  let svg = '', fence = null;
   const draw = () => {
+    if (state.mode === 'fence') return drawFence();
     const model = onTransect(state.t, boreholes, { buffer: state.buffer });
     svg = depositModelSVG(state.t, model, { joinBy: state.joinBy, prefix: `dm${state.t.fid ?? 'x'}` }) || '';
     $scroll.innerHTML = svg || `<p class="muted">No borehole on transect ${esc(state.t.label)} can be drawn yet${model.missing.length ? `: ${esc(model.missing.map((m) => `${m.label} (${m.why})`).join(', '))}` : '. None is within the search width of the line, and none names it.'}</p>`;
@@ -562,10 +599,31 @@ export function depositModelPanel($box, { records, cache, open, download, name =
     if (k === 't') state.t = transects[Number(e.target.value)];
     else if (k === 'joinBy') state.joinBy = e.target.value;
     else if (k === 'buffer') state.buffer = Math.max(1, Number(e.target.value) || 25);
+    else if (k === 'mode') { state.mode = e.target.value; showMode(); }
+    else if (k === 've') { fence?.setVe(e.target.value); return; }
     else return;
     draw();
   });
-  $box.querySelector('[data-dm-svg]').onclick = () => download(`${String(name).replace(/[^\w-]+/g, '_')}_transect_${state.t.label.replace(/[^\w-]+/g, '_')}_deposit_model.svg`, svg);
+  // The 3D fence diagram: all transects at once, turnable
+  const showMode = () => {
+    const f = state.mode === 'fence';
+    $box.querySelectorAll('.dm-2d').forEach((el) => { el.hidden = f; });
+    $box.querySelectorAll('.dm-3d').forEach((el) => { el.hidden = !f; });
+    $scroll.hidden = f; $fence.hidden = !f;
+  };
+  const scene = () => fenceScene(transects, boreholes, { joinBy: state.joinBy, buffer: state.buffer });
+  function drawFence() {
+    if (!fence) fence = fenceView($fence, { scene, colour: (l) => lithOf(l).fill, open, title: `${name}: 3D fence diagram` });
+    fence.draw();
+    const m = scene().missing;
+    $note.textContent = `Drag to turn it, scroll or pinch to zoom (arrow keys also turn it). Tap a borehole to open its log. Panels join the same ${state.joinBy === 'lith' ? 'lithology' : 'unit name'} in neighbouring boreholes on a transect; nothing is drawn between transects.${m.length ? ` Not drawn: ${m.map((x) => `${x.label} (${x.why})`).join(', ')}.` : ''}`;
+    $box.querySelector('[data-dm-svg]').disabled = false;
+  }
+  $box.querySelector('[data-dm-reset]').onclick = () => fence?.reset();
+  $box.querySelector('[data-dm-plan]').onclick = () => fence?.plan();
+  $box.querySelector('[data-dm-svg]').onclick = () => (state.mode === 'fence'
+    ? download(`${String(name).replace(/[^\w-]+/g, '_')}_fence_diagram.svg`, fence?.svg() || '')
+    : download(`${String(name).replace(/[^\w-]+/g, '_')}_transect_${state.t.label.replace(/[^\w-]+/g, '_')}_deposit_model.svg`, svg));
   const go = (e) => { const g = e.target.closest('.bh-col'); if (g) open(g.dataset.id); };
   $scroll.addEventListener('click', go);
   $scroll.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(e); });

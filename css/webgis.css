@@ -312,3 +312,9 @@ main { --side: 290px; --panel: 420px; flex: 1; display: grid; grid-template-colu
 .dm-scroll svg { display: block; }
 .dm-scroll .bh-col { cursor: pointer; }
 .dm-scroll .bh-col:hover rect, .dm-scroll .bh-col:focus rect { stroke-width: 1.6; }
+.dm-controls [hidden], .dm-scroll[hidden], .dm-fence[hidden] { display: none !important; }
+.dm-fence { background: #fff; border: 1px solid var(--line); border-radius: 6px; cursor: grab; overflow: hidden; user-select: none; -webkit-user-select: none; }
+.dm-fence:active { cursor: grabbing; }
+.dm-fence svg { display: block; width: 100%; height: auto; }
+.dm-fence .bh-col { cursor: pointer; }
+.dm-fence .bh-col:hover rect, .dm-fence .bh-col:focus rect { stroke-width: 1.4; }
