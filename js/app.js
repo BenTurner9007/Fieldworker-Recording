@@ -8,7 +8,6 @@ import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpe
 import { sketchFieldHTML, attachSketches, annotateImage, composeImage } from './sketch.js';
 import { attachMunsell } from './munsell.js';
 import { renderColours, headColour } from './theme.js';
-import * as xp from './xp.js';
 import { gpsFieldHTML, attachGPS } from './gps.js';
 import * as walk from './walk.js';
 import { wgs84ToBNG } from './osgb.js';
@@ -316,7 +315,6 @@ async function viewProjects() {
         <label class="btn">Import backup<input type="file" accept=".json,application/json" id="import" hidden></label>
         ${cloud.enabled ? `<a class="btn" href="#/team">${icon('users')} Team &amp; account</a>` : ''}
       </div>
-      ${projects.some((p) => p.gamify) ? '<div id="xp-card"></div>' : ''}
       ${projects.length ? '' : `<div class="empty">
         <h2>No projects yet</h2>
         <p>${cloud.enabled
@@ -331,7 +329,6 @@ async function viewProjects() {
           </a></li>`).join('')}
       </ul>
     </section>`;
-  if (projects.some((p) => p.gamify)) drawXP(document.getElementById('xp-card'));
   document.getElementById('import').onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -634,96 +631,6 @@ async function saveBackup(project, includePhotos = true) {
 }
 
 // Records: one big tile per register, with its count and a quick "+ New"
-// ---- Experience points and daily quests (js/xp.js), on projects that switch them on ----
-
-/** Who you are and which registers your XP projects record, for picking the day's quests. */
-async function xpCtx() {
-  const projects = (await db.projects()).filter((p) => p.gamify && !p.deleted);
-  return { who: cloud.user?.email || me() || 'me', registers: new Set(Object.keys(TYPES).filter((t) => projects.some((p) => forProject(t, p)))) };
-}
-
-/** Records made on this phone that wait for XP (js/xp.js): pay for any now finished and on the survey.
- *  Returns how many of this project's are still waiting. */
-async function claimXP(project) {
-  if (!project?.gamify) return 0;
-  const wait = xp.waiting();
-  if (!wait.size) return 0;
-  const all = await db.records(project.id);
-  const mine = all.filter((r) => wait.has(r.id));
-  for (const r of mine.filter((x) => x.deleted)) xp.forget(r.id);
-  const live = mine.filter((r) => !r.deleted);
-  if (!live.length) return 0;
-  const check = surveyCheck(all, await db.get('layers', project.siteCode));
-  const onSurvey = (r) => {
-    // Fieldwalking and detecting finds are placed by their own GPS position
-    if (r.type === 'fieldwalk' || r.type === 'detect') return r.location?.easting != null && r.location.easting !== '';
-    const t = check?.types.find((x) => x.type === r.type);
-    return !!t && !t.unlinked.some((u) => u.id === r.id);
-  };
-  const ready = live.filter((r) => xp.isFinished(r.type, r) && onSurvey(r));
-  if (ready.length) {
-    const items = [];
-    for (const r of ready) items.push(...xp.recordXP(r.type, r, (await db.filesFor(r.id)).length));
-    showXP(xp.award(items, await xpCtx(), ready.map((r) => r.id)));
-  }
-  return live.length - ready.length;
-}
-
-/** The level card: level, progress to the next, today's quests, and how many records still wait for XP. */
-async function drawXP($el, waitingHere = null) {
-  if (!$el) return;
-  if (waitingHere != null) $el.dataset.wait = waitingHere;
-  const nWait = $el.dataset.wait != null ? Number($el.dataset.wait) : xp.waiting().size;
-  const ctx = await xpCtx();
-  const lv = xp.levelOf(xp.totalXP());
-  const pct = Math.round(((lv.xp - lv.from) / (lv.to - lv.from)) * 100);
-  const qs = xp.todaysQuests(ctx);
-  const done = qs.filter((q) => q.done).length;
-  $el.innerHTML = `<details class="panel xp-card" ${pref.get('xpOpen', '1') === '1' ? 'open' : ''}>
-      <summary><span class="xp-badge" aria-hidden="true">${lv.level}</span>
-        <span class="xp-who"><strong>Level ${lv.level} · ${esc(lv.title)}</strong>
-          <span class="xp-bar" role="progressbar" aria-label="Progress to level ${lv.level + 1}" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></span>
-          <small>${lv.xp - lv.from} / ${lv.to - lv.from} XP to level ${lv.level + 1} · quests ${done}/${qs.length}</small></span></summary>
-      ${nWait ? `<p class="xp-wait">${icon('pin')} ${nWait === 1 ? '1 record is' : `${nWait} records are`} waiting for XP: they pay out once finished and on the survey.</p>` : ''}
-      <h3 class="xp-head">Today’s quests</h3>
-      <ul class="xp-quests">${qs.map((q) => `<li class="${q.done ? 'done' : ''}">
-        <span class="xp-tick" aria-hidden="true">${q.done ? '✓' : '○'}</span>
-        <span>${esc(q.text)}<small>${q.done ? 'Done' : `${q.have} of ${q.n}`} · +${q.xp} XP</small>
-          <span class="xp-bar thin"><i style="width:${Math.round((q.have / q.n) * 100)}%"></i></span></span></li>`).join('')}</ul>
-      <details class="xp-how"><summary>How to earn XP</summary>
-        <ul>${xp.REWARDS.map(([t, n]) => `<li>${esc(t)}: <strong>+${n}</strong></li>`).join('')}</ul>
-        <p class="muted">A record earns XP once, when it’s <strong>finished</strong> (nothing left on its To-finish list) <strong>and on the survey</strong> (its shape on the site plan, or placed by its context; fieldwalking and detecting finds by their GPS position). Only records you make on this phone, on projects with experience points switched on (in the project’s details). New quests every day. Your XP is only yours: kept on this phone and your account.</p>
-      </details>
-    </details>`;
-  const d = $el.querySelector('.xp-card');
-  d.addEventListener('toggle', (e) => { if (e.target === d) pref.set('xpOpen', d.open ? '1' : '0'); });
-}
-window.addEventListener('fw:xp-changed', () => { const el = document.getElementById('xp-card'); if (el) drawXP(el); });
-
-/** “+25 XP” after a save, quest notices, and a celebration on levelling up. */
-function showXP(r) {
-  if (!r) return;
-  document.querySelectorAll('.xp-pop').forEach((x) => x.remove());
-  const pop = document.createElement('div');
-  pop.className = 'xp-pop';
-  pop.setAttribute('role', 'status');
-  pop.innerHTML = `<strong>+${r.xp} XP</strong>${r.records ? `<span>${r.records === 1 ? 'A record' : `${r.records} records`} finished and on the survey</span>` : ''}${r.quests.map((q) => `<span>Quest done: ${esc(q.text)} (+${q.xp})</span>`).join('')}`;
-  document.body.appendChild(pop);
-  setTimeout(() => pop.remove(), r.quests.length ? 4500 : 2600);
-  if (r.after.level > r.before.level) {
-    const up = document.createElement('div');
-    up.className = 'lvl-up';
-    up.setAttribute('role', 'alert');
-    up.innerHTML = `<div class="lvl-card"><div class="confetti" aria-hidden="true">${Array.from({ length: 24 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</div>
-      <small>Level up!</small><b>${r.after.level}</b><strong>${esc(r.after.title)}</strong><button type="button" class="btn primary">Back to digging</button></div>`;
-    document.body.appendChild(up);
-    const close = () => up.remove();
-    up.querySelector('button').onclick = close;
-    up.addEventListener('click', (e) => { if (e.target === up) close(); });
-    setTimeout(close, 6000);
-  }
-}
-
 function renderTiles($el, project, counts, records = []) {
   const pid = project.id;
   const bk = backupState(project, records);
@@ -739,7 +646,6 @@ function renderTiles($el, project, counts, records = []) {
       <div><strong>${esc(project.name)}</strong><small>${esc([project.ngr, project.projectType].filter(Boolean).join(' · '))}</small></div>
       <a class="btn" href="#/project/${pid}">Edit</a>
     </div>
-    ${project.gamify ? '<div id="xp-card"></div>' : ''}
     ${canSee('walk') ? walkPanel(project) : ''}
     ${carryOn()}
     ${tiles(Object.entries(TYPES).filter(([t, d]) => !d.group && canSee(t)))}
@@ -747,7 +653,6 @@ function renderTiles($el, project, counts, records = []) {
     ${tiles(Object.entries(TYPES).filter(([t, d]) => d.group === 'custom' && canSee(t)))}` : ''}
     <h2 class="sect-title">Site diary &amp; staff</h2>
     ${tiles(Object.entries(TYPES).filter(([t, d]) => d.group === 'site' && canSee(t)))}`;
-  if (project.gamify) claimXP(project).then((n) => drawXP($el.querySelector('#xp-card'), n));
   // Where you left off: the record last edited on this phone, and a new one of the same kind
   function carryOn() {
     const last = records.filter((r) => !r.deleted && TYPES[r.type] && canSee(r.type) && r.type !== 'walk')
@@ -2336,9 +2241,6 @@ async function viewRecord(pid, type, rid) {
     }
 
     def.derive?.(record);
-    // Experience points, on projects that have them switched on (js/xp.js): a new record waits on this
-    // phone until it's finished and on the survey
-    if (project.gamify && isNew && xp.SURVEYABLE.has(type)) xp.addWaiting(record.id);
     if (isNew) surveyFresh.add(record.id);
     if (record.pics) for (const id of removedImages) delete record.pics[id];
     await db.save('records', record);
@@ -2366,7 +2268,6 @@ async function viewRecord(pid, type, rid) {
     const issued = checkOut.map(([t, n]) => `${TYPES[t].label.toLowerCase()} ${n}`).join(', ');
     const carried = moved.size ? ` · ${moved.size} linked record${moved.size === 1 ? '' : 's'} renumbered` : '';
     toast(`${def.noNumber || def.name ? def.label + ' ' + recName(type, record) : `${def.label} ${def.prefix}${record.number}`} saved${issued ? ` · issued ${issued}` : ''}${carried}${shapeMsg}`);
-    if (project.gamify) await claimXP(project);
     return true;
   };
 

@@ -82,8 +82,6 @@ export async function initCloud() {
 function setUser(user) {
   // Your own app colours (js/theme.js), kept on your account so they follow you to other phones
   if (user?.user_metadata?.opentrowel_colours) emit('fw:colours-remote', user.user_metadata.opentrowel_colours);
-  // Your experience points (js/xp.js), the same way
-  if (user?.user_metadata?.opentrowel_xp) emit('fw:xp-remote', user.user_metadata.opentrowel_xp);
   cloud.user = user ? { email: user.email } : null;
   session.email = cloud.user?.email || '';
   store.set('user', cloud.user);
@@ -117,10 +115,6 @@ export async function signIn(email, password) {
 window.addEventListener('fw:colours', (e) => {
   if (!cloud.client || !cloud.user || !navigator.onLine) return;
   cloud.client.auth.updateUser({ data: { opentrowel_colours: e.detail } }).catch(() => {});
-});
-window.addEventListener('fw:xp', (e) => {
-  if (!cloud.client || !cloud.user || !navigator.onLine) return;
-  cloud.client.auth.updateUser({ data: { opentrowel_xp: e.detail } }).catch(() => {});
 });
 
 /**
