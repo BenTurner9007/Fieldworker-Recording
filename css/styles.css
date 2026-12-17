@@ -613,6 +613,17 @@ input.ro { background: transparent; border-style: dashed; color: var(--muted); }
 .scheme-dots .dot.big { width: 1.35rem; height: 1.35rem; }
 .dot.std { background: linear-gradient(135deg, var(--surface) 50%, var(--line) 50%); }
 .colour-now { margin: .7rem 0 .3rem; }
+/* My themes: saved colour themes, each with rename and delete under it */
+.my-theme { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+.my-theme .scheme { width: 100%; flex: 1; justify-content: flex-start; }
+.my-theme .scheme .t-name { overflow-wrap: anywhere; }
+.my-theme .scheme .t-codes { font-size: .78rem; font-weight: 400; color: var(--muted); line-height: 1.35; }
+.my-theme-tools { display: flex; gap: .25rem; }
+.my-theme-tools .btn { flex: 1; min-height: 2.2rem; padding: .2rem .4rem; font-size: .85rem; }
+.save-theme { margin: .6rem 0 .4rem; display: grid; gap: .3rem; }
+.save-theme label { font-weight: 600; }
+.save-theme .row { gap: .5rem; align-items: center; }
+.save-theme input { flex: 1 1 12rem; min-width: 0; }
 .picks .pick .dot { vertical-align: -.1rem; }
 .colour-preview { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin: .6rem 0 1rem; max-width: 34rem; background: var(--bg); }
 .cp-bar { background: var(--head); color: var(--head-text); box-shadow: inset 0 -3px 0 var(--accent); padding: .7rem 1rem; font-weight: 700; }

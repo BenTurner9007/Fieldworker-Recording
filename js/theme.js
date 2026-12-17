@@ -9,6 +9,9 @@
 // page when it would be too faint (WCAG contrast 4.5:1 for text, 3:1 for highlights),
 // separately for light and dark screens. Sun mode ignores these colours.
 //
+// Colours can be saved as your own named themes ("My themes"), to switch back to later.
+// They travel with the colours, so they follow you to other phones too.
+//
 // Screen colours are approximate, from the public Munsell renotation data
 // (tools/make-theme-chart.py makes CHART).
 
@@ -147,15 +150,73 @@ export function apply(choice = load()) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', headColour());
 }
 
-/** Save a new choice here, and tell sync.js so it goes to the account too. */
+/** Save a new choice here, and tell sync.js so it goes to the account too.
+ *  Your saved themes are kept unless the choice brings its own list. */
 export function save(choice) {
-  const c = { ...choice, at: new Date().toISOString() };
+  const c = { saved: load().saved, ...choice, at: new Date().toISOString() };
+  c.saved = cleanSaved(c.saved);
+  if (!c.saved.length) delete c.saved;
   for (const r of Object.keys(ROLES)) if (!parse(c[r])) delete c[r];
   if (!presetOf(c)) delete c.preset;
   store(c);
   apply(c);
   window.dispatchEvent(new CustomEvent('fw:colours', { detail: c }));
   return c;
+}
+
+// ---- My themes: the current colours saved under a name ----
+
+export const MAX_THEMES = 12;
+const THEME_PARTS = ['preset', ...Object.keys(ROLES)];
+/** Just the colours of a choice (no saved list, no date). */
+const coloursOf = (choice) => Object.fromEntries(THEME_PARTS.filter((k) => (k === 'preset' ? presetOf(choice) : parse(choice?.[k]))).map((k) => [k, choice[k]]));
+const sameColours = (a, b) => THEME_PARTS.every((k) => (coloursOf(a)[k] || '') === (coloursOf(b)[k] || ''));
+function cleanSaved(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter((t) => t && typeof t.name === 'string' && t.name.trim())
+    .map((t) => ({ id: String(t.id || Math.random().toString(36).slice(2, 10)), name: t.name.trim().slice(0, 40), ...coloursOf(t) }))
+    .slice(0, MAX_THEMES);
+}
+/** The three colours a theme shows (header, buttons, highlights), using the standard ones where it has none. */
+export function themeDots(t) {
+  const pre = presetOf(t);
+  return { head: hexOf(t.head) || pre?.greys.dark || '#2b2e33', brand: hexOf(t.brand) || pre?.primary || '#1f56c4', accent: hexOf(t.accent) || pre?.accent || '#4a90e2' };
+}
+/** What a theme is made of, in words: its scheme and its Munsell chips, e.g. "Moss · Buttons 5PB 4/10". */
+export function themeCodes(t) {
+  const parts = [presetOf(t)?.name, ...Object.entries(ROLES).filter(([r]) => parse(t[r])).map(([r, d]) => `${SHORT[r]} ${t[r]}`)].filter(Boolean);
+  return parts.join(' · ') || 'Standard colours';
+}
+const SHORT = { head: 'Header', brand: 'Buttons', accent: 'Highlights' };
+/** Save the colours now in use as a theme called name (a theme of that name is replaced). Returns the list, or an error. */
+export function saveTheme(name) {
+  name = String(name || '').trim().slice(0, 40);
+  if (!name) return { error: 'Give the theme a name first.' };
+  const choice = load();
+  const list = cleanSaved(choice.saved);
+  const i = list.findIndex((t) => t.name.toLowerCase() === name.toLowerCase());
+  if (i < 0 && list.length >= MAX_THEMES) return { error: `You can keep up to ${MAX_THEMES} themes: delete one first.` };
+  const t = { id: i >= 0 ? list[i].id : Math.random().toString(36).slice(2, 10), name, ...coloursOf(choice) };
+  if (i >= 0) list[i] = t; else list.push(t);
+  save({ ...choice, saved: list });
+  return { theme: t, replaced: i >= 0 };
+}
+export function useTheme(id) {
+  const choice = load();
+  const t = (choice.saved || []).find((x) => x.id === id);
+  if (t) save({ ...coloursOf(t), saved: choice.saved });
+  return t;
+}
+export function renameTheme(id, name) {
+  name = String(name || '').trim().slice(0, 40);
+  const choice = load();
+  if (!name || (choice.saved || []).some((x) => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) return false;
+  save({ ...choice, saved: (choice.saved || []).map((x) => (x.id === id ? { ...x, name } : x)) });
+  return true;
+}
+export function deleteTheme(id) {
+  const choice = load();
+  save({ ...choice, saved: (choice.saved || []).filter((x) => x.id !== id) });
 }
 
 // Colours saved on the account (from sync.js after sign-in): use them if newer
@@ -206,6 +267,17 @@ export function renderColours($el) {
     }
 
     const pre = presetOf(choice);
+    const mine = choice.saved || [];
+    const custom = pre || Object.keys(ROLES).some((r) => parse(choice[r]));
+    const themeBtn = (t) => { const d = themeDots(t); return `<div class="my-theme">
+        <button type="button" class="scheme" data-theme="${esc(t.id)}" aria-pressed="${sameColours(t, choice)}">
+          <span class="scheme-dots"><i class="dot big" style="background:${d.brand}"></i><i class="dot" style="background:${d.head}"></i><i class="dot" style="background:${d.accent}"></i></span>
+          <span class="t-name">${esc(t.name)}</span>
+          <span class="t-codes">${esc(themeCodes(t))}</span></button>
+        <span class="my-theme-tools">
+          <button type="button" class="btn small" data-rename="${esc(t.id)}" aria-label="Rename ${esc(t.name)}">Rename</button>
+          <button type="button" class="btn small" data-del="${esc(t.id)}" aria-label="Delete ${esc(t.name)}">Delete</button>
+        </span></div>`; };
     const schemeDots = (x) => `<span class="scheme-dots"><i class="dot big" style="background:${x.primary}"></i>`
       + [x.greys.light, x.greys.mid, x.greys.dark].map((g) => `<i class="dot" style="background:${g}"></i>`).join('') + '</span>';
 
@@ -219,6 +291,17 @@ export function renderColours($el) {
       <div class="schemes" role="group" aria-label="Colour schemes">
         ${PRESETS.map((x) => `<button type="button" class="scheme" data-preset="${esc(x.id)}" aria-pressed="${x.id === pre?.id}">${schemeDots(x)}<span>${esc(x.name)}</span></button>`).join('')}
       </div>
+      <h3 class="colour-head">My themes</h3>
+      ${mine.length ? `<div class="schemes my-themes" role="group" aria-label="My themes">${mine.map(themeBtn).join('')}</div>`
+        : '<p class="muted">None yet. Pick a scheme and colours you like, then save them below with a name.</p>'}
+      <form class="save-theme" autocomplete="off">
+        <label for="theme-name">Save the colours you’re using now as a theme</label>
+        <div class="row wrap">
+          <input id="theme-name" maxlength="40" placeholder="e.g. Winter dig, Night shift" required>
+          <button type="submit" class="btn small primary"${custom ? '' : ' disabled title="Choose some colours first"'}>Save theme</button>
+        </div>
+        <small class="muted">${custom ? `Up to ${MAX_THEMES} themes. Saving with a name you’ve used already replaces that theme.` : 'Choose a scheme or some colours first: the standard colours are always there.'}</small>
+      </form>
       <h3 class="colour-head">Single colours</h3>
       <p class="muted">Change one colour${pre ? ` on top of the ${esc(pre.name)} scheme` : ''}, from the chart.</p>
       <div class="seg colour-roles" role="group" aria-label="Which colour">
@@ -245,15 +328,36 @@ export function renderColours($el) {
 
   $el.addEventListener('click', (e) => {
     const b = e.target.closest('button');
-    if (!b || b.disabled) return;
+    if (!b || b.disabled || b.type === 'submit') return;   // Save theme: the form's submit handles it
     const choice = load();
     if (b.dataset.role) { st.role = b.dataset.role; if (parse(choice[st.role])) st.page = pageOf(choice[st.role]); }
     if (b.dataset.page) st.page = b.dataset.page;
     if (b.dataset.preset) save({ preset: b.dataset.preset });   // a fresh start: drops single colours picked before
     if (b.dataset.k) save({ ...choice, [st.role]: b.dataset.k });
     if (b.dataset.reset === 'one') save({ ...choice, [st.role]: null });
-    if (b.dataset.reset === 'all' && confirm('Go back to the standard colours?')) save({});
+    if (b.dataset.reset === 'all' && confirm('Go back to the standard colours? Your saved themes stay.')) save({});
+    if (b.dataset.theme) useTheme(b.dataset.theme);
+    if (b.dataset.rename) {
+      const t = (choice.saved || []).find((x) => x.id === b.dataset.rename);
+      const name = t && prompt('New name for this theme', t.name);
+      if (name != null && name.trim() && name.trim() !== t.name && !renameTheme(t.id, name)) alert('You already have a theme with that name.');
+    }
+    if (b.dataset.del) {
+      const t = (choice.saved || []).find((x) => x.id === b.dataset.del);
+      if (t && confirm(`Delete the theme “${t.name}”? The colours you’re using now stay as they are.`)) deleteTheme(t.id);
+    }
     draw();
+  });
+  $el.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $el.querySelector('#theme-name');
+    const name = input.value.trim();
+    const existing = (load().saved || []).find((x) => x.name.toLowerCase() === name.toLowerCase());
+    if (existing && !confirm(`Replace your theme “${existing.name}” with the colours you’re using now?`)) return;
+    const r = saveTheme(name);
+    if (r.error) { alert(r.error); return; }
+    draw();
+    $el.querySelector(`[data-theme="${CSS.escape(r.theme.id)}"]`)?.focus();
   });
   window.addEventListener('fw:colours-changed', () => { if ($el.isConnected) draw(); });
   draw();
