@@ -884,3 +884,4 @@ details.sect, .form fieldset.panel { scroll-margin-top: calc(118px + env(safe-ar
   .xp-pop, .lvl-card { animation: none; }
   .confetti { display: none; }
 }
+.xp-wait { margin: .6rem 0 0; font-size: .88rem; color: var(--muted); }
