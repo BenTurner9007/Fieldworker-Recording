@@ -94,6 +94,23 @@ export function readable(text, bg, min) {
 // The page's own background colours (css/styles.css), light and dark
 const SCREEN = { light: { bg: '#f3f3f2' }, dark: { bg: '#151618', surface: '#202226', line: '#3a3c40' } };
 
+// The web map (webgis.html, marked data-webmap) has its own, light-only colours: the same choice maps onto them
+const WEBMAP = document.documentElement.hasAttribute('data-webmap');
+const WEB = { bg: '#f5f6f4' };
+
+/** CSS for the web map: header bar, buttons and links, the line under the header, and a scheme's greys. */
+export function webmapCSS(choice) {
+  const pre = presetOf(choice), out = [];
+  const head = hexOf(choice.head) || pre?.greys.dark;
+  if (head) out.push(`--head:${head}`, `--head-ink:${textOn(head)}`);
+  const brand = parse(choice.brand) ? readable(choice.brand, WEB.bg, 4.5).hex : pre?.primary;
+  if (brand) out.push(`--accent:${brand}`, `--accent-ink:${textOn(brand)}`);
+  const ring = parse(choice.accent) ? readable(choice.accent, WEB.bg, 3).hex : pre?.accent;
+  if (ring) out.push(`--ring:${ring}`);
+  if (pre) out.push(`--bg:${pre.greys.light}`, `--line:${pre.greys.mid}`);
+  return out.length ? `:root{${out.join(';')}}` : '';
+}
+
 /** CSS for the chosen colours, or '' for the standard ones. */
 export function themeCSS(choice) {
   const light = [], dark = [];
@@ -136,7 +153,7 @@ function store(choice) {
 export function headColour() {
   if (document.documentElement.hasAttribute('data-sun')) return '#000000';
   const choice = load();
-  return hexOf(choice.head) || presetOf(choice)?.greys.dark || '#2b2e33';
+  return hexOf(choice.head) || presetOf(choice)?.greys.dark || (WEBMAP ? '#2b2a26' : '#2b2e33');
 }
 
 export function apply(choice = load()) {
@@ -146,7 +163,7 @@ export function apply(choice = load()) {
     el.id = 'my-colours';
     document.head.append(el);
   }
-  el.textContent = themeCSS(choice);
+  el.textContent = WEBMAP ? webmapCSS(choice) : themeCSS(choice);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', headColour());
 }
 
@@ -170,7 +187,7 @@ export const MAX_THEMES = 12;
 const THEME_PARTS = ['preset', ...Object.keys(ROLES)];
 /** Just the colours of a choice (no saved list, no date). */
 const coloursOf = (choice) => Object.fromEntries(THEME_PARTS.filter((k) => (k === 'preset' ? presetOf(choice) : parse(choice?.[k]))).map((k) => [k, choice[k]]));
-const sameColours = (a, b) => THEME_PARTS.every((k) => (coloursOf(a)[k] || '') === (coloursOf(b)[k] || ''));
+export const sameColours = (a, b) => THEME_PARTS.every((k) => (coloursOf(a)[k] || '') === (coloursOf(b)[k] || ''));
 function cleanSaved(list) {
   if (!Array.isArray(list)) return [];
   return list.filter((t) => t && typeof t.name === 'string' && t.name.trim())

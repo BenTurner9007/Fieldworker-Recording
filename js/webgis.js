@@ -22,6 +22,7 @@ import { depositPack, archiveTypes } from './archive.js';
 import { download } from './export.js';
 import { numericSort } from './db.js';
 import { openResearch } from './research-ui.js';
+import { openColours } from './colours-ui.js';
 
 const CFG = window.FIELDWORKER_CONFIG || {};
 const BUCKET = 'fieldwork-photos';
@@ -129,6 +130,9 @@ async function start() {
   $('clients-btn').onclick = clientsDialog;
   $('archive-btn').onclick = archiveDialog;
   $('research-btn').onclick = () => openResearch({ sb: S.sb, toast, openRecordIn });
+  $('colours-btn').onclick = openColours;
+  // Colours chosen here go on the account too, so the phone app picks them up (as js/sync.js does)
+  window.addEventListener('fw:colours', (e) => { S.sb.auth.updateUser({ data: { opentrowel_colours: e.detail } }).catch(() => {}); });
   document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
   $('reg').onchange = drawRegister;
   $('reg-filter').oninput = drawRegister;
@@ -193,6 +197,12 @@ async function signedIn() {
   $('signout').hidden = false;
   $('who').textContent = `${S.me.name}${S.me.team ? '' : ' · client'}`;
   $('preview-wrap').hidden = !S.me.team;
+  $('colours-btn').hidden = false;
+  // Your colours from the account (chosen on a phone, perhaps): used if newer than this browser's
+  S.sb.auth.getSession().then(({ data: d }) => {
+    const c = d?.session?.user?.user_metadata?.opentrowel_colours;
+    if (c) window.dispatchEvent(new CustomEvent('fw:colours-remote', { detail: c }));
+  }).catch(() => {});
   if (!S.projects.length) {
     $('main').hidden = true;
     $('signin').hidden = false;
@@ -486,6 +496,7 @@ function setupHeader() {
   set('clients-btn', icon('users'), 'Clients…');
   set('refresh-btn', '<span class="ico" aria-hidden="true">↻</span>', 'Refresh');
   set('research-btn', '<span class="ico" aria-hidden="true">⌕</span>', 'Research…');
+  set('colours-btn', '<span class="ico" aria-hidden="true">◐</span>', 'Colours…');
 }
 
 // Layers listed (and drawn) in this order: big areas at the bottom, points on top

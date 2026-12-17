@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) -->
 <!-- The web map: the site plan and every record, readable in a desktop browser. -->
-<html lang="en-GB">
+<html lang="en-GB" data-webmap>
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://tile.openstreetmap.org; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self'">
@@ -30,6 +30,7 @@
     <button id="research-btn" class="btn" hidden title="Search contexts and finds across every project">⌕ Research…</button>
     <button id="archive-btn" class="btn" hidden title="Download the project archive: registers, context sheets, Harris matrices, map layers and photos">⬇ Archive…</button>
     <button id="clients-btn" class="btn" hidden>Clients…</button>
+    <button id="colours-btn" class="btn" hidden title="Your colours and saved themes">Colours…</button>
     <span id="who" class="who"></span>
     <button id="signout" class="btn ghost" hidden>Sign out</button>
   </header>
@@ -68,6 +69,7 @@
   <div id="busy" class="busy" hidden>Loading…</div>
   <div id="toast" class="toast" role="status" hidden></div>
   <dialog id="dlg" class="dlg"></dialog>
+  <dialog id="col-dlg" class="dlg col-dlg" aria-label="Your colours"></dialog>
   <dialog id="rq-dlg" class="dlg rq-dlg" aria-label="Search across projects"></dialog>
 </body>
 </html>
