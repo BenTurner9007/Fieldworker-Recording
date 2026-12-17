@@ -21,6 +21,7 @@ import { munsellHex } from './munsell.js';
 import { depositPack, archiveTypes } from './archive.js';
 import { download } from './export.js';
 import { numericSort } from './db.js';
+import { openResearch } from './research-ui.js';
 
 const CFG = window.FIELDWORKER_CONFIG || {};
 const BUCKET = 'fieldwork-photos';
@@ -127,6 +128,7 @@ async function start() {
   $('refresh-btn').onclick = refreshProject;
   $('clients-btn').onclick = clientsDialog;
   $('archive-btn').onclick = archiveDialog;
+  $('research-btn').onclick = () => openResearch({ sb: S.sb, toast, openRecordIn });
   document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
   $('reg').onchange = drawRegister;
   $('reg-filter').oninput = drawRegister;
@@ -240,6 +242,7 @@ async function openProject(id, { refresh = false } = {}) {
   S.client = !S.me.team || $('preview').checked;
   $('clients-btn').hidden = !(S.me.team && isSupervisor());
   $('archive-btn').hidden = !S.me.team || S.client;
+  $('research-btn').hidden = !S.me.team || S.client; // team only: never clients, nor the client view
   document.body.classList.toggle('client-view', S.client);
   if (!refresh) busy(true, `Loading ${S.project.name || S.project.siteCode}…`);
   try {
@@ -482,6 +485,7 @@ function setupHeader() {
   $('clients-btn').title = 'Clients who can see this project';
   set('clients-btn', icon('users'), 'Clients…');
   set('refresh-btn', '<span class="ico" aria-hidden="true">↻</span>', 'Refresh');
+  set('research-btn', '<span class="ico" aria-hidden="true">⌕</span>', 'Research…');
 }
 
 // Layers listed (and drawn) in this order: big areas at the bottom, points on top
@@ -840,6 +844,16 @@ function fromHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get('p') && h.get('p') !== S.project?.id && S.projects.some((p) => p.id === h.get('p'))) { openProject(h.get('p')); return; }
   if (h.get('r') && S.byId.has(h.get('r'))) openRecord(h.get('r'), false);
+}
+
+// A record found by the Research search: open its project if need be, then the record
+async function openRecordIn(projectId, id) {
+  if (S.project?.id !== projectId) {
+    if (!(await okToLeave())) return;
+    if (!(await openProject(projectId))) return;
+  }
+  if (S.byId.has(id)) openRecord(id);
+  else toast('That record isn’t in this project any more: press Refresh.', 'err');
 }
 
 async function showSummary() {

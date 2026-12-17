@@ -322,7 +322,8 @@ export function download(filename, content, mime = 'text/plain') {
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
-  document.body.appendChild(a);
+  // inside an open modal dialog the rest of the page is inert, so the link goes in the dialog
+  ([...document.querySelectorAll('dialog[open]')].pop() || document.body).appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);

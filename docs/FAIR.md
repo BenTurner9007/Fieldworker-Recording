@@ -87,6 +87,14 @@ change get their parts in the database when they are next saved. The deposit pac
 so it covers every context. The period years follow the Historic England Periods List. Check them, and the
 monument terms, against the current lists before publishing.
 
+### Searching across projects
+
+Team members don't need SQL for the common questions: the web map's **⌕ Research…** button searches contexts
+or finds across any set of projects by period or years, FISH monument or object type, context type, key
+observations, inclusions and material, and downloads the result as CSV with the thesaurus URIs. It calls
+`fw_research_query()` ([`supabase/research-query.sql`](../supabase/research-query.sql)), which only team
+members can run. A plain-English explainer for colleagues is in [`machine-readable.html`](../machine-readable.html).
+
 ## CIDOC CRM / CRMarchaeo mapping
 
 `metadata/crmarchaeo_mapping.csv` (written from `CRM_MAPPING` in `js/archive.js`) maps each kind of record to

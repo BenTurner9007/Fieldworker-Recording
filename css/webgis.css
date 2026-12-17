@@ -216,3 +216,55 @@ main { --side: 290px; --panel: 420px; flex: 1; display: grid; grid-template-colu
 #refresh-btn.spinning .ico { animation: wg-spin .8s linear infinite; }
 @keyframes wg-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { #refresh-btn.spinning .ico { animation: none; } }
+
+/* ---- Research: search across projects (team only) ---- */
+.rq-dlg { width: min(1400px, 96vw); height: min(900px, 92vh); max-width: none; max-height: none; overflow: hidden; }
+.rq-dlg[open] { display: flex; }
+.rq-load { padding: 2rem; }
+.rq { display: grid; grid-template-columns: minmax(260px, 330px) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); width: 100%; height: 100%; }
+.rq-head { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.75rem 1.25rem; border-bottom: 1px solid var(--line); }
+.rq-head h2 { margin: 0; font-size: 1.2rem; }
+.rq-form { overflow: auto; padding: 0.75rem 1rem 1.25rem; border-right: 1px solid var(--line); background: #faf9f7; }
+.rq-form fieldset { border: 0; margin: 0 0 0.9rem; padding: 0; }
+.rq-form legend, .rq-form summary { font-weight: 700; font-size: 0.92rem; margin-bottom: 0.35rem; padding: 0; }
+.rq-form summary { cursor: pointer; padding: 0.35rem 0; }
+.rq-form details { border-top: 1px solid var(--line); padding: 0.2rem 0 0.4rem; }
+.rq-form .rq-kind { display: flex; gap: 1rem; flex-wrap: wrap; }
+.rq-form .rq-kind legend { width: 100%; }
+.rq-dlg label.rq-inline, .rq-form .rq-kind label { display: flex; align-items: center; gap: 0.4rem; font-weight: 400; font-size: 0.92rem; padding: 0.15rem 0; }
+.rq-dlg label.rq-inline input, .rq-form .rq-kind input { width: auto; }
+.rq-field { margin-bottom: 0.9rem; }
+.rq-form select[name="period"] { width: 100%; padding: 0.35rem; border: 1px solid #c4cbd0; border-radius: 6px; background: #fff; margin-bottom: 0.4rem; }
+.rq-years { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.4rem; }
+.rq-years span { display: flex; gap: 0.25rem; }
+.rq-years input { min-width: 0; }
+.rq-years select { padding: 0.3rem; border: 1px solid #c4cbd0; border-radius: 6px; background: #fff; }
+.rq-checks { max-height: 13rem; overflow: auto; display: grid; gap: 0.1rem; }
+.rq-dlg .rq-checks label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.45rem; font-weight: 400; font-size: 0.9rem; padding: 0.15rem 0.25rem; border-radius: 4px; }
+.rq-dlg .rq-checks label:hover { background: #f1ede6; }
+.rq-dlg .rq-checks input { width: auto; margin: 0; }
+.rq-checks .n { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.rq-go { display: flex; gap: 0.5rem; flex-wrap: wrap; position: sticky; bottom: -1.25rem; background: #faf9f7; padding: 0.6rem 0; border-top: 1px solid var(--line); }
+.rq-out { overflow: auto; padding: 1rem 1.25rem 1.5rem; min-width: 0; }
+.rq-intro { max-width: 44rem; }
+.rq-intro h3 { margin-top: 0.25rem; }
+.rq-sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; }
+.rq-count { margin: 0; font-size: 1.05rem; }
+.rq-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.5rem 2rem; margin: 0.75rem 0 1rem; }
+.rq-bars h4 { margin: 0 0 0.35rem; font-size: 0.85rem; color: var(--muted); }
+.rq-bars .bar { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr) 2.5rem; align-items: center; gap: 0.5rem; font-size: 0.88rem; padding: 0.12rem 0; }
+.rq-bars .k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rq-bars .track { height: 0.7rem; background: #eceae6; border-radius: 2px; overflow: hidden; }
+.rq-bars .track span { display: block; height: 100%; background: var(--accent); }
+.rq-bars .v { text-align: right; font-variant-numeric: tabular-nums; }
+.rq-table { overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.rq-table table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.rq-table th { position: sticky; top: 0; background: #f4f2ee; text-align: left; font-size: 0.82rem; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--line); }
+.rq-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #eceae6; vertical-align: top; }
+.rq-table tr:hover td { background: #faf7f2; }
+@media (max-width: 760px) {
+  .rq { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; overflow: auto; }
+  .rq-form { border-right: 0; border-bottom: 1px solid var(--line); overflow: visible; }
+  .rq-out { overflow: visible; }
+  .rq-go { position: static; }
+}

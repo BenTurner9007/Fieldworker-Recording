@@ -703,6 +703,7 @@ function renderMore($el, project, counts, records = []) {
         <a class="btn" href="#/project/${project.id}">${icon('pencil')} Edit project details</a>
         ${cloud.enabled ? `<a class="btn" href="#/team">${icon('users')} Team &amp; account</a>` : ''}
         ${cloud.enabled ? `<a class="btn" href="webgis.html#p=${encodeURIComponent(project.id)}" target="_blank" rel="noopener">${icon('monitor')} Web map (desktop): this project for the office and clients</a>` : ''}
+        <a class="btn" href="machine-readable.html" target="_blank" rel="noopener">${icon('link')} How OpenTrowel records are machine-readable</a>
         <a class="btn" href="#/">${icon('home')} All projects</a>
       </div>
       ${isSupervisor() ? `<h2 class="sect-title">${icon('pin')} Survey check</h2>
@@ -1061,7 +1062,8 @@ function renderExport($el, project, counts, records = []) {
       <div class="panel">
         <h3>Archive deposit pack (ZIP)</h3>
         <p>Everything an archive such as the ADS needs in one ZIP: every register as CSV, the stratigraphic relationships, the GIS layers (GeoJSON, British National Grid), all pictures and sketches, a <strong>data dictionary</strong>, project metadata (DataCite-style and Dublin Core), the licence, a CIDOC CRM / CRMarchaeo mapping and a file list with checksums.
-          Staff timesheets, the site diary and the notebook are left out.</p>
+          Staff timesheets, the site diary and the notebook are left out.
+          <a href="machine-readable.html" target="_blank" rel="noopener">How the records are machine-readable</a>.</p>
         ${project.licence && project.rightsHolder ? '' : `<p class="warn-text">Fill in the <a href="#/project/${project.id}">project details</a> first: ${[!project.rightsHolder && 'rights holder', !project.licence && 'data licence', !project.oasisId && 'OASIS ID'].filter(Boolean).join(', ')}.</p>`}
         ${cloud.enabled ? '<p class="muted">Pictures from other phones are downloaded, so you need signal. Open the Site plan once first so the GIS layers are up to date.</p>' : ''}
         <button class="btn" id="deposit-zip">Make deposit pack</button>
