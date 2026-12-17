@@ -232,6 +232,8 @@ export const TYPES = {
       // Searchable traits (one tap each), alongside the description
       { key: 'observations', label: 'Key observations', type: 'tags', wide: true, options: OBSERVATIONS,
         optionsFor: (r) => observationsFor(r.contextType), hint: 'Tick any that apply. The list changes with the context type.' },
+      { key: 'observationsOther', label: 'Other observations', type: 'text', wide: true,
+        hint: 'Anything not on the list, separated by semicolons (e.g. waterlogged; lined with clay). These are reviewed to grow the list.' },
 
       { key: 'length', label: 'Length (m)', type: 'number', section: 'Dimensions' },
       { key: 'width', label: 'Width / Diam. (m)', type: 'number' },

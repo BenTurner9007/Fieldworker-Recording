@@ -185,7 +185,8 @@ export async function depositPack(project, { types, onProgress = () => {}, appVe
       const inc = [], obs = [];
       for (const r of records) {
         for (const [i, p] of (parseInclusions(r.inclusions) || []).entries()) inc.push({ context: r.number, order: i + 1, ...p });
-        for (const o of r.observations || []) obs.push({ context: r.number, observation: o });
+        for (const o of r.observations || []) obs.push({ context: r.number, observation: o, on_list: 'yes' });
+        for (const o of String(r.observationsOther || '').split(/\s*[;\n]\s*/)) if (o.trim()) obs.push({ context: r.number, observation: o.trim(), on_list: 'no' });
       }
       const incCols = ['context', 'order', 'frequency', 'size', 'shape', 'material', 'text'];
       await add('data/context_inclusions.csv', csv(incCols, inc), { mime: 'text/csv', description: 'Inclusions split into their parts (one per row)' });
@@ -197,10 +198,11 @@ export async function depositPack(project, { types, onProgress = () => {}, appVe
         { file: 'data/context_inclusions.csv', column: 'shape', label: 'Shape', datatype: 'text (from a list)', allowed: INCL_SHAPE.join(' | ') },
         { file: 'data/context_inclusions.csv', column: 'material', label: 'Material', datatype: 'text (from a list)', allowed: INCL_STUFF.join(' | '), description: 'Blank if the words did not match the list: see text' },
         { file: 'data/context_inclusions.csv', column: 'text', label: 'As written', datatype: 'text', description: 'The part of the inclusions box this row was read from' });
-      await add('data/context_observations.csv', csv(['context', 'observation'], obs), { mime: 'text/csv', description: 'Key observations ticked on each context (one per row)' });
+      await add('data/context_observations.csv', csv(['context', 'observation', 'on_list'], obs), { mime: 'text/csv', description: 'Key observations on each context, one per row: ticked from the list, or typed under Other observations' });
       dict.push(
         { file: 'data/context_observations.csv', column: 'context', label: 'Context', datatype: 'text (a register number)' },
-        { file: 'data/context_observations.csv', column: 'observation', label: 'Observation', datatype: 'text (from a list)', allowed: OBSERVATIONS.join(' | ') });
+        { file: 'data/context_observations.csv', column: 'observation', label: 'Observation', datatype: 'text', allowed: OBSERVATIONS.join(' | '), description: 'From the list when on_list is yes; typed by the recorder (Other observations) when no' },
+        { file: 'data/context_observations.csv', column: 'on_list', label: 'On the list', datatype: 'yes / no', allowed: 'yes | no' });
     }
   }
 

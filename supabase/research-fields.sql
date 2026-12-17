@@ -6,7 +6,8 @@
 --   fw_vocab_terms          every word-list term and thesaurus synonym (synonym_of = the term to use):
 --                           thesaurus, concept URI, period start/end years
 --   fw_context_inclusions   inclusions split into frequency / size / shape / material, one per row
---   fw_context_observations key observations ticked on each context, one per row
+--   fw_context_observations key observations on each context, one per row (on_list false: typed under Other)
+--   fw_observations_other   the Other observations typed on contexts, counted across projects (to audit)
 --   fw_context_research     one row per context: monument type (+ URI), Munsell hue / value / chroma,
 --                           observations, inclusion count
 --   fw_find_periods         small and bulk finds with their period as start / end years
@@ -84,11 +85,34 @@ select
   r.id as context_id,
   p.site_code,
   r.number as context,
-  o.value as observation
+  o.value as observation,
+  o.on_list
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
-cross join lateral jsonb_array_elements_text(case when jsonb_typeof(r.data -> 'observations') = 'array' then r.data -> 'observations' else '[]'::jsonb end) with ordinality as o(value, ord)
+cross join lateral (
+  select t.value, t.ord, true as on_list
+  from jsonb_array_elements_text(case when jsonb_typeof(r.data -> 'observations') = 'array' then r.data -> 'observations' else '[]'::jsonb end) with ordinality as t(value, ord)
+  union all
+  select trim(t.value), 1000 + t.ord, false
+  from regexp_split_to_table(coalesce(r.data ->> 'observationsOther', ''), '\s*[;\n]\s*') with ordinality as t(value, ord)
+  where trim(t.value) <> ''
+) o
 where r.type = 'context' and not r.deleted and not p.deleted;
+
+-- The "Other observations" typed on contexts, counted across every project, commonest first:
+-- the audit list for deciding what to add to the key observations lists (OBSERVATIONS_BY_TYPE).
+create view public.fw_observations_other with (security_invoker = true) as
+select
+  (row_number() over (order by count(*) desc, lower(o.observation)))::int as fid,
+  min(o.observation) as observation,
+  count(*)::int as contexts,
+  count(distinct o.site_code)::int as sites,
+  string_agg(distinct coalesce(nullif(r.data ->> 'contextType', ''), '(no type)'), ', ') as context_types,
+  string_agg(o.site_code || ' ' || o.context, ', ' order by o.site_code, o.context) as where_recorded
+from public.fw_context_observations o
+join public.fw_records r on r.id = o.context_id
+where not o.on_list
+group by lower(o.observation);
 
 create or replace view public.fw_context_research with (security_invoker = true) as
 select
@@ -105,6 +129,7 @@ select
   m[2]::numeric as munsell_value,
   case when upper(m[3]) = 'N' then 0 else m[3]::numeric end as munsell_chroma,
   (select string_agg(o, '; ') from jsonb_array_elements_text(case when jsonb_typeof(r.data -> 'observations') = 'array' then r.data -> 'observations' else '[]'::jsonb end) o) as observations,
+  nullif(trim(r.data ->> 'observationsOther'), '') as observations_other,
   case when jsonb_typeof(r.data -> 'inclusionParts') = 'array' then jsonb_array_length(r.data -> 'inclusionParts') end as inclusion_kinds,
   r.updated_at
 from public.fw_records r
@@ -130,7 +155,7 @@ join public.fw_projects p on p.id = r.project_id
 left join public.fw_vocab_terms v on v.list = 'period-list' and lower(regexp_replace(v.term, '[^A-Za-z0-9]', '', 'g')) = lower(regexp_replace(r.data ->> 'period', '[^A-Za-z0-9]', '', 'g'))
 where r.type in ('find', 'bulk') and not r.deleted and not p.deleted;
 
-revoke all on public.fw_vocab_terms, public.fw_context_inclusions, public.fw_context_observations,
+revoke all on public.fw_vocab_terms, public.fw_context_inclusions, public.fw_context_observations, public.fw_observations_other,
   public.fw_context_research, public.fw_find_periods from anon;
-grant select on public.fw_vocab_terms, public.fw_context_inclusions, public.fw_context_observations,
+grant select on public.fw_vocab_terms, public.fw_context_inclusions, public.fw_context_observations, public.fw_observations_other,
   public.fw_context_research, public.fw_find_periods to authenticated;

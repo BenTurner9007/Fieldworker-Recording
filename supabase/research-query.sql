@@ -73,7 +73,7 @@ end $$;
  p (all optional):
    kind          'context' (default) or 'find' (small finds, bulk finds and metal-detecting finds)
    projects      [project id, …]; empty or missing = every project
-   text          words to look for in the description, interpretation, notes, monument or object type
+   text          words to look for in the description, interpretation, notes, other observations, monument or object type
    year_from, year_to   a date range (BC negative). Finds: their period overlaps it.
                  Contexts: a small or bulk find from the context has a period that overlaps it.
    date_mode     'overlap' (default: could date to the range) or 'within' (the period lies
@@ -126,7 +126,7 @@ begin
     where not r.deleted and not pr.deleted
       and (cardinality(projs) = 0 or r.project_id = any(projs))
       and (q is null or concat_ws(' ', r.data ->> 'description', r.data ->> 'interpretation', r.data ->> 'notes',
-            r.data ->> 'monumentType', r.data ->> 'objectType', r.data ->> 'purpose') ilike '%' || q || '%')
+            r.data ->> 'monumentType', r.data ->> 'objectType', r.data ->> 'purpose', r.data ->> 'observationsOther') ilike '%' || q || '%')
       and ((kind = 'context' and r.type = 'context') or (kind = 'find' and r.type = any(ftypes)))
   ),
   ctx as (
