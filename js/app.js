@@ -2,7 +2,7 @@
 import { db, uid, numericSort } from './db.js';
 import { icon } from './icons.js';
 import { TYPES, PROJECT_FIELDS, PROJECT_REGISTERS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, checkList, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
-import { shapeFields, recordToShapes, measure, surveyMatches, surveyMatcher, surveyCheck, surveyKey, recordNo, OWN_COLUMN } from './shape-fields.js';
+import { shapeFields, recordToShapes, measure, surveyMatches, surveyMatcher, surveyCheck, surveyKey, recordNo, OWN_COLUMN, PLACED_BY_CONTEXT } from './shape-fields.js';
 import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
 import { sketchFieldHTML, attachSketches, annotateImage, composeImage } from './sketch.js';
 import { attachMunsell } from './munsell.js';
@@ -1482,7 +1482,9 @@ async function viewRecord(pid, type, rid) {
   const existingImages = isNew ? [] : await db.filesFor(record.id);
   // A record made on this phone stays quiet the first time it's reopened (it won't be surveyed yet)
   const quiet = !isNew && surveyFresh.take(record.id);
-  const surveyNote = isNew || !project.siteCode ? '' : surveyNoteHTML(type, def, record, await db.get('layers', project.siteCode), quiet);
+  // A sample's intervention is its context's (bulk finds carry their own)
+  const ctxIvn = PLACED_BY_CONTEXT.includes(type) ? contexts.find((c) => !c.deleted && bareNo(c.number) === bareNo(record.context))?.intervention || '' : '';
+  const surveyNote = isNew || !project.siteCode ? '' : surveyNoteHTML(type, def, record, await db.get('layers', project.siteCode), quiet, ctxIvn);
 
   $app.innerHTML = `
     ${refTypes.map((t) => `<datalist id="${t}-list">${registers[t].map((c) =>
@@ -1534,7 +1536,7 @@ async function viewRecord(pid, type, rid) {
       ${type === 'intervention' ? `
         <fieldset class="panel"><legend>Surveyor’s label</legend>
           <div class="tyveks one" id="survey-tag" aria-live="polite"></div>
-          <p class="muted">One Tyvek label tied to the peg at the slot, written in permanent marker exactly as shown. It tells the surveyor what to pick up here: drawing points, small finds and samples. It fills in as contexts, drawings, finds and samples are recorded.</p>
+          <p class="muted">One Tyvek label tied to the peg at the slot, written in permanent marker exactly as shown. It tells the surveyor what to pick up here: drawing points and small finds. Bulk finds and samples don’t need surveying: they’re placed by their context and intervention. It fills in as contexts, drawings and small finds are recorded.</p>
         </fieldset>` : ''}
 
       ${type === 'photo' ? `
@@ -1601,7 +1603,7 @@ async function viewRecord(pid, type, rid) {
   form.addEventListener('change', () => (edited = true));
   form.querySelector('[data-survey-map]')?.addEventListener('click', (e) => {
     if (edited && !confirm('Leave this form without saving your changes?')) return e.preventDefault();
-    setMapFocus(type, record);
+    setMapFocus(type, record, ctxIvn);
   });
   if (type === 'trench') await trenchPlan(form, project, record, isNew);
   // Opened from a shape on the Site plan: the shape follows this record if its number changes
@@ -1800,7 +1802,7 @@ async function viewRecord(pid, type, rid) {
   // Interventions: the surveyor's Tyvek label, from the records in its contexts
   if (type === 'intervention') {
     const $tag = document.getElementById('survey-tag');
-    const [allCtx, drawings, finds, bulks, samples] = await Promise.all(['context', 'drawing', 'find', 'bulk', 'sample'].map((t) => db.records(pid, t)));
+    const [allCtx, drawings, finds] = await Promise.all(['context', 'drawing', 'find'].map((t) => db.records(pid, t)));
     const live = (list) => list.filter((r) => !r.deleted);
     const drawTag = () => {
       const n = bareNo(field(form, 'number')?.value);
@@ -1809,9 +1811,6 @@ async function viewRecord(pid, type, rid) {
       const byNo = (a, b) => numericSort(bareNo(a.number), bareNo(b.number));
       const dwg = live(drawings).filter((d) => String(d.contexts ?? '').split(/[\s,;]+/).some((c) => c && ctxNos.includes(bareNo(c)))).sort(byNo);
       const sf = live(finds).filter(inInt).sort(byNo);
-      const bf = live(bulks).filter((b) => inInt(b) || (n && bareNo(b.intervention) === n))
-        .sort((a, b) => numericSort(bareNo(a.context), bareNo(b.context)) || String(a.material).localeCompare(String(b.material)));
-      const smp = live(samples).filter(inInt).sort(byNo);
       const miss = (what) => `<span class="missing">${esc(what)}</span>`;
       const line = (label, items, none) => `<div class="tyvek-line"><span class="tyvek-key">${label}</span><span class="tyvek-items">${items.length ? items.join(' ') : miss(none)}</span></div>`;
       $tag.innerHTML = `<div class="tyvek tall" role="img" aria-label="Surveyor’s label for intervention ${esc(n)}">
@@ -1819,10 +1818,7 @@ async function viewRecord(pid, type, rid) {
         <div class="tyvek-site">${project.siteCode ? esc(project.siteCode) : miss('site code?')}</div>
         <div class="tyvek-site">${n ? `INT ${esc(n)}` : miss('intervention no.?')}</div>
         ${line('DWG', dwg.map((d) => `<span class="tyvek-item">D${esc(bareNo(d.number))}</span>`), 'no drawings yet')}
-        ${line('Finds', [
-          ...bf.map((b) => `<span class="tyvek-item">BF ${esc(b.material || '?')}${b.count ? ` x${esc(b.count)}` : ''}</span>`),
-          ...sf.map((f) => `<span class="tyvek-item">SF${esc(bareNo(f.number))}</span>`)], 'no finds yet')}
-        ${line('Samples', smp.map((x) => `<span class="tyvek-item"><span class="tyvek-diamond small"><span>${esc(bareNo(x.number))}</span></span>${esc(String(x.sampleType || '').replace(/\s*\(.*\)\s*$/, ''))}${x.context ? ` (${esc(bareNo(x.context))})` : ''}</span>`), 'no samples yet')}
+        ${line('SF', sf.map((f) => `<span class="tyvek-item">SF${esc(bareNo(f.number))}</span>`), 'no small finds yet')}
       </div>`;
     };
     form.addEventListener('input', drawTag);
@@ -2422,20 +2418,33 @@ const surveyHidden = {
 // "Show on the map" from a record: the record goes in sessionStorage, the Site plan tab picks it up once
 // and zooms to its shapes (the same ones the "On the survey" line counts).
 const MAP_FOCUS = 'fw:map-focus';
-function setMapFocus(type, record) {
-  try { sessionStorage.setItem(MAP_FOCUS, JSON.stringify({ type, number: String(record.number ?? ''), context: record.context, material: record.material, projectId: record.projectId })); } catch {}
+function setMapFocus(type, record, ivn = '') {
+  try { sessionStorage.setItem(MAP_FOCUS, JSON.stringify({ type, number: String(record.number ?? ''), context: record.context, intervention: record.intervention, ivn, material: record.material, projectId: record.projectId })); } catch {}
 }
 async function takeMapFocus(project) {
   let f = null;
   try { f = JSON.parse(sessionStorage.getItem(MAP_FOCUS) || 'null'); sessionStorage.removeItem(MAP_FOCUS); } catch {}
   if (!f || f.projectId !== project.id || !TYPES[f.type]) return undefined;
-  const match = surveyMatcher(f.type, f, await db.get('layers', project.siteCode));
+  const match = surveyMatcher(f.type, f, await db.get('layers', project.siteCode), f.ivn || '');
   return match ? { match, fresh: true } : undefined;
 }
 
-function surveyNoteHTML(type, def, record, cache, quiet = false) {
-  const m = surveyMatches(type, record, cache);
-  if (!m || (quiet && !m.hits.length)) return '';
+function surveyNoteHTML(type, def, record, cache, quiet = false, ctxIvn = '') {
+  const m = surveyMatches(type, record, cache, ctxIvn);
+  const placedBy = PLACED_BY_CONTEXT.includes(type);
+  if (!m || (quiet && !m.hits.length && !m.placed?.length)) return '';
+  // Bulk finds and samples don't need surveying: they're placed by their context and intervention
+  if (placedBy && !m.hits.length) {
+    const by = [m.ctx && `context ${m.ctx}`, m.ivn && `intervention ${m.ivn}`].filter(Boolean).join(' and ');
+    if (m.placed.length) {
+      const where = [...new Set(m.placed.map((h) => layerLabel(h.layer)))].join(', ');
+      return `<p class="survey-status on" role="note">${icon('pin')} <strong>On the survey</strong> through its ${esc([...new Set(m.placed.map((h) => `${h.via} ${h.number}`))].join(' and '))} (${esc(where)}). ${esc(def.plural)} don’t need surveying themselves.
+        <a class="survey-map" href="#/p/${record.projectId}/plan" data-survey-map>Show on the map ›</a></p>`;
+    }
+    return `<p class="survey-status" role="note">${icon('pin')} ${esc(def.plural)} don’t need surveying: they’re placed by their context and intervention. ${by
+      ? `${esc(by.charAt(0).toUpperCase() + by.slice(1))} ${m.ctx && m.ivn ? 'aren’t' : 'isn’t'} on the survey yet; this follows once ${m.ctx && m.ivn ? 'they are' : 'it is'}.`
+      : 'Give it a context to place it.'}</p>`;
+  }
   if (m.hits.length) {
     const total = m.hits.reduce((a, h) => a + h.n, 0);
     const where = m.hits.map((h) => `${layerLabel(h.layer)}${h.n > 1 ? ` (${h.n})` : ''}`).join(', ');

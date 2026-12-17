@@ -16,7 +16,7 @@ import { toGridRef, wgs84ToBNG } from './osgb.js';
 import { icon } from './icons.js';
 import { symbolFor, colour, evalLabel } from './qgis-style.js';
 import { registerForms } from './custom-forms.js';
-import { recordNo, OWN_COLUMN, recordToShapes, bulkRecordKeys, bulkShapeKey } from './shape-fields.js';
+import { recordNo, OWN_COLUMN, recordToShapes, bulkRecordKeys, bulkShapeKey, PLACED_BY_CONTEXT } from './shape-fields.js';
 import { munsellHex } from './munsell.js';
 import { depositPack, archiveTypes } from './archive.js';
 import { download } from './export.js';
@@ -771,8 +771,28 @@ function recordsForShape(props) {
   return out;
 }
 
-/** Shapes that are (or carry the number of) a record */
+/** Shapes that are (or carry the number of) a record. Bulk finds and samples with no point of their
+ *  own: the shapes of their context and intervention (they don't need surveying), marked via. */
 function shapesForRecord(r) {
+  const own = ownShapes(r);
+  return own.length || !PLACED_BY_CONTEXT.includes(r.type) ? own : placedShapes(r);
+}
+function placedShapes(r) {
+  const ctx = bare(r.context);
+  const ctxRec = ctx ? S.records.find((c) => c.type === 'context' && bare(c.number) === ctx) : null;
+  const ivn = bare(r.intervention || ctxRec?.intervention);
+  const hits = [];
+  for (const [name, feats] of Object.entries(S.layers)) {
+    // A find, sample or bulk find point carries the context's number but isn't the context
+    if (feats.some((f) => f.props && ('find_no' in f.props || 'sample_no' in f.props || 'finds_type' in f.props)) || /find|sample/i.test(name)) continue;
+    feats.forEach((f, i) => {
+      if (/^auto/i.test(f.props?.context_from || '')) return;
+      if ((ctx && f.props?.context_no != null && bare(f.props.context_no) === ctx) || (ivn && f.props?.intervention_no != null && bare(f.props.intervention_no) === ivn)) hits.push({ name, i, f, via: true });
+    });
+  }
+  return hits;
+}
+function ownShapes(r) {
   if (r.type === 'bulk') {
     const want = bulkRecordKeys(r);
     const hits = [];
@@ -991,7 +1011,7 @@ async function openRecord(id, zoom = true) {
       ${todoHTML(r, editable)}
       ${sheetHTML(r)}
       ${pics.length ? `<h3>Photos and drawings</h3><div class="pics" id="pics">${pics.map((f) => `<a class="pic" data-path="${esc(f.path)}" target="_blank" rel="noopener"><span>${esc(f.name || 'picture')}</span></a>`).join('')}</div>` : ''}
-      ${shapes.length ? `<h3>On the site plan</h3><ul class="links">${shapes.map((s) => `<li><button class="link" data-shape="${esc(s.name)}:${s.i}">${esc(layerTitle(s.name))}${featureLabel(s.name, s.f.props) ? ` · ${esc(featureLabel(s.name, s.f.props))}` : ''}</button></li>`).join('')}</ul>` : ''}
+      ${shapes.length ? `<h3>On the site plan${shapes[0].via ? ' <span class="muted small">(through its context / intervention: no survey point needed)</span>' : ''}</h3><ul class="links">${shapes.map((s) => `<li><button class="link" data-shape="${esc(s.name)}:${s.i}">${esc(layerTitle(s.name))}${featureLabel(s.name, s.f.props) ? ` · ${esc(featureLabel(s.name, s.f.props))}` : ''}</button></li>`).join('')}</ul>` : ''}
       ${related.length ? `<h3>Linked records</h3><ul class="links">${related.slice(0, 200).map(({ rec, via }) => `<li><button class="link" data-open="${esc(rec.id)}">${esc(recName(rec.type, rec))}</button> <span class="muted">${esc(TYPES[rec.type].label.toLowerCase())}, ${esc(via.toLowerCase())}</span></li>`).join('')}</ul>` : ''}
       ${hist.length ? `<h3>Earlier interpretations</h3><ul class="log">${hist.map((h) => `<li>${esc(h.interpretation || '')}${h.confidence ? ` <span class="muted">(${esc(h.confidence)})</span>` : ''} <span class="muted">${esc([h.by, h.at && whenText(h.at)].filter(Boolean).join(', '))}</span></li>`).join('')}</ul>` : ''}
       ${log.length ? `<details class="history"><summary>Change history (${log.length})</summary><ul class="log">${log.slice(0, 50).map((e) => `

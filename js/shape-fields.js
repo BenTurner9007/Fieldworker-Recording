@@ -185,8 +185,9 @@ const shapeKey = (type, props) => (type === 'bulk' ? bulkShapeKey(props) : recor
  *  it doesn't show the record was surveyed. */
 const isGuess = (p) => /^auto/i.test(p?.context_from || '');
 
-/** The cached layers that could carry a record type's number (a small find or sample point carries
- *  its context's number but isn't the context, so those layers don't count for contexts). */
+/** The cached layers that could carry a record type's number (a small find, sample or bulk find point
+ *  carries its context's and intervention's numbers but isn't the context or intervention, so those
+ *  layers don't count for them). */
 function surveyLayers(type, cache) {
   const col = SURVEY_COLUMN[type];
   if (!col || !cache?.layers) return [];
@@ -195,35 +196,72 @@ function surveyLayers(type, cache) {
     const cols = cache.forms?.[layer]?.columns?.map((c) => c.name) || Object.keys(feats[0]?.props || {});
     if (type === 'bulk') return isBulkLayer(cols);
     if (!cols.includes(col)) return false;
-    return !(type === 'context' && (cols.some((c) => c === 'find_no' || c === 'sample_no') || /find|sample/i.test(layer)));
+    return !(['context', 'intervention'].includes(type) && (cols.some((c) => c === 'find_no' || c === 'sample_no') || isBulkLayer(cols) || /find|sample/i.test(layer)));
   }).map(([layer]) => layer);
 }
+
+// ---------- bulk finds and samples: placed by their context and intervention ----------
+// They don't need surveying themselves: once their context's or intervention's shapes are on the
+// survey (slots, site plan, context labels, levels), so are they. A point of their own still counts.
+export const PLACED_BY_CONTEXT = ['bulk', 'sample'];
+/** The context and intervention numbers a bulk find or sample is placed by. ivn: the context's
+ *  intervention, if the caller knows it (a bulk find carries its own). */
+const placeOf = (record, ivn) => ({ ctx: bare(record?.context).toLowerCase(), ivn: bare(record?.intervention || ivn).toLowerCase() });
+/** For each placing type, a test of whether a shape is the record's context or intervention. */
+function placeTests(record, cache, ivn) {
+  const { ctx, ivn: i } = placeOf(record, ivn);
+  const tests = [];
+  if (ctx) tests.push(['context', new Set(surveyLayers('context', cache)), ctx]);
+  if (i) tests.push(['intervention', new Set(surveyLayers('intervention', cache)), i]);
+  return tests;
+}
+/** context number → its intervention, from the app's context records */
+export const contextInterventions = (records) => new Map((records || []).filter((r) => r.type === 'context' && !r.deleted && r.intervention)
+  .map((r) => [bare(r.number).toLowerCase(), r.intervention]));
 
 /**
  * (layer, props) → is this shape the record? The same rule as surveyMatches, for zooming the Site plan to it.
  * record: { number } (a bulk find: { context, material }). null if nothing surveyed could carry it.
  */
-export function surveyMatcher(type, record, cache) {
+export function surveyMatcher(type, record, cache, ivn = '') {
   const want = new Set(surveyKeys(type, record));
   const layers = new Set(surveyLayers(type, cache));
-  if (!want.size || !layers.size) return null;
-  return (layer, props) => layers.has(layer) && !isGuess(props) && want.has(shapeKey(type, props));
+  const own = want.size && layers.size ? (layer, props) => layers.has(layer) && !isGuess(props) && want.has(shapeKey(type, props)) : null;
+  if (!PLACED_BY_CONTEXT.includes(type)) return own;
+  const tests = placeTests(record, cache, ivn).filter(([, l]) => l.size);
+  if (!tests.length) return own;
+  const placed = (layer, props) => !isGuess(props) && tests.some(([t, l, n]) => l.has(layer) && shapeKey(t, props) === n);
+  // Its own point if it has one, otherwise where its context / intervention is
+  if (own && Object.entries(cache.layers).some(([l, fs]) => fs.some((f) => own(l, f.props)))) return own;
+  return placed;
 }
 
 /**
  * Where a record shows on the surveyed layers: { layers: [layers that could hold it], hits: [{ layer, n }: layers that do, and how many shapes] }.
  * null = can't tell (no copy of the site's layers on this phone, or nothing surveyed carries that number type).
  */
-export function surveyMatches(type, record, cache) {
+export function surveyMatches(type, record, cache, ivn = '') {
   const want = new Set(surveyKeys(type, record));
-  const layers = surveyLayers(type, cache);
-  if (!want.size || !layers.length) return null;
+  const layers = want.size ? surveyLayers(type, cache) : [];
   const hits = [];
   for (const layer of layers) {
     const n = cache.layers[layer].filter((f) => !isGuess(f.props) && want.has(shapeKey(type, f.props))).length;
     if (n) hits.push({ layer, n });
   }
-  return { layers, hits };
+  if (!PLACED_BY_CONTEXT.includes(type)) return layers.length ? { layers, hits } : null;
+  // Bulk finds and samples: also (or instead) placed by their context and intervention
+  const tests = placeTests(record, cache, ivn).filter(([, l]) => l.size);
+  const placed = [];
+  for (const [t, l, n] of tests) {
+    for (const layer of l) {
+      const k = cache.layers[layer].filter((f) => !isGuess(f.props) && shapeKey(t, f.props) === n).length;
+      if (k) placed.push({ layer, n: k, via: t, number: n });
+    }
+  }
+  const all = [...new Set([...layers, ...tests.flatMap(([, l]) => [...l])])];
+  if (!all.length) return null;
+  const { ctx, ivn: i } = placeOf(record, ivn);
+  return { layers: all, hits, placed, ctx, ivn: i };
 }
 
 /**
@@ -235,12 +273,18 @@ export function surveyMatches(type, record, cache) {
 export function surveyCheck(records, cache) {
   if (!cache?.layers || !Object.keys(cache.layers).length) return null;
   const types = [], orphans = [];
+  const ivns = contextInterventions(records);
+  // Contexts and interventions on the survey, for bulk finds and samples placed by them
+  const onSurveyAs = (t) => new Set(surveyLayers(t, cache).flatMap((l) => cache.layers[l].filter((f) => !isGuess(f.props)).map((f) => shapeKey(t, f.props))).filter(Boolean));
+  const ctxOn = onSurveyAs('context'), ivnOn = onSurveyAs('intervention');
   for (const type of Object.keys(SURVEY_COLUMN)) {
-    const layers = surveyLayers(type, cache);
+    const placedBy = PLACED_BY_CONTEXT.includes(type);
+    const ownLayers = surveyLayers(type, cache);
+    const layers = placedBy ? [...new Set([...ownLayers, ...surveyLayers('context', cache), ...surveyLayers('intervention', cache)])] : ownLayers;
     if (!TYPES[type] || !layers.length) continue;
     const col = SURVEY_COLUMN[type];
     const onSurvey = new Map();
-    for (const layer of layers) {
+    for (const layer of ownLayers) {
       const key = cache.forms?.[layer]?.key || 'fid';
       for (const f of cache.layers[layer]) {
         if (isGuess(f.props)) continue;
@@ -252,7 +296,12 @@ export function surveyCheck(records, cache) {
     }
     const recs = records.filter((r) => r.type === type && !r.deleted);
     const have = new Set(recs.flatMap((r) => surveyKeys(type, r)));
-    const unlinked = recs.filter((r) => !surveyKeys(type, r).some((k) => onSurvey.has(k)));
+    const placed = (r) => {
+      if (!placedBy) return false;
+      const { ctx, ivn } = placeOf(r, ivns.get(bare(r.context).toLowerCase()));
+      return (ctx && ctxOn.has(ctx)) || (ivn && ivnOn.has(ivn));
+    };
+    const unlinked = recs.filter((r) => !surveyKeys(type, r).some((k) => onSurvey.has(k)) && !placed(r));
     for (const [n, shapes] of onSurvey) {
       if (have.has(n)) continue;
       const p = shapes[0].props;
