@@ -21,6 +21,7 @@
 
 import { parseInclusions, parseMunsell, OBSERVATIONS, observationsFor } from './research.js';
 import { LISTS } from './fish-vocab.js';
+import { METHODS as BH_METHODS, TERMINATIONS as BH_TERMINATIONS, logIssues, logSummary } from './boreholes.js';
 
 export const CONTEXT_TYPES = ['Cut', 'Fill', 'Layer', 'Deposit', 'Masonry', 'Timber', 'Skeleton', 'Other'];
 
@@ -324,6 +325,36 @@ export const TYPES = {
 
   // Metal detecting: one point per find, position from the phone's GPS, tagged with the
   // walk (detecting route) in progress. Only shown when the project type is Metal detecting.
+  // Geoarchaeological borehole survey: one record per borehole, with its log (js/boreholes.js).
+  // Linked to the surveyed point in gis.boreholes by the number; deposit models along gis.borehole_transects.
+  borehole: {
+    label: 'Borehole',
+    plural: 'Boreholes',
+    view: 'fw_boreholes',
+    prefix: 'BH',
+    startNumber: 1,
+    blockSize: 50,
+    projectTypes: ['Geoarchaeological borehole survey'],
+    hasImages: true,
+    imagesLabel: 'Photos (cores, the borehole and where it is)',
+    summary: (r) => logSummary(r),
+    check: (r) => logIssues(r),
+    fields: [
+      { key: 'method', label: 'Method', type: 'select', options: BH_METHODS, section: 'Borehole' },
+      { key: 'transect', label: 'Transect', type: 'text', list: 'transect-list', hint: 'e.g. T1. Optional: a borehole within 25 m of a transect line is on it anyway' },
+      { key: 'date', label: 'Date', type: 'date' },
+      { key: 'recorder', label: 'Logged by', type: 'text', hint: 'Initials' },
+      { key: 'groundLevel', label: 'Ground level (m OD)', type: 'number', hint: 'Taken from the survey point once the borehole is surveyed. Type one only if it won’t be' },
+      { key: 'location', label: 'Rough position (GPS)', type: 'gps', hint: 'Until the surveyor records the borehole: the survey point is used once there is one' },
+      { key: 'diameter', label: 'Diameter (mm)', type: 'number' },
+      { key: 'finalDepth', label: 'Final depth (m below ground)', type: 'number' },
+      { key: 'termination', label: 'Why it stopped', type: 'select', options: BH_TERMINATIONS },
+      { key: 'waterStrike', label: 'Groundwater struck at (m below ground)', type: 'number' },
+      { key: 'waterRest', label: 'Groundwater after 20 minutes (m below ground)', type: 'number' },
+      { key: 'log', label: 'Borehole log', type: 'boreholeLog', section: 'Log', sectionOpen: true },
+      { key: 'notes', label: 'Notes', type: 'textarea', wide: true, section: 'Notes', hint: 'e.g. backfilled with arisings; turf replaced' },
+    ],
+  },
   detect: {
     label: 'Metal detecting find',
     plural: 'Metal detecting finds',
@@ -648,6 +679,7 @@ export function staffTotals(r) {
 export const PROJECT_REGISTERS = {
   Fieldwalking: ['fieldwalk', 'walk', 'conditions', 'diary', 'staff'],
   'Metal detecting': ['detect', 'walk', 'conditions', 'diary', 'staff'],
+  'Geoarchaeological borehole survey': ['borehole', 'photo', 'drawing', 'note', 'diary', 'staff'],
 };
 
 // Licences offered for a project's data. The URI goes into the deposit pack's metadata.
@@ -663,7 +695,7 @@ export const PROJECT_FIELDS = [
   { key: 'name', label: 'Site name', type: 'text', required: true, wide: true },
   { key: 'client', label: 'Client', type: 'text' },
   { key: 'projectType', label: 'Project type', type: 'select',
-    options: ['Evaluation', 'Excavation', 'Strip, map & sample', 'Watching brief', 'Test pitting', 'Fieldwalking', 'Metal detecting', 'Building recording', 'Other'] },
+    options: ['Evaluation', 'Excavation', 'Strip, map & sample', 'Watching brief', 'Test pitting', 'Fieldwalking', 'Metal detecting', 'Geoarchaeological borehole survey', 'Building recording', 'Other'] },
   { key: 'ngr', label: 'Central NGR', type: 'text', hint: 'e.g. SP 12345 67890' },
   { key: 'her', label: 'HER / Planning ref.', type: 'text' },
   { key: 'topsoilContext', label: 'Topsoil context no.', type: 'text', hint: 'e.g. 1000' },

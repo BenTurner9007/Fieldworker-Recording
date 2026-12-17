@@ -285,3 +285,27 @@ main { --side: 290px; --panel: 420px; flex: 1; display: grid; grid-template-colu
 .col-tools .btn { flex: 1; font-size: 0.82rem; padding: 0.2rem 0.4rem; }
 .col-save { display: flex; gap: 0.5rem; margin-top: 0.4rem; }
 .col-save input { flex: 1; min-width: 0; }
+
+/* Borehole log and deposit models (js/boreholes.js) */
+.bh-view { display: grid; gap: .5rem; }
+.bh-table td, .bh-table th { font-size: .8rem; vertical-align: top; }
+.bh-log { border: 1px solid var(--line); border-radius: 6px; padding: .5rem .75rem; }
+.bh-log-body { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: .75rem; align-items: start; }
+.bh-units { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .5rem; }
+.bh-unit { border: 1px solid var(--line); border-radius: 6px; padding: .4rem .5rem; background: var(--card); }
+.bh-unit-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .3rem; }
+.bh-unit-tools { display: flex; gap: .2rem; }
+.bh-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem .5rem; }
+.bh-grid label { display: flex; flex-direction: column; font-size: .8rem; color: var(--muted); }
+.bh-grid .wide { grid-column: 1 / -1; }
+.bh-grid input, .bh-grid select, .bh-grid textarea { width: 100%; box-sizing: border-box; }
+.bh-strip-wrap svg, .bh-view svg { max-width: 100%; height: auto; background: #fff; }
+.dlg:has(.dm-dlg) { width: min(1180px, 94vw); }
+.dm-dlg .dm-scroll svg { width: 100%; height: auto; }
+.dm-controls { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: flex-end; margin: .5rem 0; }
+.dm-controls label { display: flex; flex-direction: column; font-size: .85rem; color: var(--muted); }
+.dm-controls select { min-width: 9em; }
+.dm-scroll { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+.dm-scroll svg { display: block; }
+.dm-scroll .bh-col { cursor: pointer; }
+.dm-scroll .bh-col:hover rect, .dm-scroll .bh-col:focus rect { stroke-width: 1.6; }

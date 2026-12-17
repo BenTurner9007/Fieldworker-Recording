@@ -839,3 +839,26 @@ details.sect, .form fieldset.panel { scroll-margin-top: calc(118px + env(safe-ar
 .combo-opt.cur span { font-weight: 700; }
 .combo-opt[aria-selected="true"], .combo-opt:hover { background: color-mix(in srgb, var(--brand) 12%, var(--surface)); }
 .vocab-note .vocab-use { background: none; border: 1px solid var(--brand); color: var(--brand); border-radius: 6px; padding: .15rem .55rem; margin-left: .3rem; font: inherit; min-height: 32px; cursor: pointer; }
+
+/* Borehole log (js/boreholes.js) */
+.bh-log { display: block; }
+.bh-log-body { display: grid; gap: .75rem; }
+@media (min-width: 760px) { .bh-log-body { grid-template-columns: minmax(0, 1fr) 270px; align-items: start; } .bh-strip-wrap { position: sticky; top: 4rem; } }
+.bh-units { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .6rem; }
+.bh-unit { border: 1px solid var(--line); border-radius: var(--radius); padding: .5rem .6rem; background: var(--surface); }
+.bh-unit-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .35rem; }
+.bh-unit-tools { display: flex; gap: .25rem; }
+.bh-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem .6rem; }
+.bh-grid label { display: flex; flex-direction: column; font-size: .85rem; color: var(--muted); gap: .15rem; }
+.bh-grid .wide { grid-column: 1 / -1; }
+.bh-grid input, .bh-grid select, .bh-grid textarea { width: 100%; color: var(--text, inherit); }
+.bh-strip-wrap svg { max-width: 100%; height: auto; background: #fff; border-radius: 6px; }
+/* Deposit models */
+.dm-panel summary h3 { display: inline; }
+.dm-controls { gap: .5rem 1rem; align-items: flex-end; margin: .5rem 0; }
+.dm-controls label { display: flex; flex-direction: column; font-size: .85rem; color: var(--muted); }
+.dm-controls select { min-width: 9em; }
+.dm-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+.dm-scroll svg { display: block; }
+.dm-scroll .bh-col { cursor: pointer; }
+.dm-scroll .bh-col:hover rect, .dm-scroll .bh-col:focus rect { stroke-width: 1.6; }

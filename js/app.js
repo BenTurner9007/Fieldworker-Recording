@@ -22,6 +22,7 @@ import { depositPack, archiveTypes } from './archive.js';
 import * as sync from './sync.js';
 import { startCombos } from './combo.js';
 import * as cforms from './custom-forms.js';
+import * as bh from './boreholes.js';
 
 const { cloud } = sync;
 const $app = document.getElementById('app');
@@ -100,6 +101,8 @@ function fieldHTML(f, value, record = {}) {
     case 'track': // a walked route (js/walk.js): shown, not edited (no name, so it isn't read back)
       return `<div class="field wide track-field" data-key="${f.key}"><span class="label">${esc(f.label)}</span>
         <p class="track-sum">${esc(walk.trackSummary(value))}</p></div>`;
+    case 'boreholeLog': // a borehole's units, top down: js/boreholes.js
+      return bh.logFieldHTML(f, value);
     case 'staff': // list of people on site: drawn and kept in step by staffList()
       return `<fieldset class="field wide staff-field" data-key="${f.key}"><legend>${esc(f.label)}</legend>
         <input type="hidden" id="${id}" name="${f.key}" value="${esc(JSON.stringify(value || []))}">
@@ -154,13 +157,13 @@ function fieldsHTML(fields, record, first = '') {
   // Only the first section starts open, so the form is short; the jump bar and the ticks
   // (enhanceSections) show what is further down and what has been filled in.
   let out = '', open = false, n = 0;
-  const start = (title) => {
-    out += `${open ? '</div></details>' : ''}<details class="sect" id="sect-${n}"${n === 0 ? ' open' : ''}><summary>${esc(title)}<span class="sect-done" hidden>✓</span></summary><div class="grid">`;
+  const start = (title, keepOpen = false) => {
+    out += `${open ? '</div></details>' : ''}<details class="sect" id="sect-${n}"${n === 0 || keepOpen ? ' open' : ''}><summary>${esc(title)}<span class="sect-done" hidden>✓</span></summary><div class="grid">`;
     open = true; n++;
   };
   if (!fields[0].section) start('Details');
   fields.forEach((f, i) => {
-    if (f.section) start(f.section);
+    if (f.section) start(f.section, f.sectionOpen); // sectionOpen: the heart of the form (a borehole's log)
     if (i === 0) out += first;
     out += fieldHTML(f, record[f.key], record);
   });
@@ -217,7 +220,7 @@ function readForm(form, fields, target) {
   for (const f of fields) {
     const el = field(form, f.key);
     if (!el) continue;
-    if (f.type === 'staff') { try { target[f.key] = JSON.parse(el.value || '[]'); } catch { target[f.key] = []; } }
+    if (f.type === 'staff' || f.type === 'boreholeLog') { try { target[f.key] = JSON.parse(el.value || '[]'); } catch { target[f.key] = []; } }
     else if (f.type === 'gps') { try { target[f.key] = el.value ? JSON.parse(el.value) : null; } catch { /* keep what was there */ } }
     else if (f.type === 'sketch') { try { target[f.key] = el.value ? JSON.parse(el.value) : null; } catch { /* keep what was there */ } }
     else if (f.type === 'tags') target[f.key] = [...form.querySelectorAll(`[name="${f.key}"]:checked`)].map((c) => c.value);
@@ -1027,6 +1030,21 @@ function renderList($el, project, type, records) {
   document.getElementById('q').oninput = filter;
   const $todo = document.getElementById('todo-only');
   if ($todo) $todo.onclick = () => { todoOnly = !todoOnly; $todo.setAttribute('aria-pressed', String(todoOnly)); filter(); };
+  if (type === 'borehole' && records.length) depositModels($el, project, records);
+}
+
+/** The Boreholes register: a deposit model along each transect drawn in the borehole_transects layer. */
+async function depositModels($el, project, records) {
+  const $p = document.createElement('details');
+  $p.className = 'panel dm-panel';
+  $p.open = true;
+  $p.innerHTML = '<summary><h3>Deposit models</h3></summary><div class="dm-body"></div>';
+  $el.querySelector('.row')?.after($p);
+  bh.depositModelPanel($p.querySelector('.dm-body'), {
+    records, cache: project.siteCode ? await db.get('layers', project.siteCode) : null, name: project.siteCode,
+    open: (id) => { try { sessionStorage.setItem('fw:back', location.hash); } catch {} location.hash = `#/p/${project.id}/borehole/${id}`; },
+    download: (name, svg) => download(name, svg, 'image/svg+xml'),
+  });
 }
 
 function renderExport($el, project, counts, records = []) {
@@ -1496,6 +1514,8 @@ async function viewRecord(pid, type, rid) {
     ${[...new Set(def.fields.map((f) => f.list).filter((l) => VOCAB[l]))].map((l) => `<datalist id="${l}">${VOCAB[l].map(([v, d]) =>
       `<option value="${esc(v)}">${d ? esc(d) : ''}</option>`).join('')}</datalist>`).join('')}
     ${def.fields.some((f) => f.list === 'area-list') ? `<datalist id="area-list">${await areaOptions(project)}</datalist>` : ''}
+    ${def.fields.some((f) => f.list === 'transect-list') ? `<datalist id="transect-list">${bh.transectsIn(project.siteCode ? await db.get('layers', project.siteCode) : null)
+      .map((t) => `<option value="${esc(t.label)}"></option>`).join('')}</datalist>` : ''}
     ${def.fields.some((f) => f.list === 'camera-list') ? `<datalist id="camera-list">${[...new Set((await db.records(pid, type))
       .map((r) => String(r.camera ?? '').trim()).filter(Boolean))].map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist>` : ''}
     <form class="form" id="form" novalidate>
@@ -1930,6 +1950,13 @@ async function viewRecord(pid, type, rid) {
   };
 
   if (def.fields.some((f) => f.type === 'staff')) await staffList(form, pid, type, record);
+  if (def.fields.some((f) => f.type === 'boreholeLog')) {
+    const others = await db.records(pid, type);
+    bh.logEditor(form, {
+      unitNames: others.flatMap((r) => (Array.isArray(r.log) ? r.log : []).map((u) => String(u.unit || '').trim())).filter(Boolean),
+      get: () => ({ groundLevel: field(form, 'groundLevel')?.value, finalDepth: field(form, 'finalDepth')?.value, waterStrike: field(form, 'waterStrike')?.value }),
+    });
+  }
 
   // Relationships
   if (type === 'context') {

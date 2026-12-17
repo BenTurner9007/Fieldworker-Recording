@@ -117,7 +117,7 @@ declare
   -- Registers a client sees. Left out: staff log, site diary, notebook notes, walk
   -- conditions, custom forms and their definitions.
   shown constant text[] := array['trench', 'context', 'intervention', 'feature', 'find', 'bulk', 'sample',
-    'photo', 'drawing', 'fieldwalk', 'detect', 'walk'];
+    'photo', 'drawing', 'fieldwalk', 'detect', 'walk', 'borehole'];
   -- Fields a client doesn't see: who recorded and edited things, and the change history.
   hidden constant text[] := array['recorder', 'updatedBy', 'createdBy', 'changeLog', 'interpretationHistory',
     'reflection', 'pics', 'dirty'];

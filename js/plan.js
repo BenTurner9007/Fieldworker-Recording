@@ -34,6 +34,8 @@ const LOOK = {
   enviro_samples:                { label: 'Samples (survey)', colour: '#a16207', tag: 'sample_no' },
   ground_control_points:         { label: 'Control points', colour: '#dc2626', tag: 'point_no' },
   fieldwalking_areas:            { label: 'Fieldwalking areas', colour: '#23693c', outline: true, tag: 'area_no' },
+  borehole_transects:            { label: 'Borehole transects', colour: '#1e40af', tag: 'transect_no' },
+  boreholes:                     { label: 'Boreholes', colour: '#111827', tag: 'borehole_no', small: true },
 };
 const PALETTE = ['#4f46e5', '#db2777', '#059669', '#d97706', '#0284c7', '#7c3aed'];
 const ORDER = Object.keys(LOOK);
@@ -56,6 +58,7 @@ const CVD_LOOK = {
   small_finds: { colour: OI.blue, shape: 'triangle' }, bulk_finds: { colour: OI.orange, shape: 'square' },
   enviro_samples: { colour: OI.green, shape: 'diamond' }, ground_control_points: { colour: OI.red, shape: 'plus' },
   fieldwalking_areas: { colour: OI.black, dash: '6 3' },
+  borehole_transects: { colour: OI.blue, dash: '8 3' }, boreholes: { colour: OI.black, shape: 'plus' },
 };
 const CVD_PALETTE = [OI.sky, OI.pink, OI.green, OI.orange, OI.blue, OI.red];
 const POINT_LAYERS_CVD = [

@@ -23,6 +23,7 @@ import { download } from './export.js';
 import { numericSort } from './db.js';
 import { openResearch } from './research-ui.js';
 import { openColours } from './colours-ui.js';
+import * as bh from './boreholes.js';
 
 const CFG = window.FIELDWORKER_CONFIG || {};
 const BUCKET = 'fieldwork-photos';
@@ -502,14 +503,15 @@ function setupHeader() {
 // Layers listed (and drawn) in this order: big areas at the bottom, points on top
 const ORDER = ['site_boundary', 'fieldwalking_areas', 'watching_brief_area_monitored', 'limit_of_excavation', 'trench_location',
   'site_plan', 'excavated_slots', 'break_of_slope', 'plan_digitisation_template', 'section_drawing_template',
-  'levels', 'ground_control_points', 'drawing_points', 'enviro_samples', 'bulk_finds', 'small_finds', 'context_labels'];
+  'levels', 'ground_control_points', 'drawing_points', 'enviro_samples', 'bulk_finds', 'small_finds', 'context_labels',
+  'borehole_transects', 'boreholes'];
 const OFF = new Set(['plan_digitisation_template', 'section_drawing_template', 'ground_control_points']);
 const NICE = {
   site_boundary: 'Site boundary', trench_location: 'Trenches', limit_of_excavation: 'Limit of excavation',
   watching_brief_area_monitored: 'Watching brief: area monitored', site_plan: 'Site plan', excavated_slots: 'Excavated slots',
   break_of_slope: 'Break of slope', levels: 'Levels', small_finds: 'Small finds (surveyed)', bulk_finds: 'Bulk finds (surveyed)',
   enviro_samples: 'Samples (surveyed)', drawing_points: 'Drawing points', ground_control_points: 'Survey control',
-  context_labels: 'Context labels', fieldwalking_areas: 'Fieldwalking areas',
+  context_labels: 'Context labels', fieldwalking_areas: 'Fieldwalking areas', boreholes: 'Boreholes (surveyed)', borehole_transects: 'Borehole transects',
   plan_digitisation_template: 'Plan digitising', section_drawing_template: 'Section drawing',
 };
 // Trench and area status (the status column, set in QGIS / QField): the Progress layer's colours
@@ -925,6 +927,7 @@ async function showSummary() {
         ${latest ? `<dt>Last updated</dt><dd>${esc(whenText(latest))}</dd>` : ''}
       </dl>
       ${progress}
+      ${bh.transectsIn({ layers: S.layers }).length ? '<p><button class="btn" id="dm-all">Borehole deposit models</button></p>' : ''}
       <h3>Records</h3>
       ${counts.size ? `<ul class="counts">${[...counts].filter(([t]) => TYPES[t]).sort((a, b) => b[1] - a[1]).map(([t, n]) => `
         <li><button class="link" data-reg="${esc(t)}">${esc(TYPES[t].plural)}</button><span>${n}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing recorded yet.</p>'}
@@ -933,6 +936,24 @@ async function showSummary() {
         : 'Click a shape on the map, or open Records, to read a record in full. Team members can edit records here; the phones pick up changes at their next sync.'}</p>
     </div>`;
   panel().querySelectorAll('[data-reg]').forEach((b) => (b.onclick = () => { showTab('records'); $('reg').value = b.dataset.reg; drawRegister(); }));
+  if ($('dm-all')) $('dm-all').onclick = () => depositDialog();
+}
+
+/** The deposit model of a borehole transect (js/boreholes.js), in a dialog. transect: its fid or name. */
+function depositDialog(transect = null) {
+  const dlg = $('dlg');
+  dlg.innerHTML = `<form method="dialog" class="dlg-body dm-dlg">
+      <h2>Deposit models: ${esc(S.project.name || S.project.siteCode)}</h2>
+      <div class="dm-body"></div>
+      <p class="muted small">Positions and ground levels come from the <strong>boreholes</strong> survey layer (else the level typed on the log); the lines from <strong>borehole_transects</strong>.</p>
+      <div class="actions"><button class="btn">Close</button></div>
+    </form>`;
+  bh.depositModelPanel(dlg.querySelector('.dm-body'), {
+    records: S.records, cache: { layers: S.layers }, name: S.project.siteCode, transect,
+    open: (id) => { dlg.close(); openRecord(id); },
+    download: (name, svg) => download(name, svg, 'image/svg+xml'),
+  });
+  dlg.showModal();
 }
 
 // A field's value, for reading
@@ -958,6 +979,14 @@ function display(f, v, r) {
       let m = 0, pts = 0;
       for (const s of segs) { pts += s.length; for (let i = 1; i < s.length; i++) m += Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]); }
       return pts ? `${m >= 1000 ? (m / 1000).toFixed(2) + ' km' : Math.round(m) + ' m'} walked` : '';
+    }
+    case 'boreholeLog': {
+      const us = Array.isArray(v) ? v : [];
+      if (!us.length) return '';
+      const m = (x) => (x === '' || x == null || isNaN(Number(x)) ? '' : Number(x).toFixed(2));
+      return `<div class="bh-view"><table class="mini bh-table"><tr><th>Top (m)</th><th>Base (m)</th><th>Lithology</th><th>Unit</th><th>Description</th><th>Munsell</th><th>Lower contact</th><th>Samples</th></tr>${us
+        .map((u) => `<tr><td>${m(u.top)}</td><td>${m(u.base)}</td><td>${esc(u.lith)}</td><td>${esc(u.unit)}</td><td>${esc(u.desc)}</td><td>${esc(u.munsell)}</td><td>${esc(u.contact)}</td><td>${esc(u.samples)}</td></tr>`).join('')}</table>
+        ${r ? bh.stripLogSVG(r, { prefix: `bhv${String(r.id || '').slice(0, 6)}`, gl: Number.isFinite(Number(r.groundLevel)) && r.groundLevel !== '' ? Number(r.groundLevel) : null }) : ''}</div>`;
     }
     case 'staff': return `<table class="mini"><tr><th>Name</th><th>Role</th><th>In</th><th>Out</th></tr>${(v || []).filter((p) => p.name)
       .map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.role)}</td><td>${esc(p.in)}</td><td>${esc(p.out)}</td></tr>`).join('')}</table>`;
@@ -993,7 +1022,7 @@ function sheetHTML(r) {
     if (f.section && f.section !== sec) { flush(); sec = f.section; }
     const v = display(f, r[f.key], r);
     if (!v) continue;
-    rows += f.type === 'textarea' || f.wide ? `<dt class="wide">${esc(f.label)}</dt><dd class="wide">${v}</dd>` : `<dt>${esc(f.label)}</dt><dd>${v}</dd>`;
+    rows += f.type === 'textarea' || f.type === 'boreholeLog' || f.wide ? `<dt class="wide">${esc(f.label)}</dt><dd class="wide">${v}</dd>` : `<dt>${esc(f.label)}</dt><dd>${v}</dd>`;
   }
   flush();
   if (r.type === 'context' && r.relationships?.length) {
@@ -1028,6 +1057,7 @@ async function openRecord(id, zoom = true) {
         <button class="link" id="back">← Project summary</button>
         <span class="spacer"></span>
         ${shapes.length || posOf(r) ? '<button class="btn" id="zoom">Show on map</button>' : ''}
+        ${r.type === 'borehole' && bh.transectsIn({ layers: S.layers }).length ? '<button class="btn" id="dm">Deposit model</button>' : ''}
         ${editable ? '<button class="btn primary" id="edit">Edit</button>' : ''}
       </div>
       <p class="kicker">${esc(def.label)}</p>
@@ -1047,6 +1077,7 @@ async function openRecord(id, zoom = true) {
   wirePanel();
   $('back').onclick = showSummary;
   if ($('zoom')) $('zoom').onclick = () => zoomToRecord(r, shapes);
+  if ($('dm')) $('dm').onclick = () => depositDialog(r.transect || null);
   if ($('edit')) $('edit').onclick = () => editRecord(r);
   // A "to finish" item opens the edit form at its box
   panel().querySelectorAll('[data-jump]').forEach((b) => (b.onclick = () => {
@@ -1130,6 +1161,7 @@ async function openShape(name, i) {
       <div class="sheet-top">
         <button class="link" id="back">← Project summary</button><span class="spacer"></span>
         <button class="btn" id="zoom">Show on map</button>
+        ${name === 'borehole_transects' || name === 'boreholes' ? '<button class="btn" id="dm">Deposit model</button>' : ''}
         ${editable ? '<button class="btn primary" id="edit">Edit details</button>' : ''}
       </div>
       <p class="kicker">${esc(layerTitle(name))}</p>
@@ -1146,6 +1178,7 @@ async function openShape(name, i) {
   wirePanel();
   $('back').onclick = showSummary;
   $('zoom').onclick = () => highlightGeom([f.geom]);
+  if ($('dm')) $('dm').onclick = () => depositDialog(name === 'borehole_transects' ? props.fid : null);
   if ($('edit')) $('edit').onclick = () => editShape(name, i);
   highlightGeom([f.geom]);
 }
@@ -1175,6 +1208,7 @@ function inputFor(f, v, rec = {}) {
   const list = f.list && VOCAB[f.list] ? ` list="dl-${esc(f.list)}"` : '';
   switch (f.type) {
     case 'textarea': return `<textarea ${common} rows="${f.rows || 4}">${esc(v ?? '')}</textarea>`;
+    case 'boreholeLog': return bh.logFieldHTML(f, v);
     case 'number': return `<input ${common} type="number" step="any" value="${esc(v ?? '')}">`;
     case 'date': return `<input ${common} type="date" value="${esc(v ?? '')}">`;
     case 'time': return `<input ${common} type="time" value="${esc(v ?? '')}">`;
@@ -1221,7 +1255,7 @@ function editRecord(r, opts = {}) {
       const shown = !f.showIf || safeShow(f, draft);
       const head = f.section && f.section !== sec ? ((sec = f.section), `<h3 class="wide">${esc(sec)}</h3>`) : '';
       const ro = READ_ONLY.has(f.type);
-      return `${head}<div class="field${f.wide || f.type === 'textarea' || f.type === 'tags' ? ' wide' : ''}${mine.has(f.key) ? ' mine' : ''}" data-key="${esc(f.key)}" ${shown ? '' : 'hidden'}>
+      return `${head}<div class="field${f.wide || f.type === 'textarea' || f.type === 'tags' || f.type === 'boreholeLog' ? ' wide' : ''}${mine.has(f.key) ? ' mine' : ''}" data-key="${esc(f.key)}" ${shown ? '' : 'hidden'}>
         <label for="f-${esc(f.key)}">${esc(f.label)}${f.required ? ' *' : ''}</label>
         ${ro ? `<div class="ro">${display(f, draft[f.key], draft) || '<span class="muted">—</span>'} <span class="muted small">(change this on the phone)</span></div>` : inputFor(f, draft[f.key], draft)}
         ${f.hint && !ro ? `<small>${esc(f.hint)}</small>` : ''}
@@ -1243,6 +1277,12 @@ function editRecord(r, opts = {}) {
         <div class="actions"><button class="btn primary">Save</button> <button type="button" class="btn" id="cancel2">Cancel</button></div>
       </form>`;
     const form = $('edit-form');
+    if (def.fields.some((f) => f.type === 'boreholeLog')) {
+      bh.logEditor(form, {
+        unitNames: S.records.filter((x) => x.type === r.type).flatMap((x) => (Array.isArray(x.log) ? x.log : []).map((u) => String(u.unit || '').trim())).filter(Boolean),
+        get: () => ({ groundLevel: form.elements.groundLevel?.value, finalDepth: form.elements.finalDepth?.value, waterStrike: form.elements.waterStrike?.value }),
+      });
+    }
     S.dirty = !!opts.draft;
     form.oninput = form.onchange = () => {
       S.dirty = true;
@@ -1268,6 +1308,7 @@ function readInto(form, def, rec) {
     const el = box.querySelector(`[name="${CSS.escape(f.key)}"]`);
     if (!el) continue;
     if (f.type === 'checkbox') rec[f.key] = el.checked;
+    else if (f.type === 'boreholeLog') { try { rec[f.key] = JSON.parse(el.value || '[]'); } catch { /* keep what was there */ } }
     else if (f.type === 'number') rec[f.key] = el.value === '' ? '' : Number(el.value);
     else rec[f.key] = el.value.trim();
   }

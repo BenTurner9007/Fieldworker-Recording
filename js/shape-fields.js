@@ -77,7 +77,7 @@ export function shapeFields(type, props, cols = null) {
 // ---------- the other way: an app record was edited → update its shapes ----------
 
 // The column on a shape that holds each record type's number
-export const OWN_COLUMN = { trench: 'trench_no', context: 'context_no', intervention: 'intervention_no', find: 'find_no', sample: 'sample_no', drawing: 'drawing_no' };
+export const OWN_COLUMN = { trench: 'trench_no', context: 'context_no', intervention: 'intervention_no', find: 'find_no', sample: 'sample_no', drawing: 'drawing_no', borehole: 'borehole_no' };
 // A shape's "identity": e.g. a slot IS intervention 1, a small find IS SF7. A
 // context record that merely touches that shape must never renumber it.
 const IDENTITY = ['find_no', 'sample_no', 'drawing_no', 'intervention_no', 'feature_no'];
