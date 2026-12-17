@@ -19,6 +19,7 @@ import { basemapOn, setBasemap } from './basemap.js';
 import { logChanges, historyHTML, dbHistoryHTML, changeRows } from './history.js';
 import { depositPack, archiveTypes } from './archive.js';
 import * as sync from './sync.js';
+import { startCombos } from './combo.js';
 import * as cforms from './custom-forms.js';
 
 const { cloud } = sync;
@@ -1684,7 +1685,7 @@ async function viewRecord(pid, type, rid) {
     const terms = new Set(VOCAB[f.list].map(([v]) => v.toLowerCase()));
     const note = document.createElement('small');
     note.className = 'vocab-note';
-    el.after(note);
+    (el.closest('.combo') || el).after(note);
     const show = () => {
       const v = el.value.trim();
       note.textContent = !v ? '' : terms.has(v.toLowerCase()) ? '✓ Listed term' : 'Not on the list: fine, but a listed term is easier to search and archive';
@@ -3126,6 +3127,7 @@ async function route(opts = {}) {
 window.addEventListener('unhandledrejection', (e) => toast(`Error: ${e.reason?.message || e.reason}`, 'err'));
 window.addEventListener('error', (e) => toast(`Error: ${e.message}`, 'err'));
 
+startCombos();
 window.addEventListener('hashchange', () => route());
 sync.initCloud().finally(async () => { await cforms.loadForms(db).catch((e) => console.error(e)); route(); });
 walk.resumeWalk().catch(() => {});

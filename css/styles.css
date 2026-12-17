@@ -816,3 +816,14 @@ details.sect, .form fieldset.panel { scroll-margin-top: calc(118px + env(safe-ar
 .more-list .field.check { flex-wrap: wrap; }
 .more-list .field.check > span { flex: 1 1 0; min-width: 0; }
 .more-list .field.check small { flex-basis: 100%; padding-left: calc(24px + .6rem); font-weight: 400; }
+
+/* Drop-down word lists (js/combo.js) */
+.combo { position: relative; display: block; flex: 1 1 auto; min-width: 0; }
+.combo > input { padding-right: 2.6rem; }
+.combo-btn { position: absolute; right: 2px; top: 2px; bottom: 2px; width: 2.4rem; border: 0; border-left: 1px solid var(--line); border-radius: 0 7px 7px 0; background: transparent; color: var(--muted); font-size: 1.05rem; cursor: pointer; }
+.combo-pop { position: absolute; z-index: 1000; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgb(0 0 0 / .18); padding: .25rem 0; }
+.combo-opt { display: flex; justify-content: space-between; align-items: baseline; gap: .8rem; min-height: 44px; padding: .55rem .85rem; cursor: pointer; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
+.combo-opt:last-child { border-bottom: 0; }
+.combo-opt small { color: var(--muted); font-size: .8rem; text-align: right; }
+.combo-opt.cur span { font-weight: 700; }
+.combo-opt[aria-selected="true"], .combo-opt:hover { background: color-mix(in srgb, var(--brand) 12%, var(--surface)); }
