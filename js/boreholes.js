@@ -10,6 +10,7 @@ const num = (v) => (v === '' || v == null || Number.isNaN(Number(v)) ? null : Nu
 const m2 = (v) => (v == null ? '' : Number(v).toFixed(2));
 import { fenceView, VES } from './fence3d.js';
 import { surfacePanel, fenceGLB } from './surfaces.js';
+import { viewer3d } from './viewer3d.js';
 
 // ---- Word lists --------------------------------------------------------------------------
 
@@ -573,7 +574,7 @@ export function depositModelPanel($box, { records, cache, open, download, name =
   const state = { t: transects.find((t) => String(t.fid) === String(first) || t.label === first) || transects[0], joinBy: 'unit', buffer: 25, mode: 'section' };
   $box.innerHTML = `
     <div class="row wrap dm-controls">
-      <label>Show <select data-dm="mode"><option value="section">Section along a transect</option><option value="fence">3D fence diagram (all transects)</option><option value="surface">Modelled surfaces &amp; contours</option></select></label>
+      <label>Show <select data-dm="mode"><option value="section">Section along a transect</option><option value="fence">3D fence diagram (all transects)</option><option value="surface">Modelled surfaces &amp; contours</option><option value="viewer">3D model with surfaces (3D viewer)</option></select></label>
       <label class="dm-2d">Transect <select data-dm="t">${transects.map((t, i) => `<option value="${i}"${t === state.t ? ' selected' : ''}>${esc(t.label)}</option>`).join('')}</select></label>
       <label>Join units by <select data-dm="joinBy"><option value="unit">Unit name</option><option value="lith">Lithology</option></select></label>
       <label>Search width (m) <input data-dm="buffer" type="number" min="1" max="500" step="1" value="25" inputmode="numeric" style="width:5em"></label>
@@ -586,12 +587,14 @@ export function depositModelPanel($box, { records, cache, open, download, name =
     <div class="dm-scroll"></div>
     <div class="dm-fence" hidden></div>
     <div class="dm-surface" hidden></div>
+    <div class="dm-viewer" hidden></div>
     <p class="muted dm-note"></p>`;
-  const $scroll = $box.querySelector('.dm-scroll'), $note = $box.querySelector('.dm-note'), $fence = $box.querySelector('.dm-fence'), $surface = $box.querySelector('.dm-surface');
-  let svg = '', fence = null, surf = null;
+  const $scroll = $box.querySelector('.dm-scroll'), $note = $box.querySelector('.dm-note'), $fence = $box.querySelector('.dm-fence'), $surface = $box.querySelector('.dm-surface'), $viewer = $box.querySelector('.dm-viewer');
+  let svg = '', fence = null, surf = null, v3 = null;
   const draw = () => {
     if (state.mode === 'fence') return drawFence();
     if (state.mode === 'surface') return drawSurface();
+    if (state.mode === 'viewer') return drawViewer();
     const model = onTransect(state.t, boreholes, { buffer: state.buffer });
     svg = depositModelSVG(state.t, model, { joinBy: state.joinBy, prefix: `dm${state.t.fid ?? 'x'}` }) || '';
     $scroll.innerHTML = svg || `<p class="muted">No borehole on transect ${esc(state.t.label)} can be drawn yet${model.missing.length ? `: ${esc(model.missing.map((m) => `${m.label} (${m.why})`).join(', '))}` : '. None is within the search width of the line, and none names it.'}</p>`;
@@ -610,12 +613,19 @@ export function depositModelPanel($box, { records, cache, open, download, name =
   });
   // The 3D fence diagram: all transects at once, turnable
   const showMode = () => {
-    const f = state.mode === 'fence', sf = state.mode === 'surface';
-    $box.querySelectorAll('.dm-2d').forEach((el) => { el.hidden = f || sf; });
+    const f = state.mode === 'fence', sf = state.mode === 'surface', v = state.mode === 'viewer';
+    $box.querySelectorAll('.dm-2d').forEach((el) => { el.hidden = f || sf || v; });
     $box.querySelectorAll('.dm-3d').forEach((el) => { el.hidden = !f; });
-    $box.querySelectorAll('.dm-not-sf').forEach((el) => { el.hidden = sf; });
-    $scroll.hidden = f || sf; $fence.hidden = !f; $surface.hidden = !sf;
+    $box.querySelectorAll('.dm-not-sf').forEach((el) => { el.hidden = sf || v; });
+    $scroll.hidden = f || sf || v; $fence.hidden = !f; $surface.hidden = !sf; $viewer.hidden = !v;
   };
+  // The 3D viewer (WebGL): boreholes, panels and modelled surfaces, with layers and a water level (js/viewer3d.js)
+  function drawViewer() {
+    if (!v3) v3 = viewer3d($viewer, { scene, joinBy: () => state.joinBy, colour: (l) => lithOf(l).fill, open, download, name });
+    v3.draw();
+    const m = scene().missing;
+    $note.textContent = `Drag to turn it, pinch or scroll to zoom, two fingers (or right-drag) to move it. Tap a borehole to open its log. Tick layers on and off to strip the model back. The surfaces are modelled between boreholes (straight lines between neighbours, only inside the area they cover); the panels and columns are as logged.${m.length ? ` Not drawn: ${m.map((x) => `${x.label} (${x.why})`).join(', ')}.` : ''}`;
+  }
   // Modelled surfaces: contour maps between the boreholes, and sections drawn anywhere (js/surfaces.js)
   const usable = () => fenceScene(transects, boreholes, { joinBy: state.joinBy, buffer: state.buffer }).columns;
   function drawSurface() {

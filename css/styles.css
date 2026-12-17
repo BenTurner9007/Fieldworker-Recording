@@ -876,3 +876,18 @@ details.sect, .form fieldset.panel { scroll-margin-top: calc(118px + env(safe-ar
 .sf-map .bh-col, .sf-section .bh-col { cursor: pointer; }
 .sf-map.sf-drawing { cursor: crosshair; outline: 2px solid #c81e1e; }
 .sf-section:empty { display: none; }
+.dm-viewer[hidden] { display: none !important; }
+.v3-stage { position: relative; background: #f3f5f1; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; min-height: 200px; }
+.v3-canvas canvas { display: block; touch-action: none; cursor: grab; }
+.v3-canvas canvas:active { cursor: grabbing; }
+.v3-north { position: absolute; top: 10px; right: 12px; width: 34px; height: 34px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; line-height: 1; background: rgba(255,255,255,.85); border-radius: 50%; pointer-events: none; }
+.v3-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 1rem; text-align: center; margin: 0; }
+.v3-msg[hidden] { display: none; }
+.v3-water { min-width: 12em; }
+.v3-water span { display: flex; align-items: center; gap: .35rem; }
+.v3-water output { font-weight: 600; color: var(--ink, #222); }
+.v3-layers { margin: .25rem 0 .5rem; }
+.v3-layers summary { cursor: pointer; font-size: .9rem; }
+.v3-toggles { display: flex; flex-wrap: wrap; gap: .25rem 1rem; padding: .35rem 0; }
+.v3-toggle { display: flex; align-items: center; gap: .35rem; font-size: .9rem; }
+.v3-toggle i { width: 14px; height: 10px; border: 1px solid #333; display: inline-block; }
