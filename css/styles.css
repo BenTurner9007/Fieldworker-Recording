@@ -827,3 +827,4 @@ details.sect, .form fieldset.panel { scroll-margin-top: calc(118px + env(safe-ar
 .combo-opt small { color: var(--muted); font-size: .8rem; text-align: right; }
 .combo-opt.cur span { font-weight: 700; }
 .combo-opt[aria-selected="true"], .combo-opt:hover { background: color-mix(in srgb, var(--brand) 12%, var(--surface)); }
+.vocab-note .vocab-use { background: none; border: 1px solid var(--brand); color: var(--brand); border-radius: 6px; padding: .15rem .55rem; margin-left: .3rem; font: inherit; min-height: 32px; cursor: pointer; }

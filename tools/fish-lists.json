@@ -1,0 +1,81 @@
+{
+  "_about": "The app's word lists, picked from the FISH thesauri. Edit the terms here (thesaurus spelling, any case), then run: python3 tools/fish-import.py. Every term must be a preferred thesaurus term; a non-preferred one is reported with the term to use instead. Synonyms (e.g. Posthole for Post hole) are added automatically.",
+  "monument-list": {
+    "name": "FISH Thesaurus of Monument Types",
+    "scheme": "http://purl.org/heritagedata/schemes/eh_tmt2",
+    "zip": "MonumentTypeV29.zip",
+    "terms": [
+      "Ditch", "Boundary ditch", "Drainage ditch", "Ring ditch", "Gully", "Drain", "Field drain", "Linear feature",
+      "Field boundary", "Field system", "Boundary bank", "Bank (earthwork)", "Hedge bank", "Lynchet", "Ridge and furrow",
+      "Palisade", "Fence", "Pit alignment", "Post alignment", "Trackway", "Road", "Hollow way", "Causeway", "Path", "Pavement", "Yard",
+      "Culvert", "Leat", "Water channel", "Moat", "Rampart", "Enclosure", "Causewayed enclosure", "Henge",
+      "Pit", "Rubbish pit", "Storage pit", "Cess pit", "Ash pit", "Cooking pit", "Fire pit", "Quarry", "Gravel pit", "Clay pit",
+      "Chalk pit", "Marl pit", "Saw pit", "Soakaway", "Privy house",
+      "Post hole", "Stake hole", "Beam slot", "Bedding trench", "Robber trench", "Post built structure", "Structure",
+      "Round house (domestic)", "Grubenhaus", "Aisled building", "Hall house", "Longhouse", "Building", "House", "Workshop",
+      "Granary", "Barn", "Cow house", "Villa", "Bath house", "Church", "Chapel", "Cellar", "Garderobe",
+      "Wall", "Boundary wall", "Floor", "Mosaic", "Hypocaust", "Flue", "Steps", "Platform", "Terrace", "Mound",
+      "Occupation layer", "Demolition layer", "Layer", "Buried land surface", "In situ burnt deposit", "Midden", "Spoil heap",
+      "Hearth", "Oven", "Kiln", "Pottery kiln", "Tile kiln", "Lime kiln", "Corn drying oven", "Corn drying kiln", "Furnace", "Bloomery",
+      "Well", "Waterhole", "Spring", "Pond", "Fishpond", "Cistern", "Burnt mound",
+      "Burial", "Grave", "Inhumation", "Crouched inhumation", "Extended inhumation", "Cremation", "Cremation burial",
+      "Cremation pit", "Funeral pyre", "Animal burial", "Animal burial pit", "Cemetery", "Inhumation cemetery", "Barrow", "Round barrow",
+      "Cairn", "Clearance cairn", "Stone alignment", "Settlement", "Enclosed settlement", "Unenclosed settlement", "Mill", "Motte",
+      "Tree throw", "Natural feature", "Archaeological feature", "Feature"
+    ]
+  },
+  "object-list": {
+    "name": "FISH Archaeological Objects Thesaurus",
+    "scheme": "http://purl.org/heritagedata/schemes/mda_obj",
+    "zip": "ArchObjsV29.zip",
+    "terms": [
+      "Sherd", "Vessel", "Bowl", "Jar", "Jug", "Cup", "Beaker", "Plate", "Dish", "Amphora", "Mortarium", "Lamp", "Candlestick",
+      "Spoon", "Ladle", "Bottle", "Stopper", "Window glass", "Clay pipe (smoking)",
+      "Flake", "Blade", "Backed bladelet", "Core", "Microlith", "Burin", "Borer", "Scraper (tool)", "Retouched flake", "Debitage",
+      "Burnt flint", "Lithic implement", "Hammerstone", "Arrowhead", "Leaf arrowhead", "Barbed and tanged arrowhead",
+      "Transverse arrowhead", "Axe", "Axehead", "Polished axehead", "Palstave", "Spearhead", "Sword", "Dagger", "Scabbard",
+      "Knife", "Shears", "Sickle", "Chisel", "Gouge", "Awl", "Punch", "Drill bit", "Spade", "Plough", "Goad", "Hoe",
+      "Quern", "Rotary quern", "Saddle quern", "Millstone", "Whetstone",
+      "Brooch", "Penannular brooch", "Bow brooch", "Plate brooch", "Pin", "Dress pin", "Brooch pin", "Buckle", "Strap end",
+      "Strap fitting", "Button", "Hooked tag", "Lace tag", "Bead", "Bracelet", "Armlet", "Torc", "Necklace",
+      "Finger ring", "Ring", "Pendant", "Tweezers", "Ear scoop", "Nail cleaner", "Manicure set", "Mirror", "Comb",
+      "Coin", "Jetton", "Token", "Counter", "Gaming piece", "Die", "Weight", "Coin weight", "Balance weight", "Seal matrix",
+      "Writing tablet", "Stylus", "Bell", "Crucifix", "Pilgrim badge", "Ampulla", "Figurine", "Marble",
+      "Spindle whorl", "Loomweight", "Weft beater", "Weaving comb", "Bobbin", "Spindle", "Needle", "Thimble",
+      "Net sinker", "Fish hook", "Sling shot", "Musket ball", "Shot", "Bullet", "Cartridge", "Crossbow bolt",
+      "Nail", "Rivet", "Staple", "Clamp", "Washer", "Chain", "Hook", "Hinge", "Bolt (lock)", "Lock", "Padlock", "Key (locking)",
+      "Door fitting", "Coffin fitting", "Fitting", "Mount", "Stud", "Ferrule", "Handle", "Wire",
+      "Horseshoe", "Bridle bit", "Bridle fitting", "Harness fitting", "Harness pendant", "Stirrup", "Spur", "Rowel spur", "Prick spur",
+      "Shoe", "Patten", "Tile", "Floor tile", "Brick", "Tessera", "Daub", "Briquetage",
+      "Crucible", "Mould", "Ingot", "Slag", "Waste", "Offcut", "Human remains", "Animal remains"
+    ]
+  },
+  "material-list": {
+    "name": "FISH Building Materials Thesaurus",
+    "scheme": "http://purl.org/heritagedata/schemes/eh_tbm",
+    "zip": "BuildingMatsV29.zip",
+    "terms": [
+      "Stone", "Limestone", "Tufaceous limestone", "Oolitic limestone", "Magnesian limestone", "Carboniferous limestone", "Lias",
+      "Blue lias", "Sandstone", "Gritstone (sandstone)", "Ironstone", "Chalk", "Clunch", "Flint", "Granite", "Shale", "Slate",
+      "Marble", "Alabaster", "Kentish ragstone", "Purbeck stone", "Bath stone", "Portland stone", "Cobble", "Pebble", "Gravel",
+      "Sand", "Rubble", "Ashlar", "Brick", "Engineering brick", "Roman tile", "Tile", "Pantile", "Terracotta",
+      "Mortar", "Cement", "Concrete", "Plaster", "Clay", "Cob", "Daub", "Earth", "Turf", "Thatch", "Timber", "Oak",
+      "Glass", "Lead", "Iron", "Breeze block"
+    ]
+  },
+  "period-list": {
+    "name": "Historic England Periods List",
+    "scheme": "http://purl.org/heritagedata/schemes/eh_period",
+    "csv": "HE_Periods1_20260408.csv",
+    "codes": [
+      "PR", "EPR", "PA", "LPA", "MPA", "UPA", "ME", "EME", "LME", "LPR", "NE", "ENE", "MNE", "LNE", "BA", "CH", "EBA", "MBA", "LBA",
+      "IA", "EIA", "MIA", "LIA", "RO", "ERO", "MRO", "LRO", "EM", "AS", "EAS", "MAS", "LAS", "VIK", "MD", "HMD", "LMD",
+      "PM", "TUD", "STU", "HAN", "GEO", "VIC", "WW1", "INTER", "WW2", "WW3",
+      "C01", "C02", "C03", "C04", "C05", "C06", "C07", "C08", "C09", "C10", "C11", "C12", "C13", "C14", "C15", "C16", "C17",
+      "C18", "C19", "C20", "C21", "UN"
+    ],
+    "extra": [["Modern", 1901, 2050]],
+    "aliases": { "Unknown": "Uncertain", "Unknown date": "Uncertain", "Undated": "Uncertain", "Post-medieval": "Post Medieval",
+      "Romano-British": "Roman", "Saxon": "Anglo-Saxon" }
+  }
+}

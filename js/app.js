@@ -2,6 +2,7 @@
 import { db, uid, numericSort } from './db.js';
 import { icon } from './icons.js';
 import { TYPES, PROJECT_FIELDS, PROJECT_REGISTERS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, checkList, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
+import { conceptFor } from './fish-terms.js';
 import { shapeFields, recordToShapes, measure, surveyMatches, surveyMatcher, surveyCheck, surveyKey, recordNo, OWN_COLUMN, PLACED_BY_CONTEXT } from './shape-fields.js';
 import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
 import { sketchFieldHTML, attachSketches, annotateImage, composeImage } from './sketch.js';
@@ -1678,7 +1679,8 @@ async function viewRecord(pid, type, rid) {
         ${h.confidenceBasis ? `<br><span class="muted">${esc(h.confidenceBasis)}</span>` : ''}</li>`).join('')}</ol></details>`);
   }
 
-  // Word lists (periods, objects): say whether the value is a listed term
+  // Word lists (periods, objects …): say whether the value is a listed term, and offer the
+  // thesaurus's own term for a synonym ("Posthole" → "Post hole")
   for (const f of def.fields.filter((x) => VOCAB[x.list])) {
     const el = field(form, f.key);
     if (!el) continue;
@@ -1688,10 +1690,25 @@ async function viewRecord(pid, type, rid) {
     (el.closest('.combo') || el).after(note);
     const show = () => {
       const v = el.value.trim();
-      note.textContent = !v ? '' : terms.has(v.toLowerCase()) ? '✓ Listed term' : 'Not on the list: fine, but a listed term is easier to search and archive';
-      note.classList.toggle('off', !!v && !terms.has(v.toLowerCase()));
+      const listed = terms.has(v.toLowerCase());
+      const syn = !listed && v && conceptFor(f.list, v);
+      note.classList.toggle('off', !!v && !listed && !syn);
+      if (syn) {
+        if (note.dataset.syn === syn.label) return; // don't swap the button under a finger
+        note.dataset.syn = syn.label;
+        note.innerHTML = `The thesaurus term is <strong>${esc(syn.label)}</strong> <button type="button" class="link vocab-use">Use it</button>`;
+        note.querySelector('button').onclick = () => {
+          el.value = syn.label;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+      } else {
+        delete note.dataset.syn;
+        note.textContent = !v ? '' : listed ? '✓ Listed term' : 'Not on the list: fine, but a listed term is easier to search and archive';
+      }
     };
     el.addEventListener('input', show);
+    el.addEventListener('change', show);
     show();
   }
 

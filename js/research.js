@@ -2,6 +2,7 @@
 // Machine-readable versions of what the forms record as words: inclusions split into their
 // parts, Munsell codes split into hue / value / chroma, periods as date ranges. Used when a
 // record is saved (so the database and QGIS have them) and in the exports.
+import { PERIOD_YEARS, URIS } from './fish-vocab.js';
 
 // The inclusion picker's words (js/helpers.js builds sentences from these)
 export const INCL_FREQ = ['rare', 'occasional', 'moderate', 'frequent', 'abundant'];
@@ -49,19 +50,17 @@ export function parseMunsell(code) {
 }
 
 /**
- * Period date ranges from the Historic England Periods List (years; BC negative, AD positive,
- * no year 0: -4000 = 4000 BC). Check against the list before relying on them for analysis.
+ * Period date ranges from the Historic England Periods List (years; BC negative, AD positive:
+ * -4000 = 4000 BC), from js/fish-vocab.js.
  */
-export const PERIOD_RANGES = {
-  Prehistoric: [-500000, 42], Palaeolithic: [-500000, -10001], Mesolithic: [-10000, -4001],
-  Neolithic: [-4000, -2201], 'Early Neolithic': [-4000, -3301], 'Middle Neolithic': [-3300, -2901], 'Late Neolithic': [-2900, -2201],
-  'Bronze Age': [-2600, -701], 'Early Bronze Age': [-2600, -1501], 'Middle Bronze Age': [-1600, -1001], 'Late Bronze Age': [-1000, -701],
-  'Iron Age': [-800, 42], 'Early Iron Age': [-800, -401], 'Middle Iron Age': [-400, -101], 'Late Iron Age': [-100, 42],
-  Roman: [43, 409], 'Early Medieval': [410, 1065], Medieval: [1066, 1539], 'Post Medieval': [1540, 1900], Modern: [1901, 2050],
-};
-const PERIOD_KEY = Object.fromEntries(Object.keys(PERIOD_RANGES).map((k) => [k.toLowerCase().replace(/[^a-z]/g, ''), k]));
+export const PERIOD_RANGES = PERIOD_YEARS;
+const PERIOD_KEY = Object.fromEntries(Object.keys(PERIOD_RANGES).map((k) => [k.toLowerCase().replace(/[^a-z0-9]/g, ''), k]));
 /** [start, end] for a period name ("roman", "Post-medieval" …), or null */
-export const periodRange = (name) => PERIOD_RANGES[PERIOD_KEY[String(name || '').toLowerCase().replace(/[^a-z]/g, '')]] || null;
+export const periodRange = (name) => {
+  const n = String(name || '').trim();
+  const key = (v) => PERIOD_KEY[v.toLowerCase().replace(/[^a-z0-9]/g, '')];
+  return PERIOD_RANGES[key(n) || key(URIS['period-list'][n.toLowerCase()]?.label || '')] || null;
+};
 /** -4000 → "4000 BC", 43 → "AD 43" */
 export const yearText = (y) => (y == null ? '' : y < 0 ? `${-y} BC` : `AD ${y}`);
 

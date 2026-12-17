@@ -19,7 +19,8 @@
 // record is known by name(r) instead, and keeps a hidden internal number), noNew (records
 // aren't made from a blank form, e.g. walks, which are started from the Records page).
 
-import { parseInclusions, parseMunsell, OBSERVATIONS, observationsFor, PERIOD_RANGES, yearText } from './research.js';
+import { parseInclusions, parseMunsell, OBSERVATIONS, observationsFor } from './research.js';
+import { LISTS } from './fish-vocab.js';
 
 export const CONTEXT_TYPES = ['Cut', 'Fill', 'Layer', 'Deposit', 'Masonry', 'Timber', 'Skeleton', 'Other'];
 
@@ -211,7 +212,7 @@ export const TYPES = {
       { key: 'orientation', label: 'Orientation', type: 'text', showIf: isCut, hint: 'e.g. NE–SW' },
 
       // Masonry
-      { key: 'materials', label: 'Materials', type: 'text', showIf: isMasonry },
+      { key: 'materials', label: 'Materials', type: 'text', list: 'material-list', hint: 'e.g. Limestone, Brick', showIf: isMasonry },
       { key: 'bond', label: 'Bond / Coursing', type: 'text', showIf: isMasonry },
       { key: 'bonding', label: 'Bonding material', type: 'text', showIf: isMasonry },
 
@@ -711,30 +712,6 @@ export const bulkMaterialFor = (findsType) => {
 };
 
 // Controlled vocabularies: suggestions on the form (any value is still allowed).
-// Periods follow the Historic England FISH Periods List; objects are a starter
-// set of FISH Archaeological Objects Thesaurus terms. Check and extend against
-// https://www.heritage-data.org.uk before relying on them for archive deposition.
-export const VOCAB = {
-  'period-list': [
-    ['Prehistoric', '500000 BC – AD 42'], ['Palaeolithic', '500000 – 10001 BC'], ['Mesolithic', '10000 – 4001 BC'],
-    ['Neolithic', '4000 – 2201 BC'], ['Early Neolithic'], ['Middle Neolithic'], ['Late Neolithic'],
-    ['Bronze Age', '2600 – 701 BC'], ['Early Bronze Age'], ['Middle Bronze Age'], ['Late Bronze Age'],
-    ['Iron Age', '800 BC – AD 42'], ['Early Iron Age'], ['Middle Iron Age'], ['Late Iron Age'],
-    ['Roman', 'AD 43 – 409'], ['Early Medieval', 'AD 410 – 1065'], ['Medieval', 'AD 1066 – 1539'],
-    ['Post Medieval', 'AD 1540 – 1900'], ['Modern', 'AD 1901 – present'], ['Unknown'],
-  ].map(([t, d]) => [t, d || (PERIOD_RANGES[t] ? `${yearText(PERIOD_RANGES[t][0])} – ${yearText(PERIOD_RANGES[t][1])}` : '')]),
-  // Starter set of FISH Monument Types terms for excavated features (check with tools/fish-lookup.py)
-  'monument-list': [
-    'Ditch', 'Boundary ditch', 'Enclosure ditch', 'Drainage ditch', 'Ring ditch', 'Gully', 'Eaves drip gully', 'Pit', 'Rubbish pit',
-    'Storage pit', 'Quarry pit', 'Cess pit', 'Posthole', 'Stakehole', 'Beam slot', 'Post pad', 'Hearth', 'Oven', 'Kiln',
-    'Corn drying oven', 'Furnace', 'Well', 'Waterhole', 'Pond', 'Grave', 'Inhumation', 'Cremation', 'Roundhouse', 'Building',
-    'Wall', 'Floor', 'Surface', 'Trackway', 'Road', 'Hollow way', 'Ridge and furrow', 'Field boundary', 'Bank', 'Lynchet',
-    'Palisade', 'Fence', 'Midden', 'Tree throw',
-  ].map((t) => [t]),
-  'object-list': [
-    'Arrowhead', 'Awl', 'Bead', 'Blade', 'Bracelet', 'Brooch', 'Buckle', 'Button', 'Coin', 'Comb', 'Core',
-    'Crucible', 'Finger ring', 'Flake', 'Hairpin', 'Hone', 'Horseshoe', 'Jetton', 'Key', 'Knife', 'Loomweight',
-    'Mount', 'Nail', 'Needle', 'Pin', 'Quern', 'Scraper', 'Sherd', 'Spindle whorl', 'Spur', 'Strap end', 'Stud',
-    'Token', 'Vessel', 'Weight', 'Whetstone',
-  ].map((t) => [t]),
-};
+// Built by tools/fish-import.py from the FISH thesauri and the Historic England
+// Periods List (edit the picks in tools/fish-lists.json, not here).
+export const VOCAB = LISTS;

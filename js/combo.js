@@ -12,7 +12,7 @@
 // The options are read from the <datalist> each time the list opens, so lists filled in later
 // (area numbers, context numbers) are always current.
 
-const MAX = 80;
+const MAX = 250;
 let pop = null;      // the one open list: { input, box, items, active }
 
 const norm = (s) => String(s ?? '').toLowerCase().trim();

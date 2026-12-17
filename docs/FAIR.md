@@ -45,19 +45,24 @@ different folder layout, or for their own metadata form, which you can fill in f
 
 The **period** fields (small finds, bulk finds) use the Historic England Periods List. The **object** fields
 (small find object, fieldwalking find type) use the FISH Archaeological Objects Thesaurus. The **monument type**
-fields (contexts, interventions) use the FISH Thesaurus of Monument Types. In the deposit
-pack, each of these columns has a `…_fish_uri` column beside it that holds the thesaurus concept, where the
-word matches a thesaurus term exactly.
+fields (contexts, interventions) use the FISH Thesaurus of Monument Types, and the masonry **materials** box
+uses the FISH Building Materials Thesaurus. In the deposit pack, each of these columns has a `…_fish_uri`
+column beside it that holds the thesaurus concept, where the word is a thesaurus term or one of its synonyms
+(so *Posthole* gets the concept for *Post hole*).
 
-The concept URIs are looked up from heritagedata.org, never typed by hand:
+The lists and their concept URIs come from Historic England's own thesaurus downloads
+(heritage-standards.org.uk/fish-vocabularies, Open Government Licence), never typed by hand.
+The terms the app offers are picked in `tools/fish-lists.json`. To change them, or to update to a new
+thesaurus release:
 
 ```
-node tools/make-fish-terms.mjs   # after changing a word list in js/schema.js
-python3 tools/fish-lookup.py     # on a computer with internet: fills js/fish-terms.js
+python3 tools/fish-import.py        # downloads the thesaurus files and writes js/fish-vocab.js
+node tools/make-research-sql.mjs    # then re-apply supabase/research-fields.sql
 ```
 
-Then bump `VERSION` in `sw.js` and commit. The script lists any terms with no exact match (for example,
-where the thesaurus uses a different preferred term) for you to check by hand.
+Then bump `VERSION` in `sw.js` and commit. The script stops, writing nothing, if a picked term isn't in the
+thesaurus or isn't its preferred term, and says which term to use instead. (To use a newer release, update
+the file names in `tools/fish-lists.json`.)
 
 ## Research-ready fields
 
@@ -73,7 +78,7 @@ words the recorder typed. The words are always kept as they were written.
 | Key observations | A tick list (burnt, waterlogged, truncated, redeposited…) | `data/context_observations.csv` (one row per tick) | `fw_context_observations` |
 
 `fw_vocab_terms` lists every word list term with its thesaurus URI, so any of these can be joined to the
-thesauri in SQL. After running `fish-lookup.py`, run `node tools/make-research-sql.mjs` and re-apply
+thesauri in SQL. After running `fish-import.py`, run `node tools/make-research-sql.mjs` and re-apply
 `supabase/research-fields.sql` so the database has the URIs too.
 
 The inclusion parts are read from the words, using the same lists as the inclusion picker. A material that

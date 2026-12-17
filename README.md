@@ -88,9 +88,14 @@ An offline-first app for recording archaeological fieldwork on a phone or tablet
     - **Inclusions** are still typed (or picked) as words, and are also saved split into parts: frequency, size, shape and material for each one (`occasional sub-angular flint <20 mm` → *occasional · <20 mm · sub-angular · flint*).
     - **Munsell** is optional, but the form reminds you when a deposit has a colour without one, and flags a code that isn't in the usual form (e.g. `10YR 4/3`). Exports split it into hue, value, chroma and moist/dry.
     - **Periods** carry their start and end years (Historic England Periods List; BC as negative years).
-    - **Monument type (FISH):** contexts and interventions have a *Monument type* box beside the free-text interpretation. It suggests FISH Thesaurus of Monument Types terms (Ditch, Pit, Posthole…).
+    - **Monument type (FISH):** contexts and interventions have a *Monument type* box beside the free-text interpretation. It suggests 134 FISH Thesaurus of Monument Types terms for excavated features (Ditch, Pit, Post hole, Beam slot, Corn drying oven…).
     - **Key observations:** a tick list on every context, which changes with the context type: e.g. a **cut** offers recut, undercut sides, tool marks, post-pipe, packing stones, scorched sides, terminus; a **fill** offers charcoal-rich, primary fill, natural silting, deliberate backfill, tip lines; a **layer** offers buried soil, occupation surface, made ground, colluvium; **masonry** offers mortar bonded, dry-stone, reused material, robbed; **timber** offers bark edge, joints / pegs, suitable for dendro; a **skeleton** offers grave goods, coffin fittings, intercutting burials, pathology. Truncated, root disturbance, animal burrowing and modern contamination are on every list, in the same words, so one search finds them. Anything already ticked stays ticked if the type changes. The lists are `OBSERVATIONS_BY_TYPE` in `js/research.js`. It's quick to fill in and easy to search.
-  - **Word lists:** period fields suggest the Historic England FISH periods, and the small find *Object* field suggests a starter set of FISH object terms. Any value is still allowed; the form says whether it's a listed term. Every box with a word list (periods, objects, monument types, contexts, areas, cameras) opens a proper drop-down under the box: tap ▾ to see the whole list, or type to narrow it (`js/combo.js`). Phones no longer show the list as a strip of chips above the keyboard. Edit `VOCAB` in `js/schema.js` to extend them, and check the terms against heritage-data.org.uk before archive deposition.
+  - **Word lists (controlled vocabularies):** taken from Historic England's FISH thesauri (version 29, April 2026) and its Periods List, with each term's official URI:
+    - **Periods:** 69 periods from the Historic England Periods List: the main periods and sub-periods (Early/Middle/Late Neolithic … Late Roman, Anglo-Saxon, High/Late Medieval, Tudor … Cold War), plus the 1st–21st centuries, with the list's own start and end years. *Modern* is kept for convenience.
+    - **Monument / feature types:** 134 excavation terms from the Thesaurus of Monument Types.
+    - **Objects:** 167 terms from the Archaeological Objects Thesaurus (pottery forms, lithics, dress fittings, tools, fixtures…).
+    - **Building materials:** 51 terms from the Building Materials Thesaurus, in the masonry *Materials* box (limestone, Bath stone, brick, Roman tile, mortar…).
+    - Any value is still allowed; the form says whether it's a listed term. If you type a synonym the thesaurus files under another word (Posthole, Hone, Loom weight, Romano-British), it names the proper term with a **Use it** button. Exports link synonyms to the proper term's URI too. Every box with a word list (periods, objects, monument types, contexts, areas, cameras) opens a proper drop-down under the box: tap ▾ to see the whole list, or type to narrow it (`js/combo.js`). Phones no longer show the list as a strip of chips above the keyboard. To change the lists, edit `tools/fish-lists.json` and run `python3 tools/fish-import.py` (see `docs/FAIR.md`).
 - **Custom forms:** under **More → Setup → Custom forms**, supervisors design their own recording forms (e.g. a test pit sheet, a building recording checklist) without touching the code:
   - Give the form a name, then add fields. Each field has a **name** and a **data type**: short text, long text, whole number, decimal number, date, time, yes / no, pick one from a list, tick any from a list, context number, or period (Historic England list). Fields can be required and have a hint.
   - Choose whether records are numbered (with a prefix such as TP), and whether the form takes pictures and a GPS position.
@@ -458,14 +463,15 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `js/export.js` | CSV, photos ZIP, drawing scans ZIP and backup |
 | `js/archive.js` | Archive deposit pack: data dictionary, metadata, licence, checksums, CIDOC CRM / CRMarchaeo mapping |
 | `js/combo.js` | Drop-down lists for the word-list boxes (replaces the browser's own suggestion strip) |
-| `js/fish-terms.js` | Links from the period, object and monument type word lists to the Historic England / FISH thesauri (URIs filled in by `tools/fish-lookup.py`) |
-| `tools/fish-lookup.py` | Looks up the FISH thesaurus URIs on heritagedata.org (run on a computer with internet) |
+| `js/fish-terms.js` | Which fields use which FISH word list, and the thesaurus concept for a value |
+| `js/fish-vocab.js` | The word lists, their FISH URIs, synonyms and period years (generated: don't edit by hand) |
+| `tools/fish-lists.json` | The terms picked for each word list (edit this) |
+| `tools/fish-import.py` | Checks the picked terms against Historic England's thesaurus downloads and writes `js/fish-vocab.js` |
 | `js/custom-forms.js` | Custom forms: the data types, turning a form design into a register, form files |
 | `supabase/custom-forms.sql` | Custom forms in the database: `fw_custom_forms`, `fw_custom_records`, `fw_custom_values`, `fw_make_form_views()`, and the rule that only supervisors design forms |
 | `js/research.js` | Splits inclusions into parts, reads Munsell codes, period start/end years and the key-observations list |
-| `tools/make-research-sql.mjs` | Writes `supabase/research-fields.sql` (re-run after `fish-lookup.py` or a word list change) |
+| `tools/make-research-sql.mjs` | Writes `supabase/research-fields.sql` (re-run after `fish-import.py`) |
 | `supabase/research-fields.sql` | Research views: contexts with monument type, Munsell parts and observations; one row per inclusion, observation and dated find; the word lists with thesaurus links |
-| `tools/make-fish-terms.mjs` | Lists the terms for `fish-lookup.py` (run after changing a word list) |
 | `docs/FAIR.md` | How OpenTrowel supports FAIR data, the deposit pack, thesaurus links and the CRM mapping |
 | `supabase/drawing-scans.sql` | Drawing sheet scans for QGIS: `fw_drawing_files` and the `gis.drawing_scans` layer |
 | `supabase/functions/fw-invite/` | Edge Function: a one-off login link for a project's client (web map → Clients… → Login link); supervisors and admins only |
