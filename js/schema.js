@@ -680,7 +680,7 @@ export function staffTotals(r) {
 export const PROJECT_REGISTERS = {
   Fieldwalking: ['fieldwalk', 'walk', 'conditions', 'diary', 'staff'],
   'Metal detecting': ['detect', 'walk', 'conditions', 'diary', 'staff'],
-  'Geoarchaeological borehole survey': ['borehole', 'photo', 'drawing', 'note', 'diary', 'staff'],
+  'Geoarchaeological borehole survey': ['borehole', 'photo', 'note', 'diary', 'staff'],
 };
 
 // Licences offered for a project's data. The URI goes into the deposit pack's metadata.

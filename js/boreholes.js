@@ -73,6 +73,16 @@ export function samples(list) {
     .filter((x) => x.top != null)
     .sort((a, b) => a.top - b.top);
 }
+/** Side-by-side places for samples that overlap in depth: [lane, …] in the order given (sorted by top). */
+const lanes = (list) => {
+  const ends = [];
+  return list.map((x) => {
+    let l = ends.findIndex((e) => e <= x.top + 1e-9);
+    if (l < 0) l = ends.length;
+    ends[l] = Math.max(x.base, x.top + 0.02);
+    return l;
+  });
+};
 const sampleName = (x, i) => (String(x.no ?? '').trim() ? `S${String(x.no).trim().replace(/^s/i, '')}` : `sample ${i + 1}`);
 const sampleText = (x) => `${sampleName(x)} ${m2(x.top)}${x.base > x.top ? `–${m2(x.base)}` : ''} m${x.type ? ` (${x.type.toLowerCase()})` : ''}`;
 const bottomOf = (r) => Math.max(num(r.finalDepth) ?? 0, ...units(r.log).map((u) => u.base), 0);
@@ -143,12 +153,13 @@ export function stripLogSVG(r, { prefix = 'bhs', height = 320, gl = null } = {})
   // Samples: a red bar over the depth taken, labelled (labels pushed down so they don't overlap)
   const sx = 214;
   let lastY = -Infinity;
-  const smp = samples(r.samples).map((x, i) => {
-    const y1 = y(x.top), y2 = Math.max(y(x.base), y1 + 2), ly = Math.max((y1 + y2) / 2 + 3.5, lastY + 10);
+  const sl = samples(r.samples), lane = lanes(sl), nl = Math.max(0, ...lane) + 1;
+  const smp = sl.map((x, i) => {
+    const y1 = y(x.top), y2 = Math.max(y(x.base), y1 + 2), ly = Math.max(y1 + 3.5, lastY + 10);
     lastY = ly;
     return `<g class="bh-sample"><title>${esc(sampleText({ ...x, no: x.no ?? i + 1 }))}${x.notes ? `: ${esc(x.notes)}` : ''}</title>
-      <rect x="${sx}" y="${y1.toFixed(1)}" width="5" height="${(y2 - y1).toFixed(1)}" fill="#b91c1c"/>
-      <text x="${sx + 8}" y="${ly.toFixed(1)}" fill="#b91c1c">${esc(sampleName(x, i))}</text></g>`;
+      <rect x="${sx + lane[i] * 7}" y="${y1.toFixed(1)}" width="5" height="${(y2 - y1).toFixed(1)}" fill="#b91c1c"/>
+      <text x="${sx + nl * 7 + 2}" y="${ly.toFixed(1)}" fill="#b91c1c">${esc(sampleName(x, i))}</text></g>`;
   }).join('');
   return `<svg class="bh-strip" viewBox="0 0 260 ${height}" width="260" height="${height}" role="img" aria-label="Strip log" font-family="system-ui, sans-serif" font-size="10" fill="#222">
     <defs>${patternDefs(prefix, us.map((u) => u.lith))}</defs>
@@ -456,7 +467,7 @@ export function depositModelSVG(transect, model, { joinBy = 'unit', prefix = 'dm
       <rect x="${x.toFixed(1)}" y="${Y(b.gl).toFixed(1)}" width="${colW.toFixed(1)}" height="${(Y(b.gl - end) - Y(b.gl)).toFixed(1)}" fill="none" stroke="#111" stroke-width="1"/>
       <text x="${X(b.ch).toFixed(1)}" y="${(Y(b.gl) - 18).toFixed(1)}" text-anchor="middle" font-weight="700">${esc(b.label)}</text>
       <text x="${X(b.ch).toFixed(1)}" y="${(Y(b.gl) - 6).toFixed(1)}" text-anchor="middle" font-size="9" fill="#555">${m2(b.gl)}${b.glFrom === 'app' ? '*' : ''}</text>
-      ${(b.samples || []).map((sm, j) => `<rect class="dm-sample" x="${(x - 6).toFixed(1)}" y="${Y(b.gl - sm.top).toFixed(1)}" width="4" height="${Math.max(2, Y(b.gl - sm.base) - Y(b.gl - sm.top)).toFixed(1)}" fill="#b91c1c"><title>${esc(`${b.label} ${sampleText({ ...sm, no: sm.no ?? j + 1 })}: ${m2(b.gl - sm.top)} m OD`)}</title></rect>`).join('')}
+      ${(b.samples || []).map((sm, j, all) => `<rect class="dm-sample" x="${(x - 6 - lanes(all)[j] * 5).toFixed(1)}" y="${Y(b.gl - sm.top).toFixed(1)}" width="4" height="${Math.max(2, Y(b.gl - sm.base) - Y(b.gl - sm.top)).toFixed(1)}" fill="#b91c1c"><title>${esc(`${b.label} ${sampleText({ ...sm, no: sm.no ?? j + 1 })}: ${m2(b.gl - sm.top)} m OD`)}</title></rect>`).join('')}
       ${b.waterStrike != null ? `<path d="M${(x + colW + 2).toFixed(1)} ${(Y(b.gl - b.waterStrike) - 7).toFixed(1)}h10l-5 7z" fill="#1d70b8"><title>${esc(`${b.label}: groundwater struck at ${m2(b.waterStrike)} m (${m2(b.gl - b.waterStrike)} m OD)`)}</title></path>` : ''}
       <text x="${X(b.ch).toFixed(1)}" y="${(Y(b.gl - end) + 12).toFixed(1)}" text-anchor="middle" font-size="9" fill="#555">${m2(end)} m</text>
     </g>`;
