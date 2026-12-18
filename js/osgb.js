@@ -115,3 +115,17 @@ export function toGridRef(easting, northing, digits = 10) {
 }
 
 export { rad2deg };
+
+/** OS grid reference ("SP 123 456", "SP1234567890", "SP 12 34") -> {easting, northing} at the square's corner, or null. */
+export function fromGridRef(ref) {
+  const m = String(ref || '').toUpperCase().replace(/\s+/g, '').match(/^([A-HJ-Z])([A-HJ-Z])(\d*)$/);
+  if (!m || m[3].length % 2 || m[3].length > 10) return null;
+  const idx = (c) => { const i = c.charCodeAt(0) - 65; return i > 7 ? i - 1 : i; }; // no 'I'
+  const l1 = idx(m[1]), l2 = idx(m[2]);
+  const e100k = ((l1 - 2) % 5) * 5 + (l2 % 5);
+  const n100k = 19 - Math.floor(l1 / 5) * 5 - Math.floor(l2 / 5);
+  if (e100k < 0 || e100k > 6 || n100k < 0 || n100k > 12) return null;
+  const half = m[3].length / 2, mult = Math.pow(10, 5 - half);
+  const e = half ? Number(m[3].slice(0, half)) * mult : 0, n = half ? Number(m[3].slice(half)) * mult : 0;
+  return { easting: e100k * 100000 + e, northing: n100k * 100000 + n };
+}

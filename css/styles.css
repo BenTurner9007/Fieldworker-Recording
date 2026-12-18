@@ -822,7 +822,7 @@ details.sect, .form fieldset.panel { scroll-margin-top: calc(118px + env(safe-ar
 /* Line icons (js/icons.js) */
 .ico-svg { flex: none; vertical-align: -0.2em; }
 .sect-title .ico-svg { margin-right: .15em; }
-.plan-wrap.empty .plan-fabs, .plan-wrap.empty .plan-snap-btn { display: none; }
+.plan-wrap.empty .plan-fabs > :not(#plan-me):not(#plan-bh):not(#plan-hazard), .plan-wrap.empty .plan-snap-btn { display: none; }
 
 .more-list .field.check { flex-wrap: wrap; }
 .more-list .field.check > span { flex: 1 1 0; min-width: 0; }

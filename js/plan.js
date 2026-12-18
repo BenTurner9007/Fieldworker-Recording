@@ -5,7 +5,7 @@
 import { db } from './db.js';
 import { icon } from './icons.js';
 import { TYPES, recName, bulkMaterialFor, findGroup } from './schema.js';
-import { wgs84ToBNG, toGridRef } from './osgb.js';
+import { wgs84ToBNG, toGridRef, fromGridRef } from './osgb.js';
 import * as sync from './sync.js';
 import * as walk from './walk.js';
 import { bngToWgs84, basemapOn, setBasemap, basemapSVG, drawBasemapOnCanvas, ATTRIBUTION, COPYRIGHT_URL } from './basemap.js';
@@ -47,7 +47,7 @@ const ORDER = Object.keys(LOOK);
 const POINT_LAYERS_STD = [
   ['context', '#2f4f3a'], ['intervention', '#c2410c'],
   ['find', '#0e7490'], ['sample', '#a16207'], ['fieldwalk', '#7a3e9d'], ['detect', '#b45309'],
-  ['hazard', '#f59e0b', 'warn'],
+  ['borehole', '#111827', 'bh'], ['hazard', '#f59e0b', 'warn'],
 ];
 
 // Colourblind mode (More → Colour vision): Okabe–Ito colours, which stay apart for
@@ -69,7 +69,7 @@ const CVD_PALETTE = [OI.sky, OI.pink, OI.green, OI.orange, OI.blue, OI.red];
 const POINT_LAYERS_CVD = [
   ['context', OI.green, 'circle'], ['intervention', OI.red, 'triangle'],
   ['find', OI.blue, 'diamond'], ['sample', OI.orange, 'plus'], ['fieldwalk', OI.pink, 'square'], ['detect', OI.orange, 'diamond'],
-  ['hazard', OI.yellow, 'warn'],
+  ['borehole', OI.black, 'bh'], ['hazard', OI.yellow, 'warn'],
 ];
 // Fieldwalking and metal detecting finds: coloured and shaped by find-type group (as in the QGIS style), with a GPS accuracy ring
 const FW_SHAPE = { triangle: 'triangle', circle: 'circle', square: 'square', diamond: 'diamond', pentagon: 'circle', star: 'diamond', hexagon: 'square', cross_fill: 'plus' };
@@ -85,6 +85,9 @@ function marker(shape, x, y, r, attrs) {
     case 'diamond': return `<path d="M${f(x)} ${f(y - r * 1.2)}L${f(x + r * 1.2)} ${f(y)}L${f(x)} ${f(y + r * 1.2)}L${f(x - r * 1.2)} ${f(y)}Z" ${attrs}/>`;
     case 'plus': { const a = r * 1.15, b = r * .42;
       return `<path d="M${f(x - b)} ${f(y - a)}H${f(x + b)}V${f(y - b)}H${f(x + a)}V${f(y + b)}H${f(x + b)}V${f(y + a)}H${f(x - b)}V${f(y + b)}H${f(x - a)}V${f(y - b)}H${f(x - b)}Z" ${attrs}/>`; }
+    case 'bh': // a borehole placed in the app (not surveyed yet): the usual white circle with a cross
+      return `<g ${attrs}><circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="#fff" stroke="currentColor" stroke-width="1.6"/>`
+        + `<path d="M${f(x - r)} ${f(y)}H${f(x + r)}M${f(x)} ${f(y - r)}V${f(y + r)}" stroke="currentColor" stroke-width="1.4"/></g>`;
     case 'warn': { // hazard: a warning triangle with "!"
       const a = r * 1.45;
       return `<g ${attrs}><path d="M${f(x)} ${f(y - a)}L${f(x + a * 1.05)} ${f(y + a * .75)}L${f(x - a * 1.05)} ${f(y + a * .75)}Z" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/>`
@@ -216,8 +219,9 @@ export async function renderPlan($el, ctx) {
     layers: [],
     // App records with their own GPS point (fieldwalking and metal detecting finds); everything else is positioned by the QGIS / QField layers
     // and hazards (health and safety), so everyone can see them; removed hazards are left off
-    points: records.filter((r) => !r.deleted && Number.isFinite(r.location?.easting) && Number.isFinite(r.location?.northing)
-      && (r.type === 'fieldwalk' || r.type === 'detect' || (r.type === 'hazard' && r.status !== 'Removed'))),
+    // hazards (health and safety), so everyone can see them (removed ones are left off); and boreholes
+    // placed or GPS'd in the app until the surveyor's point is in gis.boreholes
+    points: [],
     // Walked routes (fieldwalking): everyone's, drawn as strips the look width each side
     walks: records.filter((r) => !r.deleted && r.type === 'walk' && r.track?.segs?.some((sg) => sg.length > 1)),
     show: { ...Object.fromEntries(POINT_LAYERS.map(([t]) => ['rec:' + t, t !== 'photo'])), 'rec:walk': true },
@@ -254,9 +258,15 @@ export async function renderPlan($el, ctx) {
   const styled = (l, f) => state.qgis && l.style && f.sym !== undefined;
   const hiddenByStyle = (l, f) => styled(l, f) && f.sym === null;
   setLayers(stored);
-
   const counts = {};
-  for (const [t] of POINT_LAYERS) counts[t] = state.points.filter((r) => r.type === t).length;
+  const pointsFrom = () => {
+    const surveyed = new Set((state.layerInfo?.layers?.boreholes || []).map((f) => bare(f.props?.borehole_no)).filter(Boolean));
+    state.points = records.filter((r) => !r.deleted && Number.isFinite(r.location?.easting) && Number.isFinite(r.location?.northing)
+      && (r.type === 'fieldwalk' || r.type === 'detect' || (r.type === 'hazard' && r.status !== 'Removed')
+        || (r.type === 'borehole' && !surveyed.has(bare(r.number)))));
+    for (const [t] of POINT_LAYERS) counts[t] = state.points.filter((r) => r.type === t).length;
+  };
+  pointsFrom();
   // The walk being logged on this phone: its track grows live
   const liveTrack = (r) => { const w = walk.activeWalk(); return w?.id === r.id ? w.track : r.track; };
   const syncLive = () => {
@@ -281,7 +291,8 @@ export async function renderPlan($el, ctx) {
         <button type="button" class="fab" id="plan-out" aria-label="Zoom out">－</button>
         <button type="button" class="fab" id="plan-me" aria-label="Where am I?" title="Where am I?">◎</button>
         <button type="button" class="fab" id="plan-fit" aria-label="Fit all" title="Fit all">⤢</button>
-        <button type="button" class="fab plan-hazard" id="plan-hazard" aria-label="Add a hazard here" title="Add a hazard here" ${ctx.href && TYPES.hazard ? '' : 'hidden'}>⚠</button>
+        <button type="button" class="fab plan-bh" id="plan-bh" aria-label="Place a new borehole" title="Place a new borehole" ${ctx.canAdd?.('borehole') ? '' : 'hidden'}>＋BH</button>
+        <button type="button" class="fab plan-hazard" id="plan-hazard" aria-label="Add a hazard here" title="Add a hazard here" ${ctx.href && TYPES.hazard && (ctx.canAdd?.('hazard') ?? true) ? '' : 'hidden'}>⚠</button>
         <button type="button" class="fab" id="plan-label" aria-label="Add a context label" title="Add a context label" ${ctx.cloud ? '' : 'hidden'}><svg class="tag-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1.6"/></svg></button>
       </div>
       ${ctx.snapFor ? `<div class="plan-banner snap" id="plan-snapbar"><span>Move the map to what you want, then add it to <strong>${esc(ctx.snapFor)}</strong></span><span class="snap-btns"><button type="button" class="btn small" id="plan-snapbar-x">Cancel</button><button type="button" class="btn primary" id="plan-snapbar-go">${icon('camera')} Add this view</button></span></div>` : ''}
@@ -400,7 +411,8 @@ export async function renderPlan($el, ctx) {
     $plan.closest('.plan-wrap')?.classList.toggle('empty', !state.view);
     if (!state.view) {
       $plan.innerHTML = `<div class="plan-empty"><p><strong>Nothing to show yet.</strong></p>
-        <p>Layers from QGIS appear here after a sync, and so does any record with a GPS point.</p></div>`;
+        <p>Layers from QGIS appear here after a sync, and so does any record with a GPS point.</p>
+        ${ctx.canAdd?.('borehole') ? '<p>No survey yet? Tap <strong>＋BH</strong> to place a borehole by hand.</p>' : ''}</div>`;
       return;
     }
     const { k } = state.view;
@@ -516,7 +528,7 @@ export async function renderPlan($el, ctx) {
           const acc = r.location.accuracy * k;
           if (acc > 4) dots += `<circle class="acc-ring" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${acc.toFixed(1)}" stroke="${c}"/>`;
           dots += marker(FW_SHAPE[g?.shape] || 'circle', sx, sy, isSel ? 8 : 6, `class="pt rec${isSel ? ' sel' : ''}" fill="${c}"`);
-        } else dots += marker(shape, sx, sy, isSel ? 8 : 6, `class="pt rec${isSel ? ' sel' : ''}" fill="${colour}"`);
+        } else dots += marker(shape, sx, sy, isSel ? 8 : 6, `class="pt rec${isSel ? ' sel' : ''}" fill="${colour}" color="${colour}"`);
         if (k > 6 || (t === 'hazard' && k > 1.5)) labels += `<text class="pt-label" x="${(sx + 11).toFixed(1)}" y="${(sy + 4).toFixed(1)}">${esc(TYPES[t].noNumber ? recName(t, r) : TYPES[t].prefix + r.number)}</text>`;
       }
     }
@@ -616,7 +628,12 @@ export async function renderPlan($el, ctx) {
       if (!r) { $info.innerHTML = ''; return; }
       const d = TYPES[r.type];
       $info.innerHTML = `<div class="panel plan-card"><h3>${r.type === 'hazard' ? `⚠ ${esc(recName(r.type, r))}` : `${esc(d.label)} ${esc(r.type === 'walk' ? r.number : d.prefix + r.number)}`}</h3>
-        <p>${esc(r.type === 'walk' ? d.summary({ ...r, track: liveTrack(r) }) : d.summary(r) || '—')}</p><a class="btn small" href="${ctx.href(r.type, r.id)}">Open ${esc(lowerLabel(d.label))}</a></div>`;
+        <p>${esc(r.type === 'walk' ? d.summary({ ...r, track: liveTrack(r) }) : d.summary(r) || '—')}</p>
+        ${r.type === 'borehole' && !r.location?.placed ? '<p class="muted small">Position from the phone’s GPS until the surveyor’s point is in.</p>' : r.type === 'borehole' ? '<p class="muted small">Placed by hand until the surveyor’s point is in.</p>' : ''}
+        <div class="row wrap"><a class="btn small" href="${ctx.href(r.type, r.id)}">Open ${esc(lowerLabel(d.label))}</a>
+        ${ctx.moveRecord && ['borehole', 'hazard'].includes(r.type) ? `<button type="button" class="btn small" id="plan-rec-move">${icon('move')} Move</button>` : ''}</div></div>`;
+      const mv = document.getElementById('plan-rec-move');
+      if (mv) mv.onclick = () => startMoveRec(r);
       return;
     }
     const layer = state.layers.find((l) => l.name === s.layer);
@@ -778,9 +795,19 @@ export async function renderPlan($el, ctx) {
   // ---------- context labels placed from the app ----------
   const $banner = document.getElementById('plan-banner');
   function startPlacing(mode) {
+    // An empty plan (a new survey with nothing on it yet): open on the project's grid reference,
+    // or on the phone's position, so there is somewhere to tap
+    if (!state.view) {
+      const at = fromGridRef(project.ngr);
+      if (at) { state.view = { cx: at.easting + 50, cy: at.northing + 50, k: 2 }; draw(); }
+      else document.getElementById('plan-me').click();
+    }
     state.placing = mode;
     state.pending = null;
-    document.getElementById('plan-banner-msg').textContent = mode.kind === 'move' ? 'Tap the new spot' : mode.kind === 'hazard' ? 'Tap where the hazard is' : 'Tap where the label goes';
+    document.getElementById('plan-banner-msg').textContent = mode.kind === 'move' ? 'Tap the new spot'
+      : mode.kind === 'hazard' ? 'Tap where the hazard is'
+      : mode.kind === 'new' ? `Tap where the new ${lowerLabel(TYPES[mode.type].label)} is`
+      : mode.kind === 'moveRec' ? `Tap where ${mode.name} is` : 'Tap where the label goes';
     $banner.hidden = false;
     $plan.classList.add('placing');
     state.selected = null; state.editing = false; showInfo(); // the card would cover the map
@@ -793,6 +820,16 @@ export async function renderPlan($el, ctx) {
   document.getElementById('plan-banner-x').onclick = () => { stopPlacing(); state.pending = null; draw(); showInfo(); };
   document.getElementById('plan-label').onclick = () => (state.placing ? (stopPlacing(), draw()) : startPlacing({ kind: 'add' }));
   document.getElementById('plan-hazard').onclick = () => (state.placing ? (stopPlacing(), draw()) : startPlacing({ kind: 'hazard' }));
+  document.getElementById('plan-bh').onclick = () => (state.placing ? (stopPlacing(), draw()) : startPlacing({ kind: 'new', type: 'borehole' }));
+  // Moving a record's position by hand (a borehole or hazard): from its card here, or "Place on the site plan" on its form
+  const startMoveRec = (r, back = null) => startPlacing({ kind: 'moveRec', id: r.id, name: recName(r.type, r), back });
+  // Sent here by a form's "Place on the site plan": go straight into placing that record
+  try {
+    const want = JSON.parse(sessionStorage.getItem('fw:place') || 'null');
+    sessionStorage.removeItem('fw:place');
+    const r = want && records.find((x) => x.id === want.id);
+    if (r) setTimeout(() => startMoveRec(r, want.back), 0);
+  } catch {}
 
   // The phone's copy of the layers changed: redraw and select the label (if any)
   async function reloadLabels(fid) {
@@ -808,14 +845,27 @@ export async function renderPlan($el, ctx) {
   async function placeAt([x, y]) {
     const mode = state.placing;
     stopPlacing();
-    if (mode.kind === 'hazard') { // a new hazard record at the spot tapped (the form opens filled in)
-      const [lat, lon] = bngToWgs84(x, y);
-      const loc = { easting: Math.round(x * 100) / 100, northing: Math.round(y * 100) / 100, lat, lon, gridRef: toGridRef(x, y), accuracy: null, at: new Date().toISOString(), placed: true };
+    const [lat, lon] = bngToWgs84(x, y);
+    // A position placed by hand: no GPS accuracy, marked as placed on the site plan
+    const loc = { easting: Math.round(x * 100) / 100, northing: Math.round(y * 100) / 100, lat, lon, gridRef: toGridRef(x, y), accuracy: null, at: new Date().toISOString(), placed: true };
+    if (mode.kind === 'hazard' || mode.kind === 'new') { // a new record at the spot tapped (the form opens filled in)
+      const type = mode.type || 'hazard';
       try {
-        sessionStorage.setItem('fw:prefill', JSON.stringify({ type: 'hazard', fields: { location: loc, status: 'Active' } }));
+        sessionStorage.setItem('fw:prefill', JSON.stringify({ type, fields: { location: loc, ...(type === 'hazard' ? { status: 'Active' } : {}) } }));
         sessionStorage.setItem('fw:back', window.location.hash);
       } catch {}
-      window.location.hash = ctx.href('hazard', 'new');
+      window.location.hash = ctx.href(type, 'new');
+      return;
+    }
+    if (mode.kind === 'moveRec') {
+      const r = records.find((x) => x.id === mode.id);
+      if (!r || !ctx.moveRecord) return;
+      await ctx.moveRecord(r, loc);
+      pointsFrom();
+      state.selected = { kind: 'rec', id: r.id };
+      drawLayerChips(); draw(); showInfo();
+      ctx.toast?.(`${recName(r.type, r)} placed at ${loc.gridRef}`);
+      if (mode.back) window.location.hash = mode.back;
       return;
     }
     if (mode.kind === 'move') {

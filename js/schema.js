@@ -355,6 +355,7 @@ export const TYPES = {
     projectTypes: ['Geoarchaeological borehole survey'],
     hasImages: true,
     imagesLabel: 'Photos (cores, the borehole and where it is)',
+    placeable: true, // its point can be placed by hand on the site plan (＋BH, or Place on the site plan on the form)
     summary: (r) => logSummary(r),
     check: (r) => logIssues(r),
     fields: [
@@ -363,7 +364,7 @@ export const TYPES = {
       { key: 'date', label: 'Date', type: 'date' },
       { key: 'recorder', label: 'Logged by', type: 'text', hint: 'Initials' },
       { key: 'groundLevel', label: 'Ground level (m OD)', type: 'number', hint: 'Taken from the survey point once the borehole is surveyed. Type one only if it won’t be' },
-      { key: 'location', label: 'Rough position (GPS)', type: 'gps', hint: 'Until the surveyor records the borehole: the survey point is used once there is one' },
+      { key: 'location', label: 'Rough position (GPS or placed by hand)', type: 'gps', hint: 'Until the surveyor records the borehole: the survey point is used once there is one. No GPS? Place it on the site plan' },
       { key: 'diameter', label: 'Diameter (mm)', type: 'number' },
       { key: 'finalDepth', label: 'Final depth (m below ground)', type: 'number' },
       { key: 'termination', label: 'Why it stopped', type: 'select', options: BH_TERMINATIONS },
@@ -859,6 +860,7 @@ export const TYPES = {
     label: 'Hazard',
     plural: 'Hazards',
     view: 'fw_hazards',
+    placeable: true,
     group: 'safety',
     prefix: '',
     startNumber: 1,

@@ -969,6 +969,16 @@ function planCtx(project, all, extra = {}) {
     project, records: all, cloud: cloud.enabled && !!cloud.user,
     href: (t, id) => `#/p/${pid}/${t}/${id}`,
     toast,
+    canAdd: (t) => canSee(t) && !TYPES[t].noNew,
+    // A position placed by hand on the plan (boreholes, hazards): kept in the change history like any edit
+    moveRecord: async (rec, loc) => {
+      const before = structuredClone(rec);
+      rec.location = loc;
+      logChanges(rec.type, before, rec, editor());
+      await db.save('records', rec);
+      sync.syncSoon();
+      return true;
+    },
     // Create a missing app record for a number typed or found on a QGIS shape,
     // filling in what the shape already knows (trench, intervention, feature, context…)
     createRecord: async (type, n, props = {}, from = '') => {
@@ -1819,6 +1829,19 @@ async function viewRecord(pid, type, rid) {
   if (type === 'photo' || type === 'drawing') contextPicker(form, contexts);
   // GPS position (fieldwalking finds): starts by itself on a new record
   if (def.fields.some((f) => f.type === 'gps')) attachGPS(form, def.fields, isNew);
+  // Boreholes and hazards: put the point on the site plan by hand (no GPS, or GPS not good enough)
+  if (def.placeable) {
+    const gf = def.fields.find((f) => f.type === 'gps');
+    const box = gf && form.querySelector(`.gps-field[data-key="${gf.key}"]`);
+    if (box) {
+      box.insertAdjacentHTML('beforeend', `<button type="button" class="btn place-on-plan" id="place-on-plan">${icon('map')} Place on the site plan</button>`);
+      document.getElementById('place-on-plan').onclick = async () => {
+        if (!(await save())) return;
+        try { sessionStorage.setItem('fw:place', JSON.stringify({ id: record.id, back: `#/p/${pid}/${type}/${record.id}` })); } catch {}
+        location.hash = `#/p/${pid}/plan`;
+      };
+    }
+  }
   // Fieldwalking and metal detecting: tag a new find with the walk in progress, and fill in
   // the field / area from the fieldwalking areas drawn in QGIS (until the recorder types their own)
   const walkedFind = type === 'fieldwalk' || type === 'detect';
