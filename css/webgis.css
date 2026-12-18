@@ -360,3 +360,55 @@ main { --side: 290px; --panel: 420px; flex: 1; display: grid; grid-template-colu
 .hs-fig.warn { background: #fff4dc; border-color: #b45309; }
 .hs-todo { margin: .3rem 0; padding-left: 1.1rem; color: #8a5a00; font-weight: 600; }
 .warn-text { color: #8a5a00; font-weight: 600; }
+
+/* ---- project progress (js/progress.js, the Progress… dialog) ---- */
+.dlg.pg-dlg { width: min(60rem, 96vw); max-height: 92vh; }
+.pg-head { display: flex; align-items: center; gap: 1rem; justify-content: space-between; }
+.pg-head h2 { margin: 0; }
+.pg-jump { display: flex; flex-wrap: wrap; gap: .35rem; margin: .8rem 0; position: sticky; top: -1.25rem; background: var(--card); padding: .4rem 0; z-index: 1; }
+.btn.small { font-size: .85rem; padding: .2rem .55rem; text-decoration: none; }
+.pg-panel { border: 1px solid var(--line); border-radius: 10px; padding: .6rem .9rem; margin: 0 0 .7rem; background: var(--card); scroll-margin-top: 3rem; }
+.pg-panel > summary { cursor: pointer; }
+.pg-panel > summary h3 { display: inline; margin: 0; font-size: 1.05rem; }
+.pg-body { margin-top: .6rem; display: grid; gap: .6rem; grid-template-columns: minmax(0, 1fr); }
+.pg-body > *, .pg-cat > * { min-width: 0; }
+.pg-body p { margin: 0; }
+.pg-body .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .6rem .8rem; }
+.pg-body .field { display: grid; gap: .2rem; }
+.pg-body .field label { font-weight: 600; font-size: .9rem; }
+.pg-body .field input { width: 100%; padding: .35rem .45rem; border: 1px solid #c4cbd0; border-radius: 6px; }
+.pg-body .wide { grid-column: 1 / -1; }
+.pg-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; }
+.pg-stats > div { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .6rem; background: var(--bg); display: flex; flex-direction: column; }
+.pg-stats strong { font-size: 1.35rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.pg-stats span { font-size: .85rem; color: var(--muted); }
+.pg-stats .ok strong { color: var(--ok); }
+.pg-stats .bad strong { color: var(--err); }
+.pg-bar { position: relative; height: 10px; border-radius: 999px; background: #ece8e1; border: 1px solid var(--line); min-width: 4rem; }
+.pg-fill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: #b45309; }
+.pg-fill.met { background: var(--ok); }
+.pg-target { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); }
+.pg-cat { display: grid; gap: .3rem; }
+.pg-cat-head { display: flex; flex-wrap: wrap; gap: .5rem; align-items: baseline; }
+.pg-sub { display: block; font-size: .8rem; font-weight: 400; color: var(--muted); }
+.pg-dlg .table-wrap { overflow-x: auto; }
+.pg-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.pg-table th, .pg-table td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.pg-table thead th { font-size: .8rem; color: var(--muted); font-weight: 600; }
+.pg-table td.num, .pg-table th.num { text-align: right; font-variant-numeric: tabular-nums; min-width: 7rem; }
+.pg-table td.num .pg-bar { margin-top: .25rem; }
+.pg-table tr.met th { color: var(--ok); }
+.pg-table tr.none { color: var(--muted); }
+.pg-table select { padding: .2rem; border: 1px solid #c4cbd0; border-radius: 6px; background: #fff; }
+.pg-chart { width: 100%; max-width: 720px; height: auto; fill: var(--ink); }
+.pg-key { display: flex; flex-wrap: wrap; gap: .3rem .9rem; font-size: .85rem; }
+.pg-key i { display: inline-block; width: .8em; height: .8em; border-radius: 2px; margin-right: .3em; vertical-align: -.05em; }
+.pg-more > summary { cursor: pointer; padding: .3rem 0; }
+.pg-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.pg-checks li { display: flex; gap: .6rem; align-items: flex-start; }
+.pg-tick { flex: none; width: 1.4rem; text-align: center; font-weight: 700; }
+.pg-checks li.ok .pg-tick { color: var(--ok); }
+.pg-checks li.todo .pg-tick { color: #b45309; }
+.pg-dlg .bh-warn { color: #b91c1c; }
+/* Health and safety: its own section at the bottom of the project summary */
+.hs-section { margin-top: 1.2rem; padding-top: .4rem; border-top: 2px solid var(--line); }

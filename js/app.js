@@ -168,6 +168,7 @@ function tagChips(f, ticked, record) {
 
 // Fields in collapsible sections (a field with `section` starts a new one)
 function fieldsHTML(fields, record, first = '') {
+  fields = fields.filter((f) => !f.office); // office-only fields (post-ex, targets, budget) are kept for the web map
   if (!fields.some((f) => f.section)) return `<div class="grid">${first}${fields.map((f) => fieldHTML(f, record[f.key], record)).join('')}</div>`;
   // Only the first section starts open, so the form is short; the jump bar and the ticks
   // (enhanceSections) show what is further down and what has been filled in.
@@ -368,7 +369,7 @@ async function viewProjectEdit(id) {
   setHeader(isNew ? 'New project' : `Edit ${project.siteCode}`, isNew ? '#/' : `#/p/${id}`);
   $app.innerHTML = `
     <form class="form" id="form">
-      <div class="grid">${PROJECT_FIELDS.map((f) => fieldHTML(f, project[f.key])).join('')}</div>
+      <div class="grid">${PROJECT_FIELDS.filter((f) => !f.office).map((f) => fieldHTML(f, project[f.key])).join('')}</div>
       <div class="actions">
         ${isNew ? '' : '<button type="button" class="btn danger" id="del">Delete project</button>'}
         <button class="btn primary">Save project</button>

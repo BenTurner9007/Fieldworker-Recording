@@ -75,6 +75,18 @@ const common = {
   notes: { key: 'notes', label: 'Notes', type: 'textarea', wide: true },
 };
 
+// After site: where a find or sample has got to (Project progress → Finds & samples, js/progress.js)
+// Post-excavation: office-only (office: true), so they show on the web map, not the phone forms
+const POSTEX = [
+  { key: 'stage', label: 'Stage', type: 'select', section: 'Post-excavation', office: true,
+    options: ['On site', 'Processed', 'With specialist', 'Results back', 'Ready for archive'],
+    hint: 'Processed: washed, marked or floated' },
+  { key: 'specialist', office: true, label: 'Specialist', type: 'text', list: 'specialist-list', hint: 'Who has it, e.g. J. Smith (pottery)' },
+  { key: 'sentDate', office: true, label: 'Date sent', type: 'date' },
+  { key: 'dueDate', office: true, label: 'Results due', type: 'date' },
+  { key: 'resultsDate', office: true, label: 'Results back', type: 'date' },
+];
+
 // Fieldwalking find types (FISH thesaurus preferred terms, in sentence case),
 // grouped by material class. The groups set each type's colour and marker shape
 // in the QGIS style (tools/make-fieldwalking.mjs → supabase/fieldwalking.sql).
@@ -277,7 +289,8 @@ export const TYPES = {
       { key: 'feature', label: 'Feature no.', type: 'text', hint: 'From the site plan (QGIS feature_no)' },
       { key: 'monumentType', label: 'Feature type (FISH)', type: 'text', list: 'monument-list', hint: 'e.g. Ditch, Pit, Posthole' },
       { key: 'interventionType', label: 'Type', type: 'select',
-        options: ['Slot', 'Box section', 'Segment', 'Terminus', 'Half-section', 'Quadrant', 'Full excavation', 'Sondage', 'Test pit', 'Other'] },
+        options: ['Slot', 'Relationship slot', 'Box section', 'Segment', 'Terminus', 'Half-section', 'Quadrant', 'Full excavation', 'Sondage', 'Test pit', 'Other'],
+        hint: 'Relationship slot: dug to see how features relate; it doesn’t count towards the excavation targets' },
       { key: 'trench', label: 'Trench / Area', type: 'text', hint: 'Trench filled in from the map if left empty' },
       { key: 'percentExcavated', label: '% of feature excavated', type: 'number' },
       { key: 'orientation', label: 'Orientation', type: 'text', hint: 'e.g. NE–SW' },
@@ -310,6 +323,7 @@ export const TYPES = {
       { key: 'levelZ', label: 'Level (m OD)', type: 'number', hint: 'Filled in from the survey point' },
       { key: 'description', label: 'Description', type: 'textarea', wide: true },
       common.recorder, common.date,
+      ...POSTEX,
     ],
   },
 
@@ -473,6 +487,7 @@ export const TYPES = {
       { key: 'bagged', label: 'Bagged & labelled', type: 'checkbox' },
       { key: 'description', label: 'Description', type: 'textarea', wide: true },
       common.recorder, common.date,
+      ...POSTEX,
     ],
   },
 
@@ -494,6 +509,7 @@ export const TYPES = {
       { key: 'levelZ', label: 'Level (m OD)', type: 'number' },
       { key: 'description', label: 'Description', type: 'textarea', wide: true },
       common.recorder, common.date,
+      ...POSTEX,
     ],
   },
 
@@ -945,6 +961,14 @@ export const PROJECT_FIELDS = [
   { key: 'naturalContext', label: 'Natural substrate context no(s).', type: 'text', hint: 'e.g. 1002, 1010 (one per geology)' },
   { key: 'supervisor', label: 'Site supervisor', type: 'text' },
   { key: 'startDate', label: 'Start date', type: 'date' },
+  // Project progress (js/progress.js, on the web map only): the programme, the budget and the
+  // excavation targets. office: true keeps them off the phone's project form
+  { key: 'endDate', office: true, label: 'Planned finish date', type: 'date' },
+  { key: 'budgetDays', office: true, label: 'Person-days budgeted', type: 'number', hint: 'From the quote, e.g. 60 (5 people × 12 days)' },
+  { key: 'targetLinear', office: true, label: 'Target: % of each linear feature', type: 'number', hint: '10 if left empty (from the WSI)',
+    showIf: (p) => !WALKED_PROJECTS.includes(p.projectType) && p.projectType !== 'Geoarchaeological borehole survey' },
+  { key: 'targetDiscrete', office: true, label: 'Target: % of each discrete feature', type: 'number', hint: '50 if left empty (from the WSI)',
+    showIf: (p) => !WALKED_PROJECTS.includes(p.projectType) && p.projectType !== 'Geoarchaeological borehole survey' },
   { key: 'lookWidth', label: 'Look / sweep width each side (m)', type: 'number', hint: '1 (metal detecting: half the width of a sweep)',
     showIf: (p) => WALKED_PROJECTS.includes(p.projectType) },
   // Archive and reuse (FAIR): carried into the ADS deposit pack and the ZIP exports

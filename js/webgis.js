@@ -9,14 +9,14 @@
 // history, newer-edit-wins), so the phones pick the edits up at their next sync.
 // The map: Leaflet on OpenStreetMap tiles; site plan shapes come in British National
 // Grid and are converted to latitude/longitude here.
-import { TYPES, RELATIONSHIPS, VOCAB, recName, checkList, niceDate, findGroup } from './schema.js';
+import { TYPES, RELATIONSHIPS, VOCAB, PROJECT_FIELDS, recName, checkList, niceDate, findGroup } from './schema.js';
 import { logChanges, labelOf, whenText } from './history.js';
 import { bngToWgs84, ATTRIBUTION, COPYRIGHT_URL } from './basemap.js';
 import { toGridRef, wgs84ToBNG } from './osgb.js';
 import { icon } from './icons.js';
 import { symbolFor, colour, evalLabel } from './qgis-style.js';
 import { registerForms } from './custom-forms.js';
-import { recordNo, OWN_COLUMN, recordToShapes, bulkRecordKeys, bulkShapeKey, PLACED_BY_CONTEXT } from './shape-fields.js';
+import { recordNo, OWN_COLUMN, recordToShapes, bulkRecordKeys, bulkShapeKey, PLACED_BY_CONTEXT, surveyCheck } from './shape-fields.js';
 import { munsellHex } from './munsell.js';
 import { depositPack, archiveTypes } from './archive.js';
 import { download } from './export.js';
@@ -25,6 +25,7 @@ import { openResearch } from './research-ui.js';
 import { openColours } from './colours-ui.js';
 import * as bh from './boreholes.js';
 import { safetySummaryHTML, signoffState } from './safety.js';
+import * as pg from './progress.js';
 
 const CFG = window.FIELDWORKER_CONFIG || {};
 const BUCKET = 'fieldwork-photos';
@@ -134,6 +135,7 @@ async function start() {
   $('refresh-btn').onclick = refreshProject;
   $('clients-btn').onclick = clientsDialog;
   $('archive-btn').onclick = archiveDialog;
+  $('progress-btn').onclick = () => progressDialog();
   $('research-btn').onclick = () => openResearch({ sb: S.sb, toast, openRecordIn });
   $('colours-btn').onclick = openColours;
   // Colours chosen here go on the account too, so the phone app picks them up (as js/sync.js does)
@@ -257,6 +259,7 @@ async function openProject(id, { refresh = false } = {}) {
   S.client = !S.me.team || $('preview').checked;
   $('clients-btn').hidden = !(S.me.team && isSupervisor());
   $('archive-btn').hidden = !S.me.team || S.client;
+  $('progress-btn').hidden = !S.me.team || S.client; // project management: team only, never clients
   $('research-btn').hidden = !S.me.team || S.client; // team only: never clients, nor the client view
   document.body.classList.toggle('client-view', S.client);
   if (!refresh) busy(true, `Loading ${S.project.name || S.project.siteCode}…`);
@@ -497,6 +500,8 @@ function setupHeader() {
   const set = (id, ico, text) => { const b = $(id); b.innerHTML = `${ico}<span class="lbl"> ${text}</span>`; b.setAttribute('aria-label', b.title || text); };
   $('archive-btn').title ||= 'Download the project archive';
   set('archive-btn', '<span class="ico" aria-hidden="true">⬇</span>', 'Archive…');
+  $('progress-btn').title = 'Project progress: excavation targets, budget, backlog, finds & samples, archive checklist';
+  set('progress-btn', '<span class="ico" aria-hidden="true">▤</span>', 'Progress…');
   $('clients-btn').title = 'Clients who can see this project';
   set('clients-btn', icon('users'), 'Clients…');
   set('refresh-btn', '<span class="ico" aria-hidden="true">↻</span>', 'Refresh');
@@ -928,6 +933,12 @@ async function showSummary() {
     <div><span>Samples so far</span><b>${n('sample')}</b></div>
     ${lastDay ? `<div><span>Last day of work recorded</span><b>${esc(niceDate(lastDay))}</b></div>` : ''}
   </div>` : '';
+  // Health and safety records get their own section at the bottom, so they don't crowd the records
+  const isHS = (t) => TYPES[t]?.group === 'safety';
+  const sorted = [...counts].filter(([t]) => TYPES[t]).sort((a, b) => b[1] - a[1]);
+  const recCounts = sorted.filter(([t]) => !isHS(t)), hsCounts = sorted.filter(([t]) => isHS(t));
+  const countList = (list) => `<ul class="counts">${list.map(([t, n]) => `
+        <li><button class="link" data-reg="${esc(t)}">${esc(TYPES[t].plural)}</button><span>${n}</span></li>`).join('')}</ul>`;
   panel().innerHTML = `
     <div class="sheet">
       <p class="kicker">${esc(p.projectType || 'Project')}</p>
@@ -939,18 +950,23 @@ async function showSummary() {
       </dl>
       ${progress}
       ${bh.transectsIn({ layers: S.layers }).length || S.records.some((x) => x.type === 'borehole' && !x.deleted) ? '<p class="row wrap"><button class="btn" id="dm-all">Borehole deposit models</button><button class="btn" id="dm-3d">3D model</button></p>' : ''}
-      ${!S.client && S.records.some((x) => SAFETY.has(x.type)) ? `<details class="hs-panel"><summary><strong>Health &amp; safety</strong></summary>${safetySummaryHTML(S.records, { staffHidden: !isSupervisor() })}
-        ${isSupervisor() ? '' : '<p class="muted small">Incidents reported by others, and the staff log, are seen by supervisors only.</p>'}</details>` : ''}
+      ${S.me.team && !S.client ? '<p class="row wrap"><button class="btn" id="pg-open">▤ Project progress…</button></p>' : ''}
       <h3>Records</h3>
-      ${counts.size ? `<ul class="counts">${[...counts].filter(([t]) => TYPES[t]).sort((a, b) => b[1] - a[1]).map(([t, n]) => `
-        <li><button class="link" data-reg="${esc(t)}">${esc(TYPES[t].plural)}</button><span>${n}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing recorded yet.</p>'}
+      ${recCounts.length ? countList(recCounts) : '<p class="muted">Nothing recorded yet.</p>'}
       <p class="muted small">${S.client
         ? 'This is a read-only view of the project. Click a shape on the map, or open Records, to see the details.'
         : 'Click a shape on the map, or open Records, to read a record in full. Team members can edit records here; the phones pick up changes at their next sync.'}</p>
+      ${!S.client && hsCounts.length ? `<section class="hs-section">
+        <h3>Health &amp; safety</h3>
+        ${countList(hsCounts)}
+        <details class="hs-panel"><summary>H&amp;S summary for this project</summary>${safetySummaryHTML(S.records, { staffHidden: !isSupervisor() })}
+          ${isSupervisor() ? '' : '<p class="muted small">Incidents reported by others, and the staff log, are seen by supervisors only.</p>'}</details>
+      </section>` : ''}
     </div>`;
   panel().querySelectorAll('[data-reg]').forEach((b) => (b.onclick = () => { showTab('records'); $('reg').value = b.dataset.reg; drawRegister(); }));
   if ($('dm-all')) $('dm-all').onclick = () => depositDialog();
   if ($('dm-3d')) $('dm-3d').onclick = () => depositDialog(null, 'viewer');
+  if ($('pg-open')) $('pg-open').onclick = () => progressDialog();
 }
 
 /** Save a transect drawn in the deposit model (team only): straight to gis.borehole_transects, then the map follows. */
@@ -1292,7 +1308,6 @@ function inputFor(f, v, rec = {}) {
     default: return `<input ${common} value="${esc(v ?? '')}"${list}>`;
   }
 }
-const SAFETY = new Set(['incident', 'briefing', 'rams', 'plantcheck', 'equipment', 'hazard']);
 const READ_ONLY = new Set(['gps', 'sketch', 'staff', 'track', 'signoff']);
 
 /**
@@ -1513,7 +1528,11 @@ function fillRegisterSelect() {
   const present = new Set(S.records.map((r) => r.type));
   const types = Object.keys(TYPES).filter((t) => present.has(t));
   const cur = $('reg').value;
-  $('reg').innerHTML = types.map((t) => `<option value="${esc(t)}">${esc(TYPES[t].plural)} (${S.records.filter((r) => r.type === t).length})</option>`).join('')
+  const opt = (t) => `<option value="${esc(t)}">${esc(TYPES[t].plural)} (${S.records.filter((r) => r.type === t).length})</option>`;
+  const hs = types.filter((t) => TYPES[t].group === 'safety');
+  // Health and safety in a group of its own at the bottom of the list
+  $('reg').innerHTML = types.filter((t) => !hs.includes(t)).map(opt).join('')
+    + (hs.length ? `<optgroup label="Health & safety">${hs.map(opt).join('')}</optgroup>` : '')
     || '<option value="">No records yet</option>';
   if (types.includes(cur)) $('reg').value = cur;
   drawRegister();
@@ -1758,6 +1777,110 @@ async function archiveDialog() {
     }
   };
   dlg.showModal();
+}
+
+// ---------- project progress (team only; on the web map, not the phone app) ----------
+// js/progress.js: excavation targets, records day by day, person-days against the budget, the
+// recording backlog, finds and samples after site, and the archive checklist, worked out from
+// the records and layers loaded for the project. Supervisors set the targets and budget here.
+const DIG_KINDS = new Set(['Evaluation', 'Excavation', 'Strip, map & sample', 'Watching brief', 'Test pitting', 'Other']);
+const OFFICE_FIELDS = PROJECT_FIELDS.filter((f) => f.office);
+
+/** Save some project details (supervisors): onto the latest copy, so nothing else is lost. */
+async function saveProjectData(patch) {
+  const { data: row, error } = await S.sb.from('fw_projects').select('data').eq('id', S.project.id).single();
+  if (error) throw error;
+  const data = { ...(row.data || {}), ...patch, updatedBy: S.me.email };
+  const { error: e2 } = await S.sb.from('fw_projects').update({ data, updated_at: new Date().toISOString(), updated_by: S.me.email }).eq('id', S.project.id);
+  if (e2) throw e2;
+  return data;
+}
+
+/** Records not on the survey yet (null if the project has no site plan layers). */
+function unsurveyedCount(recs) {
+  if (!Object.keys(S.layers || {}).length) return null;
+  try { const sc = surveyCheck(recs, { layers: S.layers }); return sc ? sc.types.reduce((t, x) => t + x.unlinked.length, 0) : null; } catch { return null; }
+}
+
+async function progressDialog(jump = null) {
+  const dlg = $('dlg');
+  busy(true, 'Working out the progress…');
+  let project;
+  try { project = await fullProject(); } catch { project = S.project; } finally { busy(false); }
+  const sup = isSupervisor();
+  const canSee = (t) => t !== 'staff' || sup;
+  const recs = S.records.filter((r) => !r.deleted && TYPES[r.type] && canSee(r.type));
+  const cache = { layers: S.layers };
+  const digs = DIG_KINDS.has(project.projectType || 'Excavation');
+  const href = (r) => (r.id ? `#open:${r.id}` : `#reg:${r.type}`);
+  const drawTargets = () => pg.targetsHTML(pg.excavationTargets(cache, recs, project, { classes: project.featureClasses || {} }), { canEdit: sup });
+  const section = (id, title, body, open = true) => `<details class="pg-panel" id="pg-${id}"${open ? ' open' : ''}><summary><h3>${title}</h3></summary><div class="pg-body">${body}</div></details>`;
+  const fields = OFFICE_FIELDS.filter((f) => !f.showIf || safeShow(f, project));
+  const settings = `<form id="pg-set" class="grid">${fields.map((f) => `<div class="field" data-key="${esc(f.key)}">
+      <label for="f-${esc(f.key)}">${esc(f.label)}</label>${sup ? inputFor(f, project[f.key]) : `<div class="ro">${esc(project[f.key] ?? '') || '<span class="muted">—</span>'}</div>`}
+      ${f.hint && sup ? `<small>${esc(f.hint)}</small>` : ''}</div>`).join('')}
+    ${sup ? '<div class="wide"><button class="btn primary">Save targets &amp; budget</button></div>' : '<p class="muted small wide">Supervisors can change these.</p>'}</form>`;
+  dlg.classList.add('pg-dlg');
+  dlg.innerHTML = `
+    <div class="dlg-body">
+      <div class="pg-head"><h2>Project progress: ${esc(project.name || project.siteCode)}</h2><button type="button" class="btn" id="pg-close">Close</button></div>
+      <nav class="pg-jump" aria-label="Sections">${[['settings', 'Targets & budget'], digs && ['targets', 'Excavation targets'], ['activity', 'Day by day'], sup && ['budget', 'Budget'],
+        ['backlog', 'Backlog'], ['pipeline', 'Finds & samples'], ['archive', 'Archive']].filter(Boolean)
+        .map(([k, l]) => `<a class="btn small" href="#pg-${k}">${l}</a>`).join('')}</nav>
+      ${section('settings', 'Targets &amp; budget', settings, jump === 'settings')}
+      ${digs ? section('targets', 'Excavation targets', `<div id="pg-targets-body">${drawTargets()}</div>`) : ''}
+      ${section('activity', 'Records day by day', pg.activityHTML(pg.activity(recs), pg.toFinish(recs, canSee), unsurveyedCount(recs)))}
+      ${sup ? section('budget', 'Person-days against the budget', pg.budgetHTML(pg.budget(recs, project), '#pg-settings')) : ''}
+      ${section('backlog', 'Recording backlog', pg.backlogHTML(pg.backlog(recs, project), href))}
+      ${section('pipeline', 'Finds &amp; samples after site', pg.pipelineHTML(pg.pipeline(recs), href))}
+      ${section('archive', 'Archive readiness', pg.archiveHTML(pg.archiveChecks(project, recs, {
+        cache, files: S.files, canSee,
+        links: { project: '#pg-settings', list: (t) => `#reg:${t}`, backlog: '#pg-backlog', pipeline: '#pg-pipeline' },
+      })))}
+    </div>`;
+  const go = (id) => { const d = $(id); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
+  dlg.onclick = (e) => {
+    const a = e.target.closest('a[href]');
+    if (!a) return;
+    const h = a.getAttribute('href');
+    if (h.startsWith('#pg-')) { e.preventDefault(); go(h.slice(1)); }
+    else if (h.startsWith('#open:')) { e.preventDefault(); dlg.close(); openRecord(h.slice(6)); }
+    else if (h.startsWith('#reg:')) { e.preventDefault(); dlg.close(); showTab('records'); $('reg').value = h.slice(5); drawRegister(); }
+  };
+  $('pg-close').onclick = () => dlg.close();
+  dlg.addEventListener('close', () => { dlg.classList.remove('pg-dlg'); dlg.onclick = null; }, { once: true });
+  // A feature's kind (linear / discrete / not counted), chosen by a supervisor: kept on the project
+  dlg.onchange = async (e) => {
+    const sel = e.target.closest('[data-cls]');
+    if (!sel) return;
+    const featureClasses = { ...(project.featureClasses || {}), [sel.dataset.cls]: sel.value };
+    sel.disabled = true;
+    try {
+      await saveProjectData({ featureClasses });
+      project.featureClasses = featureClasses;
+      $('pg-targets-body').innerHTML = drawTargets();
+      $('pg-targets-body').querySelector('details.pg-more')?.setAttribute('open', '');
+      toast(`Feature ${sel.dataset.cls} counts as ${pg.CLASSES[sel.value].toLowerCase()}`);
+    } catch (err) {
+      sel.disabled = false;
+      toast(`Not saved: ${err.message}`, 'err');
+    }
+  };
+  if (sup) $('pg-set').onsubmit = async (e) => {
+    e.preventDefault();
+    const patch = {};
+    for (const f of fields) {
+      const el = e.target.elements[f.key];
+      if (el) patch[f.key] = f.type === 'number' ? (el.value === '' ? '' : Number(el.value)) : el.value.trim();
+    }
+    try {
+      await saveProjectData(patch);
+      toast('Targets & budget saved');
+      progressDialog();
+    } catch (err) { toast(`Not saved: ${err.message}`, 'err'); }
+  };
+  if (!dlg.open) dlg.showModal();
+  if (jump) go(`pg-${jump}`);
 }
 
 // ---------- clients (supervisors and admins) ----------
