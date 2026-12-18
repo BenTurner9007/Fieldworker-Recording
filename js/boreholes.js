@@ -557,6 +557,57 @@ export function depositModelSVG(transect, model, { joinBy = 'unit', prefix = 'dm
 </svg>`;
 }
 
+// ---- Drawing a transect on a plan of the boreholes ---------------------------------------------
+
+/**
+ * A plan of the boreholes and transects to draw a transect on (SVG). line: the points being drawn
+ * ([[e, n], …]); selected: the transect being redrawn (shown faint). Returns { svg, width, height,
+ * toGrid(sx, sy) → [e, n], snap(sx, sy, r) → the borehole within r px, or null }, or null with nothing to show.
+ */
+export function transectPlanSVG(boreholes, transects, { line = [], selected = null, width = 900 } = {}) {
+  const pos = boreholes.filter((b) => b.e != null && b.n != null);
+  const all = [...pos.map((b) => [b.e, b.n]), ...transects.flatMap((t) => t.coords), ...line];
+  if (!all.length) return null;
+  const es = all.map((p) => p[0]), ns = all.map((p) => p[1]);
+  const span = Math.max(Math.max(...es) - Math.min(...es), Math.max(...ns) - Math.min(...ns), 20);
+  const pad = Math.max(15, span * 0.12);
+  const e0 = Math.min(...es) - pad, e1 = Math.max(...es) + pad, n0 = Math.min(...ns) - pad, n1 = Math.max(...ns) + pad;
+  const left = 10, right = 10, top = 10, bottom = 34;
+  const plotW = width - left - right, maxH = Math.min(520, Math.max(260, width * 0.7));
+  const k = Math.min(plotW / (e1 - e0), maxH / (n1 - n0));
+  const offX = left + (plotW - (e1 - e0) * k) / 2;
+  const X = (e) => offX + (e - e0) * k, Y = (n) => top + (n1 - n) * k;
+  const height = top + (n1 - n0) * k + bottom;
+  const f = (v) => v.toFixed(1), pl = (pts) => pts.map((p) => `${f(X(p[0]))} ${f(Y(p[1]))}`).join('L');
+  let body = `<rect x="${f(X(e0))}" y="${f(Y(n1))}" width="${f((e1 - e0) * k)}" height="${f((n1 - n0) * k)}" fill="#f6f7f4" stroke="#c9cec3"/>`;
+  const gs = niceStep(e1 - e0, 6);
+  for (let e = Math.ceil(e0 / gs) * gs; e < e1; e += gs) body += `<path d="M${f(X(e))} ${f(Y(n1))}V${f(Y(n0))}" stroke="#e3e6df" stroke-width=".6"/><text x="${f(X(e) + 2)}" y="${f(Y(n0) - 3)}" font-size="9" fill="#8a8f86">${e}</text>`;
+  for (let n = Math.ceil(n0 / gs) * gs; n < n1; n += gs) body += `<path d="M${f(X(e0))} ${f(Y(n))}H${f(X(e1))}" stroke="#e3e6df" stroke-width=".6"/><text x="${f(X(e0) + 2)}" y="${f(Y(n) - 2)}" font-size="9" fill="#8a8f86">${n}</text>`;
+  for (const t of transects) {
+    const faint = selected != null && t.fid === selected;
+    body += `<path d="M${pl(t.coords)}" fill="none" stroke="#1e40af" stroke-width="2" stroke-dasharray="8 4" opacity="${faint ? 0.3 : 0.85}"/>
+      <text x="${f(X(t.coords[0][0]) - 4)}" y="${f(Y(t.coords[0][1]) - 6)}" text-anchor="end" font-size="11" font-weight="700" fill="#1e40af" opacity="${faint ? 0.4 : 1}" paint-order="stroke" stroke="#fff" stroke-width="3">${esc(t.label)}</text>`;
+  }
+  for (const b of pos) body += `<g><circle cx="${f(X(b.e))}" cy="${f(Y(b.n))}" r="5" fill="#fff" stroke="#111827" stroke-width="1.3"/><path d="M${f(X(b.e) - 5)} ${f(Y(b.n))}h10M${f(X(b.e))} ${f(Y(b.n) - 5)}v10" stroke="#111827" stroke-width="1.1"/>
+      <text x="${f(X(b.e) + 8)}" y="${f(Y(b.n) + 4)}" font-size="11" font-weight="600" paint-order="stroke" stroke="#fff" stroke-width="3">${esc(b.label)}${b.onSurvey ? '' : ' (GPS)'}</text></g>`;
+  if (line.length) {
+    body += `<path d="M${pl(line)}" fill="none" stroke="#c81e1e" stroke-width="2.6" stroke-linejoin="round"/>`;
+    body += line.map((p, i) => `<circle cx="${f(X(p[0]))}" cy="${f(Y(p[1]))}" r="${i === 0 || i === line.length - 1 ? 5 : 3.5}" fill="#c81e1e" stroke="#fff" stroke-width="1.2"/>`).join('');
+    body += `<text x="${f(X(line[0][0]) - 8)}" y="${f(Y(line[0][1]) + 4)}" text-anchor="end" font-size="13" font-weight="800" fill="#c81e1e" paint-order="stroke" stroke="#fff" stroke-width="3">A</text>`;
+    if (line.length > 1) { const z = line[line.length - 1]; body += `<text x="${f(X(z[0]) + 8)}" y="${f(Y(z[1]) + 4)}" font-size="13" font-weight="800" fill="#c81e1e" paint-order="stroke" stroke="#fff" stroke-width="3">B</text>`; }
+  }
+  // north arrow and scale bar
+  const sb = niceStep(e1 - e0, 5), sy = top + (n1 - n0) * k + 20;
+  body += `<path d="M${f(X(e0))} ${f(sy)}h${f(sb * k)}" stroke="#333" stroke-width="2"/><text x="${f(X(e0) + sb * k + 6)}" y="${f(sy + 4)}" font-size="10">${sb} m</text>`;
+  body += `<g transform="translate(${f(X(e1) - 16)} ${f(Y(n1) + 10)})"><path d="M0 18L6 0L12 18L6 13Z" fill="#333"/><text x="6" y="30" text-anchor="middle" font-size="10" font-weight="700">N</text></g>`;
+  const svg = `<svg class="dm-plan-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${f(height)}" width="${width}" height="${f(height)}" font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#222" role="img" aria-label="Plan of the boreholes: tap to draw a transect">${body}</svg>`;
+  return {
+    svg, width, height,
+    toGrid: (sx, sy2) => [+(e0 + (sx - offX) / k).toFixed(2), +(n1 - (sy2 - top) / k).toFixed(2)],
+    snap: (sx, sy2, r) => pos.map((b) => ({ b, d: Math.hypot(X(b.e) - sx, Y(b.n) - sy2) })).filter((x) => x.d <= r).sort((a, c) => a.d - c.d)[0]?.b || null,
+  };
+}
+
 // ---- The deposit model panel (phone app and web map) ------------------------------------------
 
 /**
@@ -564,23 +615,29 @@ export function depositModelSVG(transect, model, { joinBy = 'unit', prefix = 'dm
  * records: the project's records. cache: its GIS layers ({layers:{…}}). open(id): open a borehole record.
  * download(name, svgText): save the drawing. name: the file name start (e.g. the site code).
  * transect: the transect to show first (fid or name). mode: what to show first: section | fence | surface | viewer.
+ * saveTransect(action, { fid, transectNo, coords }): saves a transect drawn here ('add' | 'update' | 'delete')
+ * and resolves to the saved feature ({ props, geom }, null after a delete); leave it out where transects
+ * can't be saved (drawn lines are then only shown).
  * Returns {dispose}: frees the 3D viewer's WebGL context; call it when the panel goes away.
  */
-export function depositModelPanel($box, { records, cache, open, download, name = 'site', transect: first = null, mode = 'section' } = {}) {
-  const transects = transectsIn(cache);
-  const boreholes = boreholesWithSurvey(records, cache);
-  if (!transects.length) {
-    $box.innerHTML = `<p class="muted">No transects drawn yet. Draw each transect as a line in the <strong>borehole_transects</strong> layer in QGIS or QField
-      (give it a <em>transect_no</em> such as “T1”), then refresh the site’s layers. Boreholes within 25 m of the line, or with the transect named on their record, are drawn on it.</p>
-      ${boreholes.length ? `<p class="muted">${boreholes.filter((b) => b.onSurvey).length} of ${boreholes.length} boreholes have a survey point.</p>` : ''}`;
+export function depositModelPanel($box, { records, cache, open, download, name = 'site', transect: first = null, mode = 'section', saveTransect = null } = {}) {
+  const C = cache || { layers: {} };
+  let transects = transectsIn(C);
+  const boreholes = boreholesWithSurvey(records, C);
+  if (!transects.length && !boreholes.some((b) => b.e != null && b.n != null)) {
+    $box.innerHTML = `<p class="muted">No transects drawn yet, and no borehole has a position to draw one by. Survey the boreholes (the <strong>boreholes</strong> layer in QField, or the phone's GPS on each log),
+      then draw a transect here, or as a line in the <strong>borehole_transects</strong> layer in QGIS or QField (with a <em>transect_no</em> such as “T1”). Boreholes within 25 m of the line, or with the transect named on their record, are drawn on it.</p>`;
     return { dispose() {} };
   }
-  const state = { t: transects.find((t) => String(t.fid) === String(first) || t.label === first) || transects[0], joinBy: 'unit', buffer: 25, mode: ['section', 'fence', 'surface', 'viewer'].includes(mode) ? mode : 'section' };
+  const state = { t: transects.find((t) => String(t.fid) === String(first) || t.label === first) || transects[0] || null, joinBy: 'unit', buffer: 25, mode: ['section', 'fence', 'surface', 'viewer'].includes(mode) ? mode : 'section', draw: null };
   const water = { on: false, level: null }; // one water level for the sections and the 3D viewer
   $box.innerHTML = `
     <div class="row wrap dm-controls">
       <label>Show <select data-dm="mode"><option value="section">Section along a transect</option><option value="fence">3D fence diagram (all transects)</option><option value="surface">Modelled surfaces &amp; contours</option><option value="viewer">3D model with surfaces (3D viewer)</option></select></label>
-      <label class="dm-2d">Transect <select data-dm="t">${transects.map((t, i) => `<option value="${i}"${t === state.t ? ' selected' : ''}>${esc(t.label)}</option>`).join('')}</select></label>
+      <label class="dm-2d dm-tpick">Transect <select data-dm="t"></select></label>
+      <button type="button" class="btn dm-2d" data-dm-draw>✎ Draw a transect</button>
+      <button type="button" class="btn dm-2d" data-dm-redraw hidden>Redraw line</button>
+      <button type="button" class="btn dm-2d" data-dm-del hidden>Delete transect</button>
       <label>Join units by <select data-dm="joinBy"><option value="unit">Unit name</option><option value="lith">Lithology</option></select></label>
       <label>Search width (m) <input data-dm="buffer" type="number" min="1" max="500" step="1" value="25" inputmode="numeric" style="width:5em"></label>
       <label class="v3-water dm-wl"><span><input type="checkbox" data-dm="waterOn"> Water level <output class="dm-wl-out"></output></span><input type="range" data-dm="water" min="0" max="1" step="0.01" value="0.5" disabled></label>
@@ -590,6 +647,18 @@ export function depositModelPanel($box, { records, cache, open, download, name =
       <button type="button" class="btn dm-not-sf" data-dm-svg>⬇ SVG</button>
       <button type="button" class="btn dm-3d" data-dm-glb hidden>⬇ 3D model (GLB)</button>
     </div>
+    <div class="dm-draw" hidden>
+      <p class="muted small dm-draw-help">Tap the plan to add points along the transect, from one end to the other (A to B). Tap on or near a borehole to put the line through it. The section below follows the line as you draw.</p>
+      <div class="dm-plan"></div>
+      <div class="row wrap dm-controls">
+        <button type="button" class="btn" data-dm-undo>↶ Undo point</button>
+        <button type="button" class="btn" data-dm-clear>Clear line</button>
+        <label class="dm-save-bit">Transect number <input data-dm="tno" type="text" maxlength="40" autocomplete="off" style="width:7em"></label>
+        <button type="button" class="btn primary dm-save-bit" data-dm-save>Save transect</button>
+        <button type="button" class="btn" data-dm-cancel>Cancel</button>
+      </div>
+      <p class="small dm-draw-msg" role="status"></p>
+    </div>
     <div class="dm-scroll"></div>
     <div class="dm-fence" hidden></div>
     <div class="dm-surface" hidden></div>
@@ -597,19 +666,113 @@ export function depositModelPanel($box, { records, cache, open, download, name =
     <p class="muted dm-note"></p>`;
   const $scroll = $box.querySelector('.dm-scroll'), $note = $box.querySelector('.dm-note'), $fence = $box.querySelector('.dm-fence'), $surface = $box.querySelector('.dm-surface'), $viewer = $box.querySelector('.dm-viewer');
   let svg = '', fence = null, surf = null, v3 = null;
+  // the transect on show: the one being drawn (once it has two points), else the one picked
+  const cur = () => (state.draw && state.draw.line.length > 1 ? { fid: state.draw.fid, label: state.draw.tno || 'New transect', coords: state.draw.line } : state.draw?.fid != null ? null : state.t);
   const draw = () => {
     if (state.mode === 'fence') return drawFence();
     if (state.mode === 'surface') return drawSurface();
     if (state.mode === 'viewer') return drawViewer();
-    const model = onTransect(state.t, boreholes, { buffer: state.buffer });
-    svg = depositModelSVG(state.t, model, { joinBy: state.joinBy, prefix: `dm${state.t.fid ?? 'x'}`, water: water.on ? water.level : null }) || '';
-    $scroll.innerHTML = svg || `<p class="muted">No borehole on transect ${esc(state.t.label)} can be drawn yet${model.missing.length ? `: ${esc(model.missing.map((m) => `${m.label} (${m.why})`).join(', '))}` : '. None is within the search width of the line, and none names it.'}</p>`;
-    $note.textContent = svg ? 'Tap a borehole to open its log.' : '';
+    const t = state.draw && state.draw.line.length < 2 ? null : cur();
+    if (!t) {
+      svg = '';
+      $scroll.innerHTML = `<p class="muted" style="padding:.75rem">${state.draw ? 'Tap at least two points on the plan to see the section along your line.' : 'No transects yet. Tap <strong>✎ Draw a transect</strong> to draw one on the plan, or draw it in the <strong>borehole_transects</strong> layer in QGIS or QField.'}</p>`;
+      $note.textContent = ''; $box.querySelector('[data-dm-svg]').disabled = true;
+      return;
+    }
+    const model = onTransect(t, boreholes, { buffer: state.buffer });
+    svg = depositModelSVG(t, model, { joinBy: state.joinBy, prefix: `dm${t.fid ?? 'x'}`, water: water.on ? water.level : null }) || '';
+    $scroll.innerHTML = svg || `<p class="muted">No borehole on transect ${esc(t.label)} can be drawn yet${model.missing.length ? `: ${esc(model.missing.map((m) => `${m.label} (${m.why})`).join(', '))}` : '. None is within the search width of the line, and none names it.'}</p>`;
+    $note.textContent = svg ? `Tap a borehole to open its log.${state.draw ? ' Not saved yet: this is the line you are drawing.' : ''}` : '';
     $box.querySelector('[data-dm-svg]').disabled = !svg;
+  };
+
+  // ---- Drawing a transect: tap points on a plan of the boreholes, then save it to the GIS layer
+  const $draw = $box.querySelector('.dm-draw'), $plan = $box.querySelector('.dm-plan'), $msg = $box.querySelector('.dm-draw-msg');
+  const $tsel = $box.querySelector('[data-dm="t"]'), $tno = $box.querySelector('[data-dm="tno"]');
+  let plan = null;
+  const nextNo = () => `T${Math.max(0, ...transects.map((t) => Number((/^T\s*(\d+)$/i.exec(t.label) || [])[1]) || 0)) + 1}`;
+  const fillPicker = () => {
+    $tsel.innerHTML = transects.map((t, i) => `<option value="${i}"${t === state.t ? ' selected' : ''}>${esc(t.label)}</option>`).join('');
+    $box.querySelector('.dm-tpick').hidden = !transects.length || state.mode !== 'section';
+    const saved = !!saveTransect && !!state.t && state.t.fid != null && !state.draw && state.mode === 'section';
+    $box.querySelector('[data-dm-redraw]').hidden = !saved;
+    $box.querySelector('[data-dm-del]').hidden = !saved;
+    $box.querySelector('[data-dm-draw]').hidden = !!state.draw || state.mode !== 'section';
+  };
+  const drawPlan = () => {
+    plan = transectPlanSVG(boreholes, transects, { line: state.draw?.line || [], selected: state.draw?.fid ?? null, width: Math.max(300, Math.round($box.clientWidth || 900)) });
+    $plan.innerHTML = plan?.svg || '';
+  };
+  const say = (text, bad = false) => { $msg.textContent = text; $msg.classList.toggle('bh-warn', bad); };
+  const startDraw = (redraw = false) => {
+    state.draw = redraw && state.t ? { action: 'update', fid: state.t.fid, line: state.t.coords.map((c) => [...c]), tno: state.t.label } : { action: 'add', fid: null, line: [], tno: nextNo() };
+    $tno.value = state.draw.tno;
+    $box.querySelectorAll('.dm-save-bit').forEach((el) => { el.hidden = !saveTransect; });
+    say(saveTransect ? '' : 'You can draw a line to see the section along it, but it can’t be saved from here.');
+    $draw.hidden = false; drawPlan(); fillPicker(); draw();
+  };
+  const endDraw = () => { state.draw = null; $draw.hidden = true; say(''); fillPicker(); draw(); };
+  const changed = () => { // the transects changed: the other views pick them up next time
+    transects = transectsIn(C);
+    surf = null;
+  };
+  $box.querySelector('[data-dm-draw]').onclick = () => startDraw(false);
+  $box.querySelector('[data-dm-redraw]').onclick = () => startDraw(true);
+  $box.querySelector('[data-dm-cancel]').onclick = endDraw;
+  $box.querySelector('[data-dm-undo]').onclick = () => { if (state.draw?.line.length) { state.draw.line.pop(); drawPlan(); draw(); } };
+  $box.querySelector('[data-dm-clear]').onclick = () => { if (state.draw) { state.draw.line = []; drawPlan(); draw(); } };
+  $plan.addEventListener('click', (e) => {
+    const el = $plan.querySelector('svg');
+    if (!el || !plan || !state.draw) return;
+    const r = el.getBoundingClientRect(), sc = plan.width / r.width;
+    const sx = (e.clientX - r.left) * sc, sy = (e.clientY - r.top) * (plan.height / r.height);
+    const b = plan.snap(sx, sy, 16 * sc);
+    state.draw.line.push(b ? [b.e, b.n] : plan.toGrid(sx, sy));
+    drawPlan(); draw();
+  });
+  const keep = (feat, gone = null) => { // the phone's / web map's copy of the layer follows the save
+    C.layers ||= {};
+    const list = (C.layers.borehole_transects ||= []);
+    const at = list.findIndex((f) => String(f.props?.fid) === String(feat?.props?.fid ?? gone));
+    if (gone != null) { if (at >= 0) list.splice(at, 1); } else if (at >= 0) list[at] = feat; else list.push(feat);
+    changed();
+  };
+  $box.querySelector('[data-dm-save]').onclick = async (e) => {
+    const d = state.draw;
+    if (!d || !saveTransect) return;
+    d.tno = $tno.value.trim();
+    if (d.line.length < 2) return say('Tap at least two points on the plan first.', true);
+    if (!d.tno) return say('Give the transect a number, e.g. T1.', true);
+    if (transects.some((t) => t.fid !== d.fid && t.label.toLowerCase() === d.tno.toLowerCase())) return say(`There is already a transect ${d.tno}: pick another number.`, true);
+    e.target.disabled = true; say('Saving…');
+    try {
+      const feat = await saveTransect(d.action, { fid: d.fid, transectNo: d.tno, coords: d.line });
+      keep(feat);
+      state.t = transects.find((t) => String(t.fid) === String(feat?.props?.fid)) || state.t;
+      endDraw();
+      $note.textContent = `Saved transect ${state.t?.label || d.tno}: it is on the borehole_transects layer now, in QGIS and QField too. Tap a borehole to open its log.`;
+    } catch (err) { say(err.message || String(err), true); }
+    e.target.disabled = false;
+  };
+  let delArmed = 0;
+  $box.querySelector('[data-dm-del]').onclick = async (e) => {
+    const t = state.t;
+    if (!t || t.fid == null || !saveTransect) return;
+    if (Date.now() - delArmed > 4000) { delArmed = Date.now(); e.target.textContent = `Tap again to delete ${t.label}`; setTimeout(() => { e.target.textContent = 'Delete transect'; }, 4000); return; }
+    delArmed = 0; e.target.disabled = true;
+    try {
+      await saveTransect('delete', { fid: t.fid });
+      keep(null, t.fid);
+      state.t = transects[0] || null;
+      fillPicker(); draw();
+      $note.textContent = `Deleted transect ${t.label}.`;
+    } catch (err) { $note.textContent = err.message || String(err); }
+    e.target.disabled = false; e.target.textContent = 'Delete transect';
   };
   $box.addEventListener('change', (e) => {
     const k = e.target.dataset.dm;
-    if (k === 't') state.t = transects[Number(e.target.value)];
+    if (k === 't') { state.t = transects[Number(e.target.value)]; fillPicker(); }
+    else if (k === 'tno') { if (state.draw) state.draw.tno = e.target.value.trim(); }
     else if (k === 'joinBy') state.joinBy = e.target.value;
     else if (k === 'buffer') state.buffer = Math.max(1, Number(e.target.value) || 25);
     else if (k === 'mode') { state.mode = e.target.value; showMode(); }
@@ -627,6 +790,8 @@ export function depositModelPanel($box, { records, cache, open, download, name =
     $box.querySelectorAll('.dm-not-sf').forEach((el) => { el.hidden = sf || v; });
     $scroll.hidden = f || sf || v; $fence.hidden = !f; $surface.hidden = !sf; $viewer.hidden = !v;
     $box.querySelectorAll('.dm-wl').forEach((el) => { el.hidden = f || v; }); // the 3D viewer has its own slider, sharing this level
+    $draw.hidden = !state.draw || f || sf || v;
+    fillPicker();
     syncWater();
   };
   // The water level on the 2D sections: from the lowest borehole base to just above the highest ground
@@ -680,12 +845,15 @@ export function depositModelPanel($box, { records, cache, open, download, name =
   $box.querySelector('[data-dm-plan]').onclick = () => fence?.plan();
   $box.querySelector('[data-dm-svg]').onclick = () => (state.mode === 'fence'
     ? download(`${String(name).replace(/[^\w-]+/g, '_')}_fence_diagram.svg`, fence?.svg() || '')
-    : download(`${String(name).replace(/[^\w-]+/g, '_')}_transect_${state.t.label.replace(/[^\w-]+/g, '_')}_deposit_model.svg`, svg));
+    : svg && download(`${String(name).replace(/[^\w-]+/g, '_')}_transect_${(cur()?.label || 'new').replace(/[^\w-]+/g, '_')}_deposit_model.svg`, svg));
   const go = (e) => { const g = e.target.closest('.bh-col'); if (g) open(g.dataset.id); };
   $scroll.addEventListener('click', go);
   $scroll.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(e); });
   $box.querySelector('[data-dm="mode"]').value = state.mode;
   showMode();
-  draw();
+  if (!transects.length && state.mode === 'section') startDraw(false); // nothing to show yet: start with drawing one
+  else draw();
+  let pw = 0; // keep the plan the width of the panel
+  new ResizeObserver(() => { const w = Math.round($box.clientWidth); if (state.draw && w && Math.abs(w - pw) > 20) { pw = w; drawPlan(); } }).observe($box);
   return { dispose: () => v3?.dispose() };
 }

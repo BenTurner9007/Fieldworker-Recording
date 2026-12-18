@@ -1047,6 +1047,8 @@ async function depositModels($el, project, records) {
     records, cache: project.siteCode ? await db.get('layers', project.siteCode) : null, name: project.siteCode,
     open: (id) => { try { sessionStorage.setItem('fw:back', location.hash); } catch {} location.hash = `#/p/${project.id}/borehole/${id}`; },
     download: (name, svg) => download(name, svg, 'image/svg+xml'),
+    // transects drawn on the plan go straight into the borehole_transects layer (needs signal)
+    saveTransect: project.siteCode ? (action, d) => sync.boreholeTransect(project, action, d) : null,
   });
 }
 

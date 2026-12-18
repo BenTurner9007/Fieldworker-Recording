@@ -891,3 +891,14 @@ details.sect, .form fieldset.panel { scroll-margin-top: calc(118px + env(safe-ar
 .v3-toggles { display: flex; flex-wrap: wrap; gap: .25rem 1rem; padding: .35rem 0; }
 .v3-toggle { display: flex; align-items: center; gap: .35rem; font-size: .9rem; }
 .v3-toggle i { width: 14px; height: 10px; border: 1px solid #333; display: inline-block; }
+/* Drawing a borehole transect on a plan (js/boreholes.js) */
+.dm-draw[hidden] { display: none !important; }
+.dm-draw { margin: .25rem 0 .75rem; }
+.dm-plan svg { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: manipulation; border-radius: 6px; }
+.dm-draw-msg { margin: .25rem 0; min-height: 1.2em; }
+.dm-draw-msg.bh-warn { color: #b91c1c; font-weight: 600; }
+/* the deposit model's tick boxes and sliders: not full-width form inputs */
+.v3-water input, .v3-toggle input { width: auto; min-height: 0; padding: 0; border: 0; background: none; }
+.v3-water input[type="checkbox"], .v3-toggle input[type="checkbox"] { width: 20px; height: 20px; flex: none; accent-color: var(--accent, #2f6fb2); }
+.v3-water input[type="range"] { width: 100%; }
+.v3-water { flex-direction: column; }

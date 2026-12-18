@@ -928,7 +928,7 @@ async function showSummary() {
         ${latest ? `<dt>Last updated</dt><dd>${esc(whenText(latest))}</dd>` : ''}
       </dl>
       ${progress}
-      ${bh.transectsIn({ layers: S.layers }).length ? '<p class="row wrap"><button class="btn" id="dm-all">Borehole deposit models</button><button class="btn" id="dm-3d">3D model</button></p>' : ''}
+      ${bh.transectsIn({ layers: S.layers }).length || S.records.some((x) => x.type === 'borehole' && !x.deleted) ? '<p class="row wrap"><button class="btn" id="dm-all">Borehole deposit models</button><button class="btn" id="dm-3d">3D model</button></p>' : ''}
       <h3>Records</h3>
       ${counts.size ? `<ul class="counts">${[...counts].filter(([t]) => TYPES[t]).sort((a, b) => b[1] - a[1]).map(([t, n]) => `
         <li><button class="link" data-reg="${esc(t)}">${esc(TYPES[t].plural)}</button><span>${n}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing recorded yet.</p>'}
@@ -939,6 +939,19 @@ async function showSummary() {
   panel().querySelectorAll('[data-reg]').forEach((b) => (b.onclick = () => { showTab('records'); $('reg').value = b.dataset.reg; drawRegister(); }));
   if ($('dm-all')) $('dm-all').onclick = () => depositDialog();
   if ($('dm-3d')) $('dm-3d').onclick = () => depositDialog(null, 'viewer');
+}
+
+/** Save a transect drawn in the deposit model (team only): straight to gis.borehole_transects, then the map follows. */
+async function saveTransect(action, { fid = null, transectNo = null, coords = null } = {}) {
+  const { data, error } = await S.sb.rpc('fw_borehole_transect', {
+    p_site_code: S.project.siteCode, p_action: action, p_fid: fid, p_transect_no: transectNo, p_coords: coords,
+  });
+  if (error) throw new Error(/fw_borehole_transect/.test(error.message) ? 'The database needs updating: run supabase/transect-drawing.sql' : error.message);
+  const list = (S.layers.borehole_transects ||= []);
+  const at = list.findIndex((f) => String(f.props?.fid) === String(data?.props?.fid ?? fid));
+  if (action === 'delete') { if (at >= 0) list.splice(at, 1); } else if (at >= 0) list[at] = data; else list.push(data);
+  drawMap(false); drawLayerList();
+  return data;
 }
 
 /** The deposit model of a borehole transect (js/boreholes.js), in a dialog. transect: its fid or name.
@@ -953,6 +966,7 @@ function depositDialog(transect = null, mode = 'section') {
     </form>`;
   const panel = bh.depositModelPanel(dlg.querySelector('.dm-body'), {
     records: S.records, cache: { layers: S.layers }, name: S.project.siteCode, transect, mode,
+    saveTransect: S.client ? null : saveTransect,
     open: (id) => { dlg.close(); openRecord(id); },
     download: (name, svg) => download(name, svg, 'image/svg+xml'),
   });
@@ -1069,7 +1083,7 @@ async function openRecord(id, zoom = true) {
         <button class="link" id="back">← Project summary</button>
         <span class="spacer"></span>
         ${shapes.length || posOf(r) ? '<button class="btn" id="zoom">Show on map</button>' : ''}
-        ${r.type === 'borehole' && bh.transectsIn({ layers: S.layers }).length ? '<button class="btn" id="dm">Deposit model</button><button class="btn" id="dm-3d">3D model</button>' : ''}
+        ${r.type === 'borehole' ? '<button class="btn" id="dm">Deposit model</button><button class="btn" id="dm-3d">3D model</button>' : ''}
         ${editable ? '<button class="btn primary" id="edit">Edit</button>' : ''}
       </div>
       <p class="kicker">${esc(def.label)}</p>
