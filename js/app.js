@@ -412,22 +412,26 @@ async function viewProject(pid, tab) {
   curProject = project;
   if (tab === 'export') { tab = 'more'; pref.set('moreTab', 'backup'); }
   if (TYPES[tab] && !canSee(tab)) tab = 'records';
-  tab = TYPES[tab] || ['records', 'more', 'matrix', 'plan'].includes(tab) ? tab : pref.get('tab', 'records');
+  const PAGES = ['records', 'more', 'matrix', 'plan', 'safety'];
+  tab = TYPES[tab] || PAGES.includes(tab) ? tab : pref.get('tab', 'records');
   if (TYPES[tab] && !canSee(tab)) tab = 'records';
-  if (!TYPES[tab] && !['records', 'more', 'matrix', 'plan'].includes(tab)) tab = 'records';
+  if (!TYPES[tab] && !PAGES.includes(tab)) tab = 'records';
   if (tab === 'matrix' && !hasMatrix()) tab = 'records';
+  if (tab === 'safety' && !hasSafety()) tab = 'records';
   pref.set('tab', tab);
-  // A register list goes back to the record tiles; the tiles go back to the projects
-  setHeader(TYPES[tab] ? `${project.siteCode} · ${TYPES[tab].plural}` : project.siteCode, TYPES[tab] && tab !== 'note' ? `#/p/${pid}/records` : '#/');
+  // A register list goes back to its tiles (the H&S ones to the H&S tab); the tiles go back to the projects
+  const isHS = TYPES[tab]?.group === 'safety';
+  setHeader(TYPES[tab] ? `${project.siteCode} · ${TYPES[tab].plural}` : tab === 'safety' ? `${project.siteCode} · Health & safety` : project.siteCode,
+    TYPES[tab] && tab !== 'note' ? `#/p/${pid}/${isHS ? 'safety' : 'records'}` : '#/');
   try { sessionStorage.removeItem('fw:back'); sessionStorage.removeItem('fw:link'); } catch {} // records opened from here go back to their list
 
   const all = await db.records(pid);
   const counts = Object.fromEntries(Object.keys(TYPES).map((t) => [t, all.filter((r) => r.type === t).length]));
 
-  // Bottom navigation: four big thumb-reach buttons
-  const section = tab === 'note' ? 'note' : TYPES[tab] ? 'records' : tab;
-  const nav = [['records', '▦', 'Records'], ['plan', '◩', 'Site plan'], ['note', '✎', 'Notebook'], ['matrix', '⋮⋮', 'Matrix'], ['more', '•••', 'More']]
-    .filter(([t]) => t !== 'matrix' || hasMatrix());
+  // Bottom navigation: big thumb-reach buttons (Health & safety has its own, so the record tiles stay short)
+  const section = tab === 'note' ? 'note' : isHS ? 'safety' : TYPES[tab] ? 'records' : tab;
+  const nav = [['records', '▦', 'Records'], ['plan', '◩', 'Site plan'], ['note', '✎', 'Notebook'], ['matrix', '⋮⋮', 'Matrix'], ['safety', '⚠', 'H&S'], ['more', '•••', 'More']]
+    .filter(([t]) => (t !== 'matrix' || hasMatrix()) && (t !== 'safety' || hasSafety()));
   document.body.classList.add('has-nav');
   document.body.classList.toggle('fullmap', tab === 'plan');
   document.getElementById('bottom-nav')?.remove();
@@ -437,6 +441,7 @@ async function viewProject(pid, tab) {
   $app.innerHTML = `<section id="tab"></section>`;
   const $tab = document.getElementById('tab');
   if (tab === 'records') return renderTiles($tab, project, counts, all);
+  if (tab === 'safety') return renderSafety($tab, project, counts, all);
   if (tab === 'more') return renderMore($tab, project, counts, all);
   if (tab === 'matrix') return renderMatrix($tab, project, all.filter((r) => r.type === 'context'));
   if (tab === 'plan') return renderPlan($tab, planCtx(project, all, { full: true, focus: await takeMapFocus(project), ...snapCtx(project, all) }));
@@ -674,12 +679,7 @@ function renderTiles($el, project, counts, records = []) {
     ${tiles(Object.entries(TYPES).filter(([t, d]) => d.group === 'custom' && canSee(t)))}` : ''}
     <h2 class="sect-title">Site diary &amp; staff</h2>
     ${tiles(Object.entries(TYPES).filter(([t, d]) => d.group === 'site' && canSee(t)))}
-    <h2 class="sect-title">Health &amp; safety</h2>
-    ${tiles(Object.entries(TYPES).filter(([t, d]) => d.group === 'safety' && canSee(t)))}
-    <details class="panel hs-panel"><summary>H&amp;S summary for this project</summary>
-      ${safetySummaryHTML(records, { href: (t) => (canSee(t) ? `#/p/${pid}/${t}` : null), staffHidden: !canSee('staff') })}
-      ${cloud.enabled && !isSupervisor() ? '<p class="muted small">Incidents reported by others, and the staff log, are seen by supervisors only.</p>' : ''}
-    </details>`;
+`;
   // Where you left off: the record last edited on this phone, and a new one of the same kind
   function carryOn() {
     const last = records.filter((r) => !r.deleted && TYPES[r.type] && canSee(r.type) && r.type !== 'walk')
@@ -693,14 +693,7 @@ function renderTiles($el, project, counts, records = []) {
       ${d.noNew ? '' : `<a class="btn small primary" href="#/p/${pid}/${last.type}/new">＋ New ${esc(lowerLabel(d.label))}</a>`}
     </div>`;
   }
-  function tiles(list) {
-    return `<ul class="tiles">${list.map(([t, d]) => `
-      <li class="tile${counts[t] ? '' : ' zero'}">
-        <a class="tile-main" href="#/p/${pid}/${t}"><span class="tile-n">${counts[t]}</span><span class="tile-l">${esc(d.plural)}</span></a>
-        ${d.noNew ? '' : `<a class="tile-add" href="#/p/${pid}/${t}/new" aria-label="New ${esc(lowerLabel(d.label))}">＋</a>`}
-      </li>`).join('')}
-    </ul>`;
-  }
+  function tiles(list) { return tilesHTML(pid, counts, list); }
   attachWalkPanel($el, project);
   if (nudge) {
     document.getElementById('nudge-backup').onclick = async () => { await saveBackup(project); document.getElementById('backup-nudge')?.remove(); };
@@ -709,6 +702,33 @@ function renderTiles($el, project, counts, records = []) {
       document.getElementById('backup-nudge')?.remove();
     };
   }
+}
+
+// One big tile per register, with its count and a quick "+ New"
+function tilesHTML(pid, counts, list) {
+  return `<ul class="tiles">${list.map(([t, d]) => `
+    <li class="tile${counts[t] ? '' : ' zero'}">
+      <a class="tile-main" href="#/p/${pid}/${t}"><span class="tile-n">${counts[t]}</span><span class="tile-l">${esc(d.plural)}</span></a>
+      ${d.noNew ? '' : `<a class="tile-add" href="#/p/${pid}/${t}/new" aria-label="New ${esc(lowerLabel(d.label))}">＋</a>`}
+    </li>`).join('')}
+  </ul>`;
+}
+
+/** Health and safety forms this user can see (none: no H&S tab). */
+const hasSafety = () => Object.entries(TYPES).some(([t, d]) => d.group === 'safety' && canSee(t));
+
+// The H&S tab (bottom bar): the H&S forms and the project's H&S summary
+function renderSafety($el, project, counts, records = []) {
+  const pid = project.id;
+  $el.innerHTML = `
+    <div class="project-head">
+      <div><strong>Health &amp; safety</strong><small>${esc([project.name, project.siteCode].filter(Boolean).join(' · '))}</small></div>
+    </div>
+    ${tilesHTML(pid, counts, Object.entries(TYPES).filter(([t, d]) => d.group === 'safety' && canSee(t)))}
+    <details class="panel hs-panel" open><summary>H&amp;S summary for this project</summary>
+      ${safetySummaryHTML(records, { href: (t) => (canSee(t) ? `#/p/${pid}/${t}` : null), staffHidden: !canSee('staff') })}
+      ${cloud.enabled && !isSupervisor() ? '<p class="muted small">Incidents reported by others, and the staff log, are seen by supervisors only.</p>' : ''}
+    </details>`;
 }
 
 // More: project settings, sun mode, team and the exports
