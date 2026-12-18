@@ -39,7 +39,7 @@ export function flatten(record, type, walks = {}) {
       row[f.key] = (Array.isArray(record[f.key]) ? record[f.key] : []).map((x) => `S${x.no ?? ''} ${m(x.top)}${m(x.base) && m(x.base) !== m(x.top) ? `–${m(x.base)}` : ''} m ${x.type || ''}${x.notes ? ` (${x.notes})` : ''}`.trim()).join('; ');
     } else if (f.type === 'boreholeLog') { // one unit per part: "0.00–0.30 m Topsoil (Topsoil): dark brown silty loam"
       const m = (v) => (v === '' || v == null || isNaN(Number(v)) ? '?' : Number(v).toFixed(2));
-      row[f.key] = (Array.isArray(record[f.key]) ? record[f.key] : []).map((u) => `${m(u.top)}–${m(u.base)} m ${u.lith || ''}${u.unit ? ` (${u.unit})` : ''}${u.desc ? `: ${u.desc}` : ''}`.trim()).join('; ');
+      row[f.key] = (Array.isArray(record[f.key]) ? record[f.key] : []).map((u) => `${String(u.ctx ?? '').trim() ? `(${String(u.ctx).trim().replace(/^\(|\)$/g, '')}) ` : ''}${m(u.top)}–${m(u.base)} m ${u.lith || ''}${u.unit ? ` (${u.unit})` : ''}${u.desc ? `: ${u.desc}` : ''}`.trim()).join('; ');
     }
     else if (f.type === 'signoff') row[f.key] = (record[f.key] || []).map((g) => `${g.name} (v${g.version}, ${String(g.at || '').slice(0, 16).replace('T', ' ')})`).join('; ');
     else row[f.key] = f.type === 'sketch' ? (record[f.key]?.s?.length ? 'drawn' : '') : f.type === 'tags' ? (record[f.key] || []).join('; ') : record[f.key];

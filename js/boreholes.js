@@ -65,7 +65,7 @@ function patternDefs(prefix, names) {
 /** The units of a log with usable depths, top to bottom: [{top, base, …}] */
 export function units(log) {
   return (Array.isArray(log) ? log : [])
-    .map((u) => ({ ...u, top: num(u.top), base: num(u.base) }))
+    .map((u, idx) => ({ ...u, idx, top: num(u.top), base: num(u.base) }))
     .filter((u) => u.top != null && u.base != null && u.base > u.top)
     .sort((a, b) => a.top - b.top);
 }
@@ -87,6 +87,9 @@ const lanes = (list) => {
   });
 };
 const sampleName = (x, i) => (String(x.no ?? '').trim() ? `S${String(x.no).trim().replace(/^s/i, '')}` : `sample ${i + 1}`);
+/** A unit's context number as written, e.g. "12" (no brackets); ctxName gives "(12)". */
+export const ctxNo = (u) => String(u?.ctx ?? '').trim().replace(/^\(|\)$/g, '').trim();
+export const ctxName = (u) => (ctxNo(u) ? `(${ctxNo(u)})` : '');
 const sampleText = (x) => `${sampleName(x)} ${m2(x.top)}${x.base > x.top ? `–${m2(x.base)}` : ''} m${x.type ? ` (${x.type.toLowerCase()})` : ''}`;
 const bottomOf = (r) => Math.max(num(r.finalDepth) ?? 0, ...units(r.log).map((u) => u.base), 0);
 
@@ -101,9 +104,13 @@ export function logIssues(r) {
     const at = t != null && b != null ? `${m2(t)}–${m2(b)} m` : `unit ${i + 1}`;
     if (t == null || b == null) out.push({ text: `Unit ${i + 1} needs a top and base depth`, short: 'depths', key: 'log' });
     else if (b <= t) out.push({ text: `Unit ${at}: the base must be deeper than the top`, short: 'depths', key: 'log' });
+    if (!ctxNo(u)) out.push({ text: `Unit ${at} has no context number`, short: 'context numbers', key: 'log' });
     if (!u.lith) out.push({ text: `Unit ${at} has no lithology`, short: 'lithology', key: 'log' });
     if (String(u.desc || '').trim().length < 10) out.push({ text: `Unit ${at} has no description`, short: 'description', key: 'log' });
   });
+  const cs = log.map((u) => ctxNo(u).toLowerCase()).filter(Boolean);
+  const twiceC = [...new Set(cs.filter((n, i) => cs.indexOf(n) !== i))];
+  if (twiceC.length) out.push({ text: `Context number used twice: (${twiceC.join('), (')})`, short: 'context numbers', key: 'log' });
   const us = units(log);
   for (let i = 1; i < us.length; i++) {
     const gap = us[i].top - us[i - 1].base;
@@ -148,8 +155,8 @@ export function stripLogSVG(r, { prefix = 'bhs', height = 320, gl = null } = {})
     ticks += `<line x1="${x - 4}" x2="${x}" y1="${y(d)}" y2="${y(d)}" stroke="#666"/><text x="${x - 6}" y="${y(d) + 3.5}" text-anchor="end">${+d.toFixed(2)}</text>`;
   }
   const rows = us.map((u) => {
-    const label = u.unit || u.lith || '';
-    return `<rect x="${x}" y="${y(u.top)}" width="${w}" height="${Math.max(0.5, y(u.base) - y(u.top))}" fill="url(#${patId(prefix, u.lith)})" stroke="#222" stroke-width=".6"><title>${esc(`${m2(u.top)}–${m2(u.base)} m: ${[u.lith, u.unit].filter(Boolean).join(' · ')}`)}</title></rect>`
+    const label = [ctxName(u), u.unit || u.lith || ''].filter(Boolean).join(' ');
+    return `<rect x="${x}" y="${y(u.top)}" width="${w}" height="${Math.max(0.5, y(u.base) - y(u.top))}" fill="url(#${patId(prefix, u.lith)})" stroke="#222" stroke-width=".6"><title>${esc(`${ctxName(u) ? `${ctxName(u)} ` : ''}${m2(u.top)}–${m2(u.base)} m: ${[u.lith, u.unit].filter(Boolean).join(' · ')}`)}</title></rect>`
       + (y(u.base) - y(u.top) >= 10 ? `<text x="${x + w + 6}" y="${(y(u.top) + y(u.base)) / 2 + 3.5}">${esc(label)}</text>` : '');
   }).join('');
   const water = num(r.waterStrike) != null ? `<path d="M${x + w + 2} ${y(r.waterStrike) - 7}h10l-5 7z" fill="#1d70b8"><title>Groundwater struck at ${m2(r.waterStrike)} m</title></path>` : '';
@@ -178,7 +185,7 @@ export function stripLogSVG(r, { prefix = 'bhs', height = 320, gl = null } = {})
 export function logFieldHTML(f, value) {
   return `<fieldset class="field wide bh-log" data-key="${f.key}"><legend>${esc(f.label)}</legend>
     <input type="hidden" id="f-${f.key}" name="${f.key}" value="${esc(JSON.stringify(Array.isArray(value) ? value : []))}">
-    <small class="help">One unit per row, from the top down, depths in metres below ground. Give units the same <strong>Unit</strong> name in every borehole (e.g. “Upper peat”) and the deposit model joins them up.</small>
+    <small class="help">One unit per row, from the top down, depths in metres below ground. Each unit gets its own context number, running on through the whole project. Give units the same <strong>Unit</strong> name in every borehole (e.g. “Upper peat”) and the deposit model joins them up.</small>
     <div class="bh-log-body"><ol class="bh-units"></ol><div class="bh-strip-wrap"></div></div>
     <button type="button" class="btn" data-bh-add>＋ Add unit</button></fieldset>`;
 }
@@ -187,7 +194,7 @@ export function logFieldHTML(f, value) {
  * Make the log field work: draws the units, keeps the hidden input up to date, redraws the strip log.
  * unitNames: unit names already used on the project (for suggestions). get(): the rest of the record.
  */
-export function logEditor(form, { unitNames = [], get = () => ({}) } = {}) {
+export function logEditor(form, { unitNames = [], get = () => ({}), taken = new Map(), sameAs = () => [] } = {}) {
   const box = form.querySelector('.bh-log');
   if (!box) return;
   const $in = box.querySelector('input[type=hidden]'), $list = box.querySelector('.bh-units'), $strip = box.querySelector('.bh-strip-wrap');
@@ -199,14 +206,29 @@ export function logEditor(form, { unitNames = [], get = () => ({}) } = {}) {
   const opt = (list, v) => `<option value="">Choose…</option>${list.map((o) => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}`;
   const save = () => { $in.value = JSON.stringify(log); $in.dispatchEvent(new Event('change', { bubbles: true })); strip(); };
   const strip = () => { $strip.innerHTML = stripLogSVG({ ...get(), log }, { prefix: 'bhe' }); };
+  // Context numbers run on through the whole project: the next one after every number in use
+  const nextCtx = () => Math.max(0, ...[...log.map(ctxNo), ...taken.keys()].map((n) => parseInt(String(n).replace(/\D/g, ''), 10) || 0)) + 1;
+  const headText = (u, i) => {
+    const c = ctxNo(u).toLowerCase(), on = c && taken.get(c);
+    const twice = c && log.filter((x) => ctxNo(x).toLowerCase() === c).length > 1;
+    const same = u.unit ? sameAs(u.unit) : [];
+    return `<strong>Unit ${i + 1}${ctxNo(u) ? ` <span class="bh-ctx">${esc(ctxName(u))}</span>` : ''}</strong>`
+      + (on != null ? ` <span class="bh-warn">⚠ ${esc(ctxName(u))} is already used on BH${esc(String(on).replace(/^bh/i, ''))}</span>` : '')
+      + (twice ? ` <span class="bh-warn">⚠ used twice here</span>` : '')
+      + (same.length ? ` <span class="muted bh-same">same as ${esc(same.slice(0, 6).join(', '))}${same.length > 6 ? '…' : ''}</span>` : '');
+  };
   const draw = () => {
-    $list.innerHTML = log.map((u, i) => `<li class="bh-unit" data-i="${i}">
-      <div class="bh-unit-head"><strong>Unit ${i + 1}</strong>
+    const missing = log.filter((u) => !ctxNo(u)).length;
+    $list.innerHTML = (missing ? `<li class="bh-ctx-missing"><span>${missing === 1 ? '1 unit has' : `${missing} units have`} no context number.</span> <button type="button" class="btn small" data-number>Number ${missing === 1 ? 'it' : 'them'}</button></li>` : '')
+      + log.map((u, i) => `<li class="bh-unit" data-i="${i}">
+      <div class="bh-unit-head"><span class="bh-unit-name">${headText(u, i)}</span>
         <span class="bh-unit-tools">
           <button type="button" class="btn small" data-move="-1" aria-label="Move unit ${i + 1} up"${i ? '' : ' disabled'}>↑</button>
           <button type="button" class="btn small" data-move="1" aria-label="Move unit ${i + 1} down"${i < log.length - 1 ? '' : ' disabled'}>↓</button>
           <button type="button" class="btn small danger" data-del aria-label="Remove unit ${i + 1}">✕</button></span></div>
       <div class="bh-grid">
+        <label>Context no.<input data-k="ctx" autocomplete="off" inputmode="numeric" value="${esc(ctxNo(u))}"></label>
+        <span></span>
         <label>Top (m)<input data-k="top" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(u.top)}"></label>
         <label>Base (m)<input data-k="base" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(u.base)}"></label>
         <label class="wide">Lithology<select data-k="lith">${opt(LITH_NAMES, u.lith)}</select></label>
@@ -224,8 +246,20 @@ export function logEditor(form, { unitNames = [], get = () => ({}) } = {}) {
     log[li.dataset.i][k] = e.target.type === 'number' ? (e.target.value === '' ? '' : Number(e.target.value)) : e.target.value;
     save();
   });
-  $list.addEventListener('change', (e) => { if (e.target.dataset.k) e.stopPropagation(); });
+  $list.addEventListener('change', (e) => {
+    if (!e.target.dataset.k) return;
+    e.stopPropagation();
+    // the heading: its context number, and the units it is the same as (only the heading, so focus stays put)
+    const li = e.target.closest('[data-i]');
+    if (li && ['ctx', 'unit'].includes(e.target.dataset.k)) li.querySelector('.bh-unit-name').innerHTML = headText(log[li.dataset.i], Number(li.dataset.i));
+  });
   $list.addEventListener('click', (e) => {
+    if (e.target.closest('[data-number]')) {
+      let n = nextCtx();
+      for (const u of log) if (!ctxNo(u)) u.ctx = String(n++);
+      save(); draw();
+      return;
+    }
     const b = e.target.closest('button'), li = e.target.closest('[data-i]');
     if (!b || !li || b.disabled) return;
     const i = Number(li.dataset.i);
@@ -241,7 +275,7 @@ export function logEditor(form, { unitNames = [], get = () => ({}) } = {}) {
   });
   box.querySelector('[data-bh-add]').onclick = () => {
     const last = log[log.length - 1];
-    log.push({ top: last ? (last.base === '' ? '' : last.base) : 0, base: '', lith: '', unit: '', desc: '', munsell: '', contact: '', samples: '' });
+    log.push({ ctx: String(nextCtx()), top: last ? (last.base === '' ? '' : last.base) : 0, base: '', lith: '', unit: '', desc: '', munsell: '', contact: '', samples: '' });
     save(); draw();
     const li = $list.lastElementChild;
     li?.scrollIntoView({ block: 'nearest' });
@@ -276,6 +310,34 @@ export function sampleNumbersIn(records, exceptId) {
   return used;
 }
 
+/** The context numbers used on a project's other boreholes: Map of number (lower case, no brackets) → borehole no. */
+export function contextNumbersIn(records, exceptId) {
+  const used = new Map();
+  for (const r of records || []) {
+    if (r.id === exceptId || r.deleted) continue;
+    for (const u of Array.isArray(r.log) ? r.log : []) {
+      const n = ctxNo(u).toLowerCase();
+      if (n && !used.has(n)) used.set(n, r.number);
+    }
+  }
+  return used;
+}
+
+/** For the log editor's "same as": the other boreholes' units with a unit name, as "(12) BH3". */
+export function sameAsIn(records, exceptId) {
+  const by = new Map();
+  for (const r of records || []) {
+    if (r.id === exceptId || r.deleted) continue;
+    for (const u of Array.isArray(r.log) ? r.log : []) {
+      const k = String(u.unit || '').trim().toLowerCase();
+      if (!k) continue;
+      if (!by.has(k)) by.set(k, []);
+      by.get(k).push(`${ctxName(u) ? `${ctxName(u)} ` : ''}BH${String(r.number).replace(/^bh/i, '')}`);
+    }
+  }
+  return (name) => by.get(String(name || '').trim().toLowerCase()) || [];
+}
+
 /** Make the samples field work: one row per sample, kept in the hidden input. log(): the units, to suggest depths.
  *  taken: the numbers used on the project's other boreholes (sampleNumbersIn), as sample numbers run on
  *  through the whole project rather than starting at 1 in each borehole. */
@@ -291,7 +353,7 @@ export function samplesEditor(form, { log = () => [], taken = new Map() } = {}) 
   const usedOn = (x) => taken.get(String(x.no ?? '').trim().replace(/^s/i, '').toLowerCase());
   const headText = (x) => {
     const u = unitAt(num(x.top)), on = usedOn(x);
-    return `<strong>Sample S${esc(x.no || '?')}</strong>${u ? ` <span class="muted">in ${esc(u.unit || u.lith)}</span>` : ''}${on != null ? ` <span class="bh-warn">⚠ S${esc(String(x.no).trim().replace(/^s/i, ''))} is already used on BH${esc(String(on).replace(/^bh/i, ''))}</span>` : ''}`;
+    return `<strong>Sample S${esc(x.no || '?')}</strong>${u ? ` <span class="muted">in ${esc([ctxName(u), u.unit || u.lith].filter(Boolean).join(' '))}</span>` : ''}${on != null ? ` <span class="bh-warn">⚠ S${esc(String(x.no).trim().replace(/^s/i, ''))} is already used on BH${esc(String(on).replace(/^bh/i, ''))}</span>` : ''}`;
   };
   const draw = () => {
     $list.innerHTML = list.map((x, i) => {

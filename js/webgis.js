@@ -1015,8 +1015,8 @@ function display(f, v, r) {
       if (!us.length) return '';
       const m = (x) => (x === '' || x == null || isNaN(Number(x)) ? '' : Number(x).toFixed(2));
       const old = us.some((u) => u.samples); // free-text sample notes from before the Samples list
-      return `<div class="bh-view"><table class="mini bh-table"><tr><th>Top (m)</th><th>Base (m)</th><th>Lithology</th><th>Unit</th><th>Description</th><th>Munsell</th><th>Lower contact</th>${old ? '<th>Samples</th>' : ''}</tr>${us
-        .map((u) => `<tr><td>${m(u.top)}</td><td>${m(u.base)}</td><td>${esc(u.lith)}</td><td>${esc(u.unit)}</td><td>${esc(u.desc)}</td><td>${esc(u.munsell)}</td><td>${esc(u.contact)}</td>${old ? `<td>${esc(u.samples)}</td>` : ''}</tr>`).join('')}</table>
+      return `<div class="bh-view"><table class="mini bh-table"><tr><th>Context</th><th>Top (m)</th><th>Base (m)</th><th>Lithology</th><th>Unit</th><th>Description</th><th>Munsell</th><th>Lower contact</th>${old ? '<th>Samples</th>' : ''}</tr>${us
+        .map((u) => `<tr><td>${esc(bh.ctxName(u))}</td><td>${m(u.top)}</td><td>${m(u.base)}</td><td>${esc(u.lith)}</td><td>${esc(u.unit)}</td><td>${esc(u.desc)}</td><td>${esc(u.munsell)}</td><td>${esc(u.contact)}</td>${old ? `<td>${esc(u.samples)}</td>` : ''}</tr>`).join('')}</table>
         ${r ? bh.stripLogSVG(r, { prefix: `bhv${String(r.id || '').slice(0, 6)}`, gl: Number.isFinite(Number(r.groundLevel)) && r.groundLevel !== '' ? Number(r.groundLevel) : null }) : ''}</div>`;
     }
     case 'boreholeSamples': {
@@ -1336,6 +1336,7 @@ function editRecord(r, opts = {}) {
     if (def.fields.some((f) => f.type === 'boreholeLog')) {
       bh.logEditor(form, {
         unitNames: S.records.filter((x) => x.type === r.type).flatMap((x) => (Array.isArray(x.log) ? x.log : []).map((u) => String(u.unit || '').trim())).filter(Boolean),
+        taken: bh.contextNumbersIn(S.records.filter((x) => x.type === r.type), r.id), sameAs: bh.sameAsIn(S.records.filter((x) => x.type === r.type), r.id),
         get: () => ({ groundLevel: form.elements.groundLevel?.value, finalDepth: form.elements.finalDepth?.value, waterStrike: form.elements.waterStrike?.value, samples: jsonOf(form.elements.samples) }),
       });
       bh.samplesEditor(form, { log: () => jsonOf(form.elements.log), taken: bh.sampleNumbersIn(S.records.filter((x) => x.type === r.type), r.id) });

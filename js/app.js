@@ -23,6 +23,7 @@ import * as sync from './sync.js';
 import { startCombos } from './combo.js';
 import * as cforms from './custom-forms.js';
 import * as bh from './boreholes.js';
+import { matchPanel } from './unitmatch.js';
 import { safetySummaryHTML, inductedNames, isInducted, setPeople, signoffState } from './safety.js';
 
 const { cloud } = sync;
@@ -1062,7 +1063,7 @@ function renderList($el, project, type, records) {
   document.getElementById('q').oninput = filter;
   const $todo = document.getElementById('todo-only');
   if ($todo) $todo.onclick = () => { todoOnly = !todoOnly; $todo.setAttribute('aria-pressed', String(todoOnly)); filter(); };
-  if (type === 'borehole' && records.length) depositModels($el, project, records);
+  if (type === 'borehole' && records.length) depositModels($el, project, records).then(() => unitMatching($el, project, records));
 }
 
 /** The Boreholes register: a deposit model along each transect drawn in the borehole_transects layer. */
@@ -1079,6 +1080,38 @@ async function depositModels($el, project, records) {
     // transects drawn on the plan go straight into the borehole_transects layer (needs signal)
     saveTransect: project.siteCode ? (action, d) => sync.boreholeTransect(project, action, d) : null,
   });
+}
+
+/** The Boreholes register: context numbers, and suggested matches of units between boreholes (js/unitmatch.js). */
+async function unitMatching($el, project, records) {
+  const $p = document.createElement('details');
+  $p.className = 'panel um-panel';
+  $p.innerHTML = '<summary><h3>Matching units across boreholes</h3></summary><div class="um-body"></div>';
+  ($el.querySelector('.dm-panel') || $el.querySelector('.row'))?.after($p);
+  const cache = project.siteCode ? await db.get('layers', project.siteCode) : null;
+  const panel = matchPanel($p.querySelector('.um-body'), {
+    records, cache, storeKey: `fw:bh-notsame:${project.id}`,
+    open: (id) => { try { sessionStorage.setItem('fw:back', location.hash); } catch {} location.hash = `#/p/${project.id}/borehole/${id}`; },
+    // write the context numbers or unit names into each borehole's log, kept in its change history
+    saveUnits: async (changes) => {
+      const by = new Map();
+      for (const c of changes) { if (!by.has(c.id)) by.set(c.id, []); by.get(c.id).push(c); }
+      for (const [id, list] of by) {
+        const rec = records.find((r) => r.id === id);
+        if (!rec) continue;
+        const before = structuredClone(rec);
+        rec.log = (Array.isArray(rec.log) ? rec.log : []).map((u) => ({ ...u }));
+        for (const c of list) if (rec.log[c.idx]) Object.assign(rec.log[c.idx], c.set);
+        logChanges(rec.type, before, rec, editor());
+        await db.save('records', rec);
+      }
+      sync.syncSoon();
+      toast(changes.some((c) => 'unit' in c.set) ? `Matched ${changes.length} units` : `${changes.length} context number${changes.length === 1 ? '' : 's'} given`);
+    },
+  });
+  // open it when there is something to do
+  $p.open = !!$p.querySelector('.um-group, [data-number-all], .notice.err');
+  return panel;
 }
 
 function renderExport($el, project, counts, records = []) {
@@ -2010,6 +2043,7 @@ async function viewRecord(pid, type, rid) {
     const others = await db.records(pid, type);
     bh.logEditor(form, {
       unitNames: others.flatMap((r) => (Array.isArray(r.log) ? r.log : []).map((u) => String(u.unit || '').trim())).filter(Boolean),
+      taken: bh.contextNumbersIn(others, record?.id), sameAs: bh.sameAsIn(others, record?.id),
       get: () => ({ groundLevel: field(form, 'groundLevel')?.value, finalDepth: field(form, 'finalDepth')?.value, waterStrike: field(form, 'waterStrike')?.value, samples: jsonOf(field(form, 'samples')) }),
     });
     bh.samplesEditor(form, { log: () => jsonOf(field(form, 'log')), taken: bh.sampleNumbersIn(others, record?.id) });

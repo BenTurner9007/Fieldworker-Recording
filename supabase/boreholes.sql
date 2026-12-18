@@ -146,11 +146,13 @@ select
   nullif(u.v ->> 'munsell', '') as munsell,
   nullif(u.v ->> 'desc', '') as description,
   nullif(u.v ->> 'contact', '') as lower_contact,
-  nullif(u.v ->> 'samples', '') as samples
+  nullif(u.v ->> 'samples', '') as samples,
+  nullif(trim(both '() ' from u.v ->> 'ctx'), '') as context_no
 from public.fw_boreholes b
 join public.fw_records r on r.id = b.id
 cross join lateral jsonb_array_elements(case when jsonb_typeof(r.data -> 'log') = 'array' then r.data -> 'log' else '[]' end) with ordinality u(v, n);
 grant select on public.fw_borehole_units to authenticated;
+comment on column public.fw_borehole_units.context_no is 'The unit''s context number (unique across the project), e.g. 12 for (12).';
 
 -- One row per sample (data.samples: [{no, top, base, type, notes}]), with the unit it came from
 create or replace view public.fw_borehole_samples with (security_invoker = true) as
@@ -172,11 +174,17 @@ select
       and nullif(u ->> 'base', '')::float8 > nullif(x.v ->> 'top', '')::float8
     limit 1) as from_unit,
   nullif(x.v ->> 'notes', '') as notes,
-  b.easting, b.northing
+  b.easting, b.northing,
+  (select nullif(trim(both '() ' from u ->> 'ctx'), '')
+     from jsonb_array_elements(case when jsonb_typeof(r.data -> 'log') = 'array' then r.data -> 'log' else '[]' end) u
+    where nullif(u ->> 'top', '')::float8 <= nullif(x.v ->> 'top', '')::float8
+      and nullif(u ->> 'base', '')::float8 > nullif(x.v ->> 'top', '')::float8
+    limit 1) as from_context
 from public.fw_boreholes b
 join public.fw_records r on r.id = b.id
 cross join lateral jsonb_array_elements(case when jsonb_typeof(r.data -> 'samples') = 'array' then r.data -> 'samples' else '[]' end) with ordinality x(v, n);
 grant select on public.fw_borehole_samples to authenticated;
+comment on column public.fw_borehole_samples.from_context is 'Context number of the unit the sample came from.';
 
 -- ---- QGIS: each surveyed borehole with its log (owner's rights, like the *_linked views) ----
 create or replace view gis.boreholes_linked as
@@ -189,7 +197,7 @@ select
   nullif(r.data ->> 'termination', '') as termination,
   nullif(r.data ->> 'waterStrike', '')::numeric as water_strike_m,
   (select string_agg(format('%s–%s m %s', u ->> 'top', u ->> 'base',
-            coalesce(nullif(u ->> 'unit', ''), u ->> 'lith', '')), '; ' order by n)
+            coalesce(nullif(u ->> 'unit', ''), u ->> 'lith', '') || coalesce(' (' || nullif(trim(both '() ' from u ->> 'ctx'), '') || ')', '')), '; ' order by n)
      from jsonb_array_elements(case when jsonb_typeof(r.data -> 'log') = 'array' then r.data -> 'log' else '[]' end) with ordinality x(u, n)) as log_summary,
   r.id is not null as logged_in_app,
   b.geom,

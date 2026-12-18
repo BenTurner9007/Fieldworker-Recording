@@ -923,3 +923,27 @@ details.sect, .form fieldset.panel { scroll-margin-top: calc(118px + env(safe-ar
 .signoff-field .so-name { flex: 1 1 12rem; width: auto; }
 .staff-induct { margin: .3rem 0 0; }
 .plan-hazard { font-size: 1.3rem; color: #111; background: #fbbf24; }
+
+/* Borehole context numbers and unit matching (js/unitmatch.js) */
+.bh-unit-name .bh-warn { color: #b45309; font-weight: 600; }
+.bh-ctx { font-variant-numeric: tabular-nums; }
+.bh-same { font-size: .85rem; }
+.bh-ctx-missing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem .6rem; border-radius: var(--radius); background: var(--warn-bg); color: var(--warn); }
+.um-panel h4 { margin: 1rem 0 .4rem; }
+.um-list, .um-members, .um-matched { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.um-group { border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem; background: var(--surface); display: grid; gap: .5rem; }
+.um-head { display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; }
+.um-members { gap: .3rem; }
+.um-members li { display: flex; align-items: center; gap: .4rem; }
+.um-tick { display: flex; align-items: center; min-width: 32px; min-height: 40px; justify-content: center; }
+.um-tick input { width: 20px; height: 20px; }
+.um-chip { flex: 1; text-align: left; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); padding: .45rem .6rem; font: inherit; min-height: 40px; cursor: pointer; }
+.um-chip .muted { font-size: .85rem; }
+.um-actions { align-items: flex-end; gap: .5rem; }
+.um-name { display: flex; flex-direction: column; font-size: .85rem; color: var(--muted); gap: .15rem; flex: 1 1 12rem; }
+.um-name input { font: inherit; padding: .5rem; border: 1px solid var(--line); border-radius: 8px; min-height: var(--tap); }
+.um-panel .badge { display: inline-block; font-size: .8rem; font-weight: 700; padding: .1rem .5rem; border-radius: 999px; }
+.um-panel .badge.ok { background: var(--good-bg); color: var(--good); }
+.um-panel .badge.warn { background: var(--warn-bg); color: var(--warn); }
+.um-panel .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--brand); text-decoration: underline; cursor: pointer; }
+.um-matched li { line-height: 1.5; }
