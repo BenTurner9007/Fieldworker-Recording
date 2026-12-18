@@ -48,8 +48,8 @@ export function attachGPS(form, fields, isNew) {
       const q = fixQuality(pos?.accuracy);
       box.querySelector('.gps-box').dataset.q = watch != null && !pos ? 'wait' : q;
       if (pos) {
-        $main.textContent = `± ${Math.round(pos.accuracy)} m · ${pos.gridRef}`;
-        $sub.textContent = watch != null
+        $main.textContent = pos.placed ? pos.gridRef : `± ${Math.round(pos.accuracy)} m · ${pos.gridRef}`;
+        $sub.textContent = pos.placed && watch == null ? 'Placed on the site plan' : watch != null
           ? `Live: updating as the fix improves${q === 'poor' ? '. Poor fix: stand still, away from hedges and buildings' : ''}`
           : `Held · ${new Date(pos.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
       } else {

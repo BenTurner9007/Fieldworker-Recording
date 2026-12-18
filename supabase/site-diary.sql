@@ -66,7 +66,22 @@ select
   nullif(r.data ->> 'plant', '') as plant,
   nullif(r.data ->> 'notes', '') as notes,
   r.updated_by,
-  r.updated_at
+  r.updated_at,
+  -- the daily safety check (health-safety.sql): Yes, No or N/A each
+  nullif(r.data ->> 'chkWelfare', '') as chk_welfare,
+  nullif(r.data ->> 'chkFirstAid', '') as chk_first_aid,
+  nullif(r.data ->> 'chkFire', '') as chk_fire,
+  nullif(r.data ->> 'chkEmergency', '') as chk_emergency,
+  nullif(r.data ->> 'chkEdges', '') as chk_edges,
+  nullif(r.data ->> 'chkSpoil', '') as chk_spoil,
+  nullif(r.data ->> 'chkAccess', '') as chk_access,
+  nullif(r.data ->> 'chkSupport', '') as chk_support,
+  nullif(r.data ->> 'chkServices', '') as chk_services,
+  nullif(r.data ->> 'chkPlant', '') as chk_plant,
+  nullif(r.data ->> 'chkWeather', '') as chk_weather,
+  nullif(r.data ->> 'chkPPE', '') as chk_ppe,
+  nullif(r.data ->> 'chkActions', '') as chk_actions,
+  (select count(*) from unnest(array[r.data ->> 'chkWelfare', r.data ->> 'chkFirstAid', r.data ->> 'chkFire', r.data ->> 'chkEmergency', r.data ->> 'chkEdges', r.data ->> 'chkSpoil', r.data ->> 'chkAccess', r.data ->> 'chkSupport', r.data ->> 'chkServices', r.data ->> 'chkPlant', r.data ->> 'chkWeather', r.data ->> 'chkPPE']) a where a = 'No')::int as chk_no_count
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
 where r.type = 'staff' and not r.deleted and not p.deleted;

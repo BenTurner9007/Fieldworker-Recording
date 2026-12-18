@@ -24,12 +24,15 @@ import { numericSort } from './db.js';
 import { openResearch } from './research-ui.js';
 import { openColours } from './colours-ui.js';
 import * as bh from './boreholes.js';
+import { safetySummaryHTML, signoffState } from './safety.js';
 
 const CFG = window.FIELDWORKER_CONFIG || {};
 const BUCKET = 'fieldwork-photos';
 const $ = (id) => document.getElementById(id);
 const jsonOf = (el) => { try { return JSON.parse(el?.value || '[]'); } catch { return []; } };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// "Small find" → "small find", but acronyms stay as they are ("RAMS")
+const lowerLabel = (s) => String(s || '').replace(/\b[A-Z][a-z]+\b/g, (w) => w.toLowerCase());
 const bare = (v) => String(v ?? '').trim().replace(/^[[(]\s*|\s*[\])]$/g, '').replace(/^[A-Za-z]+\s*/, '').toLowerCase();
 const isEmpty = (v) => v == null || v === '' || v === false || (Array.isArray(v) && !v.length);
 
@@ -505,14 +508,14 @@ function setupHeader() {
 const ORDER = ['site_boundary', 'fieldwalking_areas', 'watching_brief_area_monitored', 'limit_of_excavation', 'trench_location',
   'site_plan', 'excavated_slots', 'break_of_slope', 'plan_digitisation_template', 'section_drawing_template',
   'levels', 'ground_control_points', 'drawing_points', 'enviro_samples', 'bulk_finds', 'small_finds', 'context_labels',
-  'borehole_transects', 'boreholes'];
+  'borehole_transects', 'boreholes', 'buried_services'];
 const OFF = new Set(['plan_digitisation_template', 'section_drawing_template', 'ground_control_points']);
 const NICE = {
   site_boundary: 'Site boundary', trench_location: 'Trenches', limit_of_excavation: 'Limit of excavation',
   watching_brief_area_monitored: 'Watching brief: area monitored', site_plan: 'Site plan', excavated_slots: 'Excavated slots',
   break_of_slope: 'Break of slope', levels: 'Levels', small_finds: 'Small finds (surveyed)', bulk_finds: 'Bulk finds (surveyed)',
   enviro_samples: 'Samples (surveyed)', drawing_points: 'Drawing points', ground_control_points: 'Survey control',
-  context_labels: 'Context labels', fieldwalking_areas: 'Fieldwalking areas', boreholes: 'Boreholes (surveyed)', borehole_transects: 'Borehole transects',
+  context_labels: 'Context labels', fieldwalking_areas: 'Fieldwalking areas', boreholes: 'Boreholes (surveyed)', borehole_transects: 'Borehole transects', buried_services: 'Buried services',
   plan_digitisation_template: 'Plan digitising', section_drawing_template: 'Section drawing',
 };
 // Trench and area status (the status column, set in QGIS / QField): the Progress layer's colours
@@ -665,12 +668,19 @@ function drawMap(fit) {
     const group = L.featureGroup();
     for (const r of list) {
       const ll = toLatLng([Number(posOf(r).easting), Number(posOf(r).northing)]);
+      if (type === 'hazard') { // a warning sign, as on the phones' site plan
+        if (r.status === 'Removed') continue;
+        group.addLayer(L.marker(ll, { icon: L.divIcon({ className: 'hz-ico', html: '<span>⚠</span>', iconSize: [26, 24], iconAnchor: [13, 14] }) })
+          .bindTooltip(esc(recName(type, r) + (r.status ? ` · ${r.status}` : '')), { className: 'tip' })
+          .on('click', () => S.measuring || openRecord(r.id)));
+        continue;
+      }
       const c = findGroup(type, r.findType)?.colour || fallback;
       group.addLayer(L.circleMarker(ll, { radius: 6, color: '#fff', weight: 1.5, fillColor: c, fillOpacity: 0.95 })
         .bindTooltip(esc(recName(type, r) + (r.findType ? ` · ${r.findType}` : '')), { className: 'tip' })
         .on('click', () => S.measuring || openRecord(r.id)));
     }
-    addGroup(`rec:${type}`, { title: `${def.plural} (GPS)`, group, count: list.length, swatch: { kind: 'point', fill: fallback, stroke: '#fff' }, section: 'Recorded on the phones', on: !keepOff.has(`rec:${type}`) });
+    addGroup(`rec:${type}`, { title: type === 'hazard' ? '⚠ Hazards' : `${def.plural} (GPS)`, group, count: list.length, swatch: { kind: 'point', fill: type === 'hazard' ? '#f59e0b' : fallback, stroke: type === 'hazard' ? '#111' : '#fff' }, section: 'Recorded on the phones', on: !keepOff.has(`rec:${type}`) });
     try { bounds.extend(group.getBounds()); } catch { /* empty */ }
   }
 
@@ -929,6 +939,8 @@ async function showSummary() {
       </dl>
       ${progress}
       ${bh.transectsIn({ layers: S.layers }).length || S.records.some((x) => x.type === 'borehole' && !x.deleted) ? '<p class="row wrap"><button class="btn" id="dm-all">Borehole deposit models</button><button class="btn" id="dm-3d">3D model</button></p>' : ''}
+      ${!S.client && S.records.some((x) => SAFETY.has(x.type)) ? `<details class="hs-panel"><summary><strong>Health &amp; safety</strong></summary>${safetySummaryHTML(S.records, { staffHidden: !isSupervisor() })}
+        ${isSupervisor() ? '' : '<p class="muted small">Incidents reported by others, and the staff log, are seen by supervisors only.</p>'}</details>` : ''}
       <h3>Records</h3>
       ${counts.size ? `<ul class="counts">${[...counts].filter(([t]) => TYPES[t]).sort((a, b) => b[1] - a[1]).map(([t, n]) => `
         <li><button class="link" data-reg="${esc(t)}">${esc(TYPES[t].plural)}</button><span>${n}</span></li>`).join('')}</ul>` : '<p class="muted">Nothing recorded yet.</p>'}
@@ -1014,6 +1026,12 @@ function display(f, v, r) {
       return `<table class="mini bh-table"><tr><th>Sample</th><th>Top (m)</th><th>Base (m)</th><th>Type</th><th>Notes</th></tr>${xs
         .map((x) => `<tr><td>S${esc(x.no)}</td><td>${m(x.top)}</td><td>${m(x.base)}</td><td>${esc(x.type)}</td><td>${esc(x.notes)}</td></tr>`).join('')}</table>`;
     }
+    case 'signoff': { // RAMS: who signed which version
+      const xs = Array.isArray(v) ? v : [];
+      if (!xs.length) return '';
+      const st = signoffState({ signatures: xs, version: r?.version });
+      return `<table class="mini"><tr><th>Name</th><th>Version</th><th>Signed</th></tr>${xs.map((g) => `<tr${String(g.version || '').trim() === st.version ? '' : ' class="muted"'}><td>${esc(g.name)}</td><td>v${esc(g.version)}</td><td>${esc(whenText(g.at))}</td></tr>`).join('')}</table>${st.older.length ? `<p class="warn-text">To sign version ${esc(st.version)} again: ${esc(st.older.join(', '))}</p>` : ''}`;
+    }
     case 'staff': return `<table class="mini"><tr><th>Name</th><th>Role</th><th>In</th><th>Out</th></tr>${(v || []).filter((p) => p.name)
       .map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.role)}</td><td>${esc(p.in)}</td><td>${esc(p.out)}</td></tr>`).join('')}</table>`;
     default: break;
@@ -1073,6 +1091,7 @@ async function openRecord(id, zoom = true) {
   const shapes = shapesForRecord(r);
   const related = relatedTo(r);
   const pics = S.client ? [] : S.files.filter((f) => f.record_id === r.id && /^image\//.test(f.mime || 'image/'));
+  const docs = S.client ? [] : S.files.filter((f) => f.record_id === r.id && f.mime === 'application/pdf');
   const log = !S.client && Array.isArray(r.changeLog) ? [...r.changeLog].reverse() : [];
   const hist = !S.client && Array.isArray(r.interpretationHistory) ? r.interpretationHistory : [];
   const editable = canEdit() && def.fields?.length && r.type !== 'walk' && (r.type !== 'staff' || isSupervisor());
@@ -1091,9 +1110,10 @@ async function openRecord(id, zoom = true) {
       ${summary ? `<p class="summary">${esc(summary)}</p>` : ''}
       ${todoHTML(r, editable)}
       ${sheetHTML(r)}
+      ${docs.length ? `<h3>Documents</h3><ul class="links">${docs.map((f) => `<li><button class="link" data-doc="${esc(f.path)}">📄 ${esc(f.name || 'document.pdf')}</button></li>`).join('')}</ul>` : ''}
       ${pics.length ? `<h3>Photos and drawings</h3><div class="pics" id="pics">${pics.map((f) => `<a class="pic" data-path="${esc(f.path)}" target="_blank" rel="noopener"><span>${esc(f.name || 'picture')}</span></a>`).join('')}</div>` : ''}
       ${shapes.length ? `<h3>On the site plan${shapes[0].via ? ' <span class="muted small">(through its context / intervention: no survey point needed)</span>' : ''}</h3><ul class="links">${shapes.map((s) => `<li><button class="link" data-shape="${esc(s.name)}:${s.i}">${esc(layerTitle(s.name))}${featureLabel(s.name, s.f.props) ? ` · ${esc(featureLabel(s.name, s.f.props))}` : ''}</button></li>`).join('')}</ul>` : ''}
-      ${related.length ? `<h3>Linked records</h3><ul class="links">${related.slice(0, 200).map(({ rec, via }) => `<li><button class="link" data-open="${esc(rec.id)}">${esc(recName(rec.type, rec))}</button> <span class="muted">${esc(TYPES[rec.type].label.toLowerCase())}, ${esc(via.toLowerCase())}</span></li>`).join('')}</ul>` : ''}
+      ${related.length ? `<h3>Linked records</h3><ul class="links">${related.slice(0, 200).map(({ rec, via }) => `<li><button class="link" data-open="${esc(rec.id)}">${esc(recName(rec.type, rec))}</button> <span class="muted">${esc(lowerLabel(TYPES[rec.type].label))}, ${esc(via.toLowerCase())}</span></li>`).join('')}</ul>` : ''}
       ${hist.length ? `<h3>Earlier interpretations</h3><ul class="log">${hist.map((h) => `<li>${esc(h.interpretation || '')}${h.confidence ? ` <span class="muted">(${esc(h.confidence)})</span>` : ''} <span class="muted">${esc([h.by, h.at && whenText(h.at)].filter(Boolean).join(', '))}</span></li>`).join('')}</ul>` : ''}
       ${log.length ? `<details class="history"><summary>Change history (${log.length})</summary><ul class="log">${log.slice(0, 50).map((e) => `
         <li><strong>${esc(whenText(e.at))}</strong> ${esc(e.by || '')}${e.created ? ' · created' : ''}
@@ -1116,6 +1136,12 @@ async function openRecord(id, zoom = true) {
     el.focus({ preventScroll: true });
   }));
   if (pics.length) loadPics(pics);
+  panel().querySelectorAll('[data-doc]').forEach((b) => (b.onclick = async () => {
+    const tab = window.open('', '_blank');
+    const { data, error } = await S.sb.storage.from(BUCKET).createSignedUrl(b.dataset.doc, 3600);
+    if (error || !data?.signedUrl) { tab?.close(); return toast('Couldn’t open the document'); }
+    if (tab) tab.location = data.signedUrl; else window.open(data.signedUrl, '_blank');
+  }));
   if (zoom) zoomToRecord(r, shapes, true);
   markInList(id);
 }
@@ -1197,7 +1223,7 @@ async function openShape(name, i) {
       ${links.length ? `<h3>Records</h3><ul class="links">${links.map((l) => l.list
         ? (l.list.length ? `<li>${esc(l.title)}: ${l.list.map((c) => `<button class="link" data-open="${esc(c.id)}">${esc(recName(l.type, c))}</button>${(() => { try { const s = TYPES[l.type].summary?.(c); return s ? ` <span class="muted">${esc(s)}</span>` : ''; } catch { return ''; } })()}`).join(', ')}</li>`
           : `<li>${esc(TYPES[l.type].label)}, ${esc(l.value)} <span class="muted">(not recorded in the app yet)</span></li>`)
-        : `<li>${l.rec ? `<button class="link" data-open="${esc(l.rec.id)}">${esc(recName(l.type, l.rec))}</button> <span class="muted">${esc(TYPES[l.type].label.toLowerCase())}${(() => { try { const s = TYPES[l.type].summary?.(l.rec); return s ? ': ' + esc(s) : ''; } catch { return ''; } })()}</span>`
+        : `<li>${l.rec ? `<button class="link" data-open="${esc(l.rec.id)}">${esc(recName(l.type, l.rec))}</button> <span class="muted">${esc(lowerLabel(TYPES[l.type].label))}${(() => { try { const s = TYPES[l.type].summary?.(l.rec); return s ? ': ' + esc(s) : ''; } catch { return ''; } })()}</span>`
           : `${esc(TYPES[l.type]?.label || l.type)} ${esc(l.value)} <span class="muted">(not recorded in the app yet)</span>`}</li>`).join('')}</ul>` : ''}
       <h3>Details</h3>
       ${rows ? `<dl class="facts">${rows}</dl>` : '<p class="muted">No details filled in.</p>'}
@@ -1266,7 +1292,8 @@ function inputFor(f, v, rec = {}) {
     default: return `<input ${common} value="${esc(v ?? '')}"${list}>`;
   }
 }
-const READ_ONLY = new Set(['gps', 'sketch', 'staff', 'track']);
+const SAFETY = new Set(['incident', 'briefing', 'rams', 'plantcheck', 'equipment', 'hazard']);
+const READ_ONLY = new Set(['gps', 'sketch', 'staff', 'track', 'signoff']);
 
 /**
  * The edit form. opts.draft: start from these values instead of the record's (after a clash,
@@ -1680,7 +1707,7 @@ async function archiveDialog() {
         <li><label><input type="checkbox" name="pics" ${nPics ? 'checked' : 'disabled'}> <span><strong>Photos, drawing scans and sketches</strong> (${nPics} file${nPics === 1 ? '' : 's'}${nPics > 40 ? ': this can take a few minutes' : ''})</span></label></li>
         <li><label><input type="checkbox" checked disabled> <span><strong>Metadata</strong>: data dictionary, Dublin Core, file list with checksums, licence and a README</span></label></li>
       </ul>
-      <p class="muted small">Left out on purpose, as on the phone: staff timesheets, the site diary and the notebook.</p>
+      <p class="muted small">Left out on purpose, as on the phone: staff timesheets, the site diary, the notebook and the health and safety records.</p>
       <div class="actions">
         <button type="button" class="btn primary" id="ar-go">⬇ Download archive (ZIP)</button>
         ${nCtx ? '<button type="button" class="btn" id="ar-print">🖨 Open context sheets to print</button>' : ''}

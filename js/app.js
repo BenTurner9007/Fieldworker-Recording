@@ -23,6 +23,7 @@ import * as sync from './sync.js';
 import { startCombos } from './combo.js';
 import * as cforms from './custom-forms.js';
 import * as bh from './boreholes.js';
+import { safetySummaryHTML, inductedNames, isInducted, setPeople, signoffState } from './safety.js';
 
 const { cloud } = sync;
 const $app = document.getElementById('app');
@@ -32,6 +33,8 @@ const $sync = document.getElementById('sync');
 
 // ---------- helpers ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// "Small find" → "small find", but acronyms stay as they are ("RAMS")
+const lowerLabel = (s) => String(s || '').replace(/\b[A-Z][a-z]+\b/g, (w) => w.toLowerCase());
 const today = () => new Date().toISOString().slice(0, 10);
 const pref = {
   get: (k, d = '') => { try { return localStorage.getItem('fr:' + k) ?? d; } catch { return d; } },
@@ -114,6 +117,15 @@ function fieldHTML(f, value, record = {}) {
         </div>
         <ul class="staff-list" id="staff-list"></ul>
         <p class="staff-total" id="staff-total"></p></fieldset>`;
+    case 'signoff': // RAMS: who has read and signed which version (signoffField keeps it in step)
+      return `<fieldset class="field wide signoff-field" data-key="${f.key}"><legend>${esc(f.label)}</legend>
+        <input type="hidden" id="${id}" name="${f.key}" value="${esc(JSON.stringify(value || []))}">
+        <div class="so-status"></div>
+        <ul class="so-list"></ul>
+        <div class="row wrap so-add">
+          <input class="so-name" aria-label="Your name" placeholder="Your name" list="so-names" autocomplete="off">
+          <button type="button" class="btn primary so-sign">I have read this version</button>
+        </div></fieldset>`;
     case 'select': {
       const opts = (list) => list.map((o) => `<option${o === value ? ' selected' : ''}>${esc(o)}</option>`).join('');
       const sel = (cls = '') => `<select id="${id}" name="${f.key}"${cls}${req}${hint}><option value="">Choose…</option>${f.groups
@@ -217,13 +229,14 @@ document.addEventListener('change', (e) => {
 
 // Look inputs up by name (form.elements["length"] would return the element count!)
 const field = (form, name) => form.querySelector(`[name="${name}"]`);
+const isPdf = (f) => f?.mime === 'application/pdf' || f?.type === 'application/pdf' || /\.pdf$/i.test(f?.name || '');
 const jsonOf = (el) => { try { return JSON.parse(el?.value || '[]'); } catch { return []; } };
 
 function readForm(form, fields, target) {
   for (const f of fields) {
     const el = field(form, f.key);
     if (!el) continue;
-    if (f.type === 'staff' || f.type === 'boreholeLog' || f.type === 'boreholeSamples') { try { target[f.key] = JSON.parse(el.value || '[]'); } catch { target[f.key] = []; } }
+    if (f.type === 'staff' || f.type === 'boreholeLog' || f.type === 'boreholeSamples' || f.type === 'signoff') { try { target[f.key] = JSON.parse(el.value || '[]'); } catch { target[f.key] = []; } }
     else if (f.type === 'gps') { try { target[f.key] = el.value ? JSON.parse(el.value) : null; } catch { /* keep what was there */ } }
     else if (f.type === 'sketch') { try { target[f.key] = el.value ? JSON.parse(el.value) : null; } catch { /* keep what was there */ } }
     else if (f.type === 'tags') target[f.key] = [...form.querySelectorAll(`[name="${f.key}"]:checked`)].map((c) => c.value);
@@ -241,7 +254,7 @@ const isSupervisor = () => !cloud.enabled || ['supervisor', 'admin'].includes(cl
 let curProject = null;
 const forProject = (type, project = curProject) => TYPES[type]?.custom ? TYPES[type].projectId === project?.id : // custom forms: their own project
   (!TYPES[type]?.projectTypes || TYPES[type].projectTypes.includes(project?.projectType))
-  && (!PROJECT_REGISTERS[project?.projectType] || PROJECT_REGISTERS[project.projectType].includes(type));
+  && (TYPES[type]?.group === 'safety' || !PROJECT_REGISTERS[project?.projectType] || PROJECT_REGISTERS[project.projectType].includes(type));
 // The Harris matrix is for excavated contexts: not on projects that don't record them
 const hasMatrix = (project = curProject) => forProject('context', project);
 const canSee = (type) => !!TYPES[type] && (!TYPES[type].supervisorOnly || isSupervisor()) && forProject(type);
@@ -658,7 +671,13 @@ function renderTiles($el, project, counts, records = []) {
     ${Object.entries(TYPES).some(([t, d]) => d.group === 'custom' && canSee(t)) ? `<h2 class="sect-title">Custom forms</h2>
     ${tiles(Object.entries(TYPES).filter(([t, d]) => d.group === 'custom' && canSee(t)))}` : ''}
     <h2 class="sect-title">Site diary &amp; staff</h2>
-    ${tiles(Object.entries(TYPES).filter(([t, d]) => d.group === 'site' && canSee(t)))}`;
+    ${tiles(Object.entries(TYPES).filter(([t, d]) => d.group === 'site' && canSee(t)))}
+    <h2 class="sect-title">Health &amp; safety</h2>
+    ${tiles(Object.entries(TYPES).filter(([t, d]) => d.group === 'safety' && canSee(t)))}
+    <details class="panel hs-panel"><summary>H&amp;S summary for this project</summary>
+      ${safetySummaryHTML(records, { href: (t) => (canSee(t) ? `#/p/${pid}/${t}` : null), staffHidden: !canSee('staff') })}
+      ${cloud.enabled && !isSupervisor() ? '<p class="muted small">Incidents reported by others, and the staff log, are seen by supervisors only.</p>' : ''}
+    </details>`;
   // Where you left off: the record last edited on this phone, and a new one of the same kind
   function carryOn() {
     const last = records.filter((r) => !r.deleted && TYPES[r.type] && canSee(r.type) && r.type !== 'walk')
@@ -669,14 +688,14 @@ function renderTiles($el, project, counts, records = []) {
     return `<div class="carry-on">
       <span class="muted">Carry on</span>
       <a class="carry-last" href="#/p/${pid}/${last.type}/${last.id}"><strong>${esc(recName(last.type, last))}</strong>${sum ? ` <span class="muted">· ${esc(sum)}</span>` : ''}</a>
-      ${d.noNew ? '' : `<a class="btn small primary" href="#/p/${pid}/${last.type}/new">＋ New ${esc(d.label.toLowerCase())}</a>`}
+      ${d.noNew ? '' : `<a class="btn small primary" href="#/p/${pid}/${last.type}/new">＋ New ${esc(lowerLabel(d.label))}</a>`}
     </div>`;
   }
   function tiles(list) {
     return `<ul class="tiles">${list.map(([t, d]) => `
       <li class="tile${counts[t] ? '' : ' zero'}">
         <a class="tile-main" href="#/p/${pid}/${t}"><span class="tile-n">${counts[t]}</span><span class="tile-l">${esc(d.plural)}</span></a>
-        ${d.noNew ? '' : `<a class="tile-add" href="#/p/${pid}/${t}/new" aria-label="New ${esc(d.label.toLowerCase())}">＋</a>`}
+        ${d.noNew ? '' : `<a class="tile-add" href="#/p/${pid}/${t}/new" aria-label="New ${esc(lowerLabel(d.label))}">＋</a>`}
       </li>`).join('')}
     </ul>`;
   }
@@ -916,7 +935,7 @@ async function renderBlocks($el, project) {
   };
   $el.querySelectorAll('[data-del]').forEach((btn) => (btn.onclick = async () => {
     const b = all.find((x) => x.id === btn.dataset.del);
-    if (!b || !confirm(`Remove ${b.who}’s ${TYPES[b.type].label.toLowerCase()} block ${b.from}–${b.to}?\n\nRecords already numbered keep their numbers.`)) return;
+    if (!b || !confirm(`Remove ${b.who}’s ${lowerLabel(TYPES[b.type].label)} block ${b.from}–${b.to}?\n\nRecords already numbered keep their numbers.`)) return;
     await saveBlocks(all.filter((x) => x.id !== b.id), 'Block removed');
   }));
 }
@@ -1007,12 +1026,12 @@ function renderList($el, project, type, records) {
       <p>${dupes.map((n) => `<strong>${esc(def.prefix + n)}</strong>`).join(', ')} ${dupes.length === 1 ? 'has' : 'have'} been used more than once
       (probably on two phones while offline). Open each one and renumber one of them.</p></div>`) : ''}
     <div class="row">
-      ${def.noNew ? '' : `<a class="btn primary" href="#/p/${project.id}/${type}/new">+ New ${def.label.toLowerCase()}</a>`}
+      ${def.noNew ? '' : `<a class="btn primary" href="#/p/${project.id}/${type}/new">+ New ${lowerLabel(def.label)}</a>`}
       <input type="search" id="q" placeholder="Search ${def.plural.toLowerCase()}…" aria-label="Search">
     </div>
     ${records.length ? '' : `<div class="empty"><p>No ${def.plural.toLowerCase()} recorded yet.</p></div>`}
     ${todo.size ? `<div class="row wrap list-filter"><button type="button" class="btn small" id="todo-only" aria-pressed="false">
-      <span class="todo" aria-hidden="true">●</span> ${plural(todo.size, def.label.toLowerCase())} to finish</button></div>` : ''}
+      <span class="todo" aria-hidden="true">●</span> ${plural(todo.size, lowerLabel(def.label))} to finish</button></div>` : ''}
     <ul class="list" id="list">
       ${records.map((r) => `
         <li data-id="${r.id}" data-search="${esc(JSON.stringify(r).toLowerCase())}">
@@ -1462,7 +1481,7 @@ async function viewRecord(pid, type, rid) {
   if (!project || project.deleted || !def) return notFound();
   curProject = project;
   if (!canSee(type)) {
-    toast(forProject(type) ? `The ${def.label.toLowerCase()} is for supervisors only`
+    toast(forProject(type) ? `The ${lowerLabel(def.label)} is for supervisors only`
       : def.projectTypes && !def.projectTypes.includes(project.projectType) ? `${def.plural} are for ${def.projectTypes.join(' / ').toLowerCase()} projects (set the project type)`
       : `${def.plural} aren't used on ${String(project.projectType).toLowerCase()} projects`, 'err');
     location.hash = `#/p/${pid}/records`; return;
@@ -1494,7 +1513,7 @@ async function viewRecord(pid, type, rid) {
   // Opened from the Site plan? Back and Save return there.
   let backTo = `#/p/${pid}/${type}`;
   try { const b = sessionStorage.getItem('fw:back'); if (b && b.startsWith(`#/p/${pid}/`) && b !== location.hash) backTo = b; } catch {}
-  setHeader(def.noNumber || def.name ? (isNew ? `New ${def.label.toLowerCase()}` : `${def.label} ${recName(type, record)}`)
+  setHeader(def.noNumber || def.name ? (isNew ? `New ${lowerLabel(def.label)}` : `${def.label} ${recName(type, record)}`)
     : `${isNew ? 'New ' : ''}${def.label} ${def.prefix}${record.number}`, backTo);
 
   // Registers this form can pick numbers from (always contexts, for relationships).
@@ -1512,6 +1531,14 @@ async function viewRecord(pid, type, rid) {
   // A sample's intervention is its context's (bulk finds carry their own)
   const ctxIvn = PLACED_BY_CONTEXT.includes(type) ? contexts.find((c) => !c.deleted && bareNo(c.number) === bareNo(record.context))?.intervention || '' : '';
   const surveyNote = isNew || !project.siteCode ? '' : surveyNoteHTML(type, def, record, await db.get('layers', project.siteCode), quiet, ctxIvn);
+  // Toolbox talks: names to tick, from the staff logs (supervisors), earlier talks and the team list
+  if (def.fields.some((f) => f.optionsFor && f.key === 'attendees')) {
+    let team = [];
+    try { team = JSON.parse(pref.get('teamNames', '[]')); } catch {}
+    const logs = canSee('staff') ? await db.records(pid, 'staff') : [];
+    const talks = await db.records(pid, 'briefing');
+    setPeople([...team, ...logs.flatMap((r) => (r.staff || []).map((p) => p.name)), ...talks.flatMap((r) => r.attendees || [])]);
+  }
 
   $app.innerHTML = `
     ${refTypes.map((t) => `<datalist id="${t}-list">${registers[t].map((c) =>
@@ -1599,7 +1626,7 @@ async function viewRecord(pid, type, rid) {
           <div class="thumbs" id="thumbs"></div>
           <div class="row wrap">
             <label class="btn">${icon('camera')} Take photo<input type="file" accept="image/*" capture="environment" id="img" hidden></label>
-            <label class="btn">${icon('image')} Upload file<input type="file" accept="image/*" id="img-file" multiple hidden></label>
+            <label class="btn">${icon('image')} Upload file<input type="file" accept="image/*${def.docs ? ',application/pdf' : ''}" id="img-file" multiple hidden></label>
             ${def.annotate ? `<button type="button" class="btn" id="img-snap">${icon('map')} Site plan snapshot</button>` : ''}
           </div>
           ${def.annotate ? '<p class="muted">Tap ✎ on a picture to draw on it. The picture itself is kept as it was, so you can change the drawing later.</p>' : ''}
@@ -1666,7 +1693,7 @@ async function viewRecord(pid, type, rid) {
       const changed = isNew || String(original?.number) !== v;
       let msg = '', warn = false;
       if (b && changed && !blocks.sameWho(b.who, me())) { msg = `⚠ ${v} is in ${b.who}’s block (${b.from}–${b.to})`; warn = true; }
-      else if (isNew && issue?.full && !b) { msg = `⚠ Your ${def.label.toLowerCase()} block is used up: ask for a new one (More → Setup → Number blocks)`; warn = true; }
+      else if (isNew && issue?.full && !b) { msg = `⚠ Your ${lowerLabel(def.label)} block is used up: ask for a new one (More → Setup → Number blocks)`; warn = true; }
       else if (b && changed) {
         const left = b.to - b.from + 1 - blocks.usedIn(b, own) - (own.some((r) => String(r.number) === v) ? 0 : 1);
         msg = `From your block ${b.from}–${b.to} · ${left} left after this`;
@@ -1955,6 +1982,7 @@ async function viewRecord(pid, type, rid) {
   };
 
   if (def.fields.some((f) => f.type === 'staff')) await staffList(form, pid, type, record);
+  if (def.fields.some((f) => f.type === 'signoff')) signoffField(form, def.fields.find((f) => f.type === 'signoff').key);
   if (def.fields.some((f) => f.type === 'boreholeLog')) {
     const others = await db.records(pid, type);
     bh.logEditor(form, {
@@ -2007,6 +2035,28 @@ async function viewRecord(pid, type, rid) {
       $thumbs.innerHTML = '';
       for (const f of items) {
         const fig = document.createElement('figure');
+        if (isPdf(f)) { // a document (e.g. the RAMS): a tile that opens it
+          const tile = document.createElement('button');
+          tile.type = 'button';
+          tile.className = 'pdf-tile';
+          tile.innerHTML = `<b>PDF</b><span>${esc(f.name || 'document.pdf')}</span>`;
+          tile.onclick = async () => {
+            const blob = f.blob || (await sync.downloadFile(f).catch(() => null));
+            if (!blob) return toast('Not downloaded yet: try again with signal', 'err');
+            f.blob = blob;
+            window.open(URL.createObjectURL(blob), '_blank');
+          };
+          const x = document.createElement('button');
+          x.type = 'button';
+          x.className = 'x';
+          x.textContent = '✕';
+          x.setAttribute('aria-label', 'Remove document');
+          x.onclick = () => { const i = pendingImages.indexOf(f); if (i >= 0) pendingImages.splice(i, 1); else removedImages.push(f.id); drawThumbs(); };
+          fig.classList.add('doc');
+          fig.append(tile, x);
+          $thumbs.append(fig);
+          continue;
+        }
         const img = document.createElement('img');
         img.alt = f.name || 'Photo';
         // Notebook pictures show with their drawing on
@@ -2088,6 +2138,12 @@ async function viewRecord(pid, type, rid) {
     }
     const addImages = async (e) => {
       for (const file of e.target.files) {
+        if (isPdf(file)) {
+          if (!def.docs) { toast('Only pictures here', 'err'); continue; }
+          if (file.size > 25 * 1024 * 1024) { toast(`${file.name} is over 25 MB`, 'err'); continue; }
+          pendingImages.push({ id: uid(), recordId: record.id, projectId: pid, name: file.name, mime: 'application/pdf', blob: file });
+          continue;
+        }
         const blob = await shrink(file, def.imageMax || 2000, def.imageMax ? 0.92 : 0.85);
         pendingImages.push({ id: uid(), recordId: record.id, projectId: pid, name: file.name, mime: blob.type || file.type, blob });
       }
@@ -2151,7 +2207,7 @@ async function viewRecord(pid, type, rid) {
       const same = siblings.find((r) => r.id !== record.id && def.uniqueKey(r) === def.uniqueKey(draft));
       if (same && def.noNumber) {
         // e.g. one staff log per day: open the one already there
-        if (await ask(`There is already a ${def.label.toLowerCase()} for ${recName(type, same)}`, { ok: 'Open it' })) location.hash = `#/p/${pid}/${type}/${same.id}`;
+        if (await ask(`There is already a ${lowerLabel(def.label)} for ${recName(type, same)}`, { ok: 'Open it' })) location.hash = `#/p/${pid}/${type}/${same.id}`;
         return false;
       }
       if (same) { toast(`${def.label} ${recName(type, same)} is already logged`, 'err'); return false; }
@@ -2180,7 +2236,7 @@ async function viewRecord(pid, type, rid) {
         for (const r of list) if (r.id !== record.id) for (const f of keys) {
           if (hasRef(r[f.key], old)) {
             const about = String(TYPES[t].summary(r) || '').replace(/\s*—?\s*context \S+/i, '').slice(0, 40);
-            carry.push({ kind: 'field', rec: r, key: f.key, label: `${TYPES[t].label} ${recName(t, r)}${about ? ' · ' + about : ''} (${f.label.toLowerCase()})` });
+            carry.push({ kind: 'field', rec: r, key: f.key, label: `${TYPES[t].label} ${recName(t, r)}${about ? ' · ' + about : ''} (${lowerLabel(f.label)})` });
           }
         }
       }
@@ -2200,7 +2256,7 @@ async function viewRecord(pid, type, rid) {
       if (carry.length) {
         const dupe = siblings.some((r) => r.id !== record.id && String(r.number) === old);
         const ticked = await pickDialog({
-          title: `Renumber ${def.label.toLowerCase()} ${def.prefix}${old} → ${def.prefix}${number}`,
+          title: `Renumber ${lowerLabel(def.label)} ${def.prefix}${old} → ${def.prefix}${number}`,
           intro: dupe
             ? `<strong>There are two ${esc(def.plural.toLowerCase())} numbered ${esc(old)}</strong> (probably from two phones offline). Tick only the records and shapes that belong to <em>this</em> one; the rest stay with the other ${esc(old)}.`
             : `These point at ${esc(def.prefix + old)}. Ticked ones change to ${esc(def.prefix + number)}.`,
@@ -2222,7 +2278,7 @@ async function viewRecord(pid, type, rid) {
       if (reg.some((r) => String(r.number) === n)) continue;
       const t = TYPES[f.refType];
       if (!(await ask(`${t.label} ${t.prefix}${n} hasn’t been issued yet`, {
-        body: `Check it out of the ${t.label.toLowerCase()} register now? You can fill in its details later.`, ok: 'Check it out' }))) {
+        body: `Check it out of the ${lowerLabel(t.label)} register now? You can fill in its details later.`, ok: 'Check it out' }))) {
         el.focus();
         return false;
       }
@@ -2268,7 +2324,7 @@ async function viewRecord(pid, type, rid) {
       await db.save('records', {
         id, projectId: pid, type: t, number: /^\d+$/.test(n) ? Number(n) : n,
         recorder: record.recorder || '', date: today(), relationships: [],
-        notes: `Number issued from ${def.label.toLowerCase()} ${def.noNumber ? recName(type, record) : def.prefix + number}`,
+        notes: `Number issued from ${lowerLabel(def.label)} ${def.noNumber ? recName(type, record) : def.prefix + number}`,
         ...(t === 'intervention' && record.feature ? { feature: record.feature } : {}),
       });
     }
@@ -2298,7 +2354,7 @@ async function viewRecord(pid, type, rid) {
     const fresh = await db.get('projects', pid);
     if (fresh) { fresh.updated = record.updated; await db.put('projects', fresh); }
     sync.syncSoon();
-    const issued = checkOut.map(([t, n]) => `${TYPES[t].label.toLowerCase()} ${n}`).join(', ');
+    const issued = checkOut.map(([t, n]) => `${lowerLabel(TYPES[t].label)} ${n}`).join(', ');
     const carried = moved.size ? ` · ${moved.size} linked record${moved.size === 1 ? '' : 's'} renumbered` : '';
     toast(`${def.noNumber || def.name ? def.label + ' ' + recName(type, record) : `${def.label} ${def.prefix}${record.number}`} saved${issued ? ` · issued ${issued}` : ''}${carried}${shapeMsg}`);
     return true;
@@ -2323,7 +2379,7 @@ async function viewRecord(pid, type, rid) {
   };
   const del = document.getElementById('del');
   if (del) del.onclick = async () => {
-    if (!(await ask(`Delete ${def.label.toLowerCase()} ${def.noNumber || def.name ? recName(type, record) : def.prefix + record.number}${cloud.enabled ? ' for the whole team' : ''}?`, { ok: 'Delete', danger: true }))) return;
+    if (!(await ask(`Delete ${lowerLabel(def.label)} ${def.noNumber || def.name ? recName(type, record) : def.prefix + record.number}${cloud.enabled ? ' for the whole team' : ''}?`, { ok: 'Delete', danger: true }))) return;
     await db.deleteRecord(record.id);
     sync.syncSoon();
     toast('Deleted');
@@ -2354,6 +2410,50 @@ async function linkedRecords(pid, type, record) {
  * form saves it like any other field. "Copy last attendance" brings in everyone
  * from the most recent earlier log (e.g. Friday's on a Monday).
  */
+// RAMS sign-off: each person taps "I have read this version" (name, version and time kept).
+// Changing the version number shows who signed only an older one and needs to sign again.
+function signoffField(form, key) {
+  const $in = field(form, key);
+  const box = $in.closest('.signoff-field');
+  let sigs = jsonOf($in);
+  const version = () => (field(form, 'version')?.value || '').trim();
+  const $name = box.querySelector('.so-name');
+  if (!$name.value) $name.value = cloud.member?.name || '';
+  let team = [];
+  try { team = JSON.parse(pref.get('teamNames', '[]')); } catch {}
+  box.insertAdjacentHTML('beforeend', `<datalist id="so-names">${team.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>`);
+  const when = (t) => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
+  const draw = () => {
+    $in.value = JSON.stringify(sigs);
+    const st = signoffState({ signatures: sigs, version: version() });
+    box.querySelector('.so-sign').textContent = version() ? `I have read version ${version()}` : 'I have read this version';
+    box.querySelector('.so-status').innerHTML = `<p class="muted small">${st.cur.length} signed version ${esc(st.version || '(no version yet)')}.</p>${st.older.length
+      ? `<p class="warn-text">⚠ Signed an older version only, so need to read and sign again: ${esc(st.older.join(', '))}</p>` : ''}`;
+    box.querySelector('.so-list').innerHTML = [...sigs].map((g, i) => [g, i]).reverse().map(([g, i]) => `<li class="${String(g.version || '').trim() === st.version ? '' : 'old'}">
+      <span><strong>${esc(g.name)}</strong> · v${esc(g.version || '?')} · ${esc(when(g.at))}${g.by && g.by !== g.name ? ` <span class="muted">(${esc(g.by)})</span>` : ''}</span>
+      <button type="button" class="x" data-rm="${i}" aria-label="Remove ${esc(g.name)}’s signature">✕</button></li>`).join('');
+  };
+  box.querySelector('.so-sign').onclick = () => {
+    const name = $name.value.trim();
+    if (!name) { toast('Type your name first', 'err'); $name.focus(); return; }
+    if (!version()) { toast('Give the RAMS a version number first', 'err'); field(form, 'version')?.focus(); return; }
+    if (sigs.some((g) => g.name.trim().toLowerCase() === name.toLowerCase() && String(g.version).trim() === version())) return toast(`${name} has already signed version ${version()}`);
+    sigs.push({ name, version: version(), at: new Date().toISOString(), by: editor() });
+    $in.dispatchEvent(new Event('change', { bubbles: true }));
+    draw();
+    toast(`Signed: ${name}, version ${version()}. Save to keep it`);
+  };
+  box.querySelector('.so-list').onclick = async (e) => {
+    const b = e.target.closest('[data-rm]');
+    if (!b || !(await ask('Remove this signature?', { ok: 'Remove' }))) return;
+    sigs.splice(Number(b.dataset.rm), 1);
+    $in.dispatchEvent(new Event('change', { bubbles: true }));
+    draw();
+  };
+  field(form, 'version')?.addEventListener('input', draw);
+  draw();
+}
+
 async function staffList(form, pid, type, record) {
   const $in = field(form, 'staff'), $list = document.getElementById('staff-list'), $total = document.getElementById('staff-total');
   let staff = (record.staff || []).map((p) => ({ ...p }));
@@ -2371,6 +2471,9 @@ async function staffList(form, pid, type, record) {
     } catch {}
   }
   for (const n of team) names.add(n);
+  // Who has had a site induction (toolbox talks & inductions): flag anyone who hasn't, once inductions are being recorded
+  const inducted = inductedNames(await db.records(pid, 'briefing'));
+  const noInduction = (n) => inducted.size && String(n || '').trim() && !isInducted(inducted, n);
   form.insertAdjacentHTML('beforeend', `<datalist id="staff-names">${[...names].sort().map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>
     <datalist id="staff-roles">${STAFF_ROLES.map((r) => `<option value="${esc(r)}"></option>`).join('')}</datalist>`);
   const val = (k) => field(form, k)?.value || '';
@@ -2392,6 +2495,7 @@ async function staffList(form, pid, type, record) {
         <span class="muted staff-h">${staffHours(p, val('breakMins')) ? `${Math.round(staffHours(p, val('breakMins')) * 4) / 4} h` : ''}</span>
       </div>
       <input class="staff-notes" aria-label="Notes" placeholder="Notes (e.g. left 14:00 for dentist, first aider)" data-k="notes" value="${esc(p.notes || '')}">
+      <p class="warn-text staff-induct"${noInduction(p.name) ? '' : ' hidden'}>⚠ No site induction recorded for ${esc(p.name || '')}</p>
     </li>`).join('');
     store();
   };
@@ -2399,6 +2503,7 @@ async function staffList(form, pid, type, record) {
     const k = e.target.dataset.k, row = e.target.closest('.staff-row');
     if (!k || !row) return;
     staff[row.dataset.i][k] = e.target.value;
+    if (k === 'name') { const w = row.querySelector('.staff-induct'); w.hidden = !noInduction(e.target.value); w.textContent = `⚠ No site induction recorded for ${e.target.value.trim()}`; }
     if (k === 'in' || k === 'out') { const h = staffHours(staff[row.dataset.i], val('breakMins')); row.querySelector('.staff-h').textContent = h ? `${Math.round(h * 4) / 4} h` : ''; }
     store();
   });
@@ -2505,7 +2610,7 @@ function surveyNoteHTML(type, def, record, cache, quiet = false, ctxIvn = '') {
       ${OWN_COLUMN[type] ? `Changes saved here update ${total === 1 ? 'that shape' : 'those shapes'} too.` : ''}
       <a class="survey-map" href="#/p/${record.projectId}/plan" data-survey-map>Show on the map ›</a></p>`;
   }
-  const name = `${def.label.toLowerCase()} ${def.prefix}${record.number}`;
+  const name = `${lowerLabel(def.label)} ${def.prefix}${record.number}`;
   const hidden = surveyHidden.has(record.id);
   const what = type === 'bulk'
     ? `No bulk finds point on the survey has context ${esc(record.context || '?')} with a finds type that covers ${esc((record.material || '?').toLowerCase())} yet.`
@@ -2517,7 +2622,7 @@ function surveyNoteHTML(type, def, record, cache, quiet = false, ctxIvn = '') {
       <p><strong>${icon('pin')} Not on the survey yet</strong></p>
       <p>${what} Usually that just means it hasn’t been surveyed yet, so nothing to worry about.</p>
       <p>If it has been surveyed, the number may have gone in a little differently on the survey (a slip of the finger happens to everyone). It’s worth a quick check with the surveyor.</p>
-      <p class="muted">Looked in: ${esc(m.layers.map(layerLabel).join(', '))}. Site plan on this phone updated ${esc(whenText(cache.fetched))}. If this ${esc(def.label.toLowerCase())} doesn’t need surveying, close this note.</p>
+      <p class="muted">Looked in: ${esc(m.layers.map(layerLabel).join(', '))}. Site plan on this phone updated ${esc(whenText(cache.fetched))}. If this ${esc(lowerLabel(def.label))} doesn’t need surveying, close this note.</p>
     </div>`;
 }
 

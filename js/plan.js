@@ -5,14 +5,16 @@
 import { db } from './db.js';
 import { icon } from './icons.js';
 import { TYPES, recName, bulkMaterialFor, findGroup } from './schema.js';
-import { wgs84ToBNG } from './osgb.js';
+import { wgs84ToBNG, toGridRef } from './osgb.js';
 import * as sync from './sync.js';
 import * as walk from './walk.js';
-import { basemapOn, setBasemap, basemapSVG, drawBasemapOnCanvas, ATTRIBUTION, COPYRIGHT_URL } from './basemap.js';
+import { bngToWgs84, basemapOn, setBasemap, basemapSVG, drawBasemapOnCanvas, ATTRIBUTION, COPYRIGHT_URL } from './basemap.js';
 import { shapeFields, recordNo, bulkRecordKeys, bulkShapeKey } from './shape-fields.js';
 import { symbolFor, drawSymbol, styleColour, mainColour, evalLabel, drawLabel } from './qgis-style.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// "Small find" → "small find", but acronyms stay as they are ("RAMS")
+const lowerLabel = (s) => String(s || '').replace(/\b[A-Z][a-z]+\b/g, (w) => w.toLowerCase());
 
 // How each QGIS layer looks. Layers not listed get a colour from PALETTE.
 // label: the chip name; tag: the column shown next to each feature when zoomed in
@@ -36,6 +38,7 @@ const LOOK = {
   fieldwalking_areas:            { label: 'Fieldwalking areas', colour: '#23693c', outline: true, tag: 'area_no' },
   borehole_transects:            { label: 'Borehole transects', colour: '#1e40af', tag: 'transect_no' },
   boreholes:                     { label: 'Boreholes', colour: '#111827', tag: 'borehole_no', small: true },
+  buried_services:               { label: 'Buried services', colour: '#dc2626', tag: 'service_type', tagZoom: 3 },
 };
 const PALETTE = ['#4f46e5', '#db2777', '#059669', '#d97706', '#0284c7', '#7c3aed'];
 const ORDER = Object.keys(LOOK);
@@ -44,6 +47,7 @@ const ORDER = Object.keys(LOOK);
 const POINT_LAYERS_STD = [
   ['context', '#2f4f3a'], ['intervention', '#c2410c'],
   ['find', '#0e7490'], ['sample', '#a16207'], ['fieldwalk', '#7a3e9d'], ['detect', '#b45309'],
+  ['hazard', '#f59e0b', 'warn'],
 ];
 
 // Colourblind mode (More → Colour vision): Okabe–Ito colours, which stay apart for
@@ -59,11 +63,13 @@ const CVD_LOOK = {
   enviro_samples: { colour: OI.green, shape: 'diamond' }, ground_control_points: { colour: OI.red, shape: 'plus' },
   fieldwalking_areas: { colour: OI.black, dash: '6 3' },
   borehole_transects: { colour: OI.blue, dash: '8 3' }, boreholes: { colour: OI.black, shape: 'plus' },
+  buried_services: { colour: OI.red, dash: '10 3 2 3' },
 };
 const CVD_PALETTE = [OI.sky, OI.pink, OI.green, OI.orange, OI.blue, OI.red];
 const POINT_LAYERS_CVD = [
   ['context', OI.green, 'circle'], ['intervention', OI.red, 'triangle'],
   ['find', OI.blue, 'diamond'], ['sample', OI.orange, 'plus'], ['fieldwalk', OI.pink, 'square'], ['detect', OI.orange, 'diamond'],
+  ['hazard', OI.yellow, 'warn'],
 ];
 // Fieldwalking and metal detecting finds: coloured and shaped by find-type group (as in the QGIS style), with a GPS accuracy ring
 const FW_SHAPE = { triangle: 'triangle', circle: 'circle', square: 'square', diamond: 'diamond', pentagon: 'circle', star: 'diamond', hexagon: 'square', cross_fill: 'plus' };
@@ -79,6 +85,10 @@ function marker(shape, x, y, r, attrs) {
     case 'diamond': return `<path d="M${f(x)} ${f(y - r * 1.2)}L${f(x + r * 1.2)} ${f(y)}L${f(x)} ${f(y + r * 1.2)}L${f(x - r * 1.2)} ${f(y)}Z" ${attrs}/>`;
     case 'plus': { const a = r * 1.15, b = r * .42;
       return `<path d="M${f(x - b)} ${f(y - a)}H${f(x + b)}V${f(y - b)}H${f(x + a)}V${f(y + b)}H${f(x + b)}V${f(y + a)}H${f(x - b)}V${f(y + b)}H${f(x - a)}V${f(y - b)}H${f(x - b)}Z" ${attrs}/>`; }
+    case 'warn': { // hazard: a warning triangle with "!"
+      const a = r * 1.45;
+      return `<g ${attrs}><path d="M${f(x)} ${f(y - a)}L${f(x + a * 1.05)} ${f(y + a * .75)}L${f(x - a * 1.05)} ${f(y + a * .75)}Z" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/>`
+        + `<path d="M${f(x)} ${f(y - a * .45)}V${f(y + a * .2)}M${f(x)} ${f(y + a * .42)}v.1" stroke="#111" stroke-width="${f(Math.max(1.6, r * .32))}" stroke-linecap="round" fill="none"/></g>`; }
     default: return `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" ${attrs}/>`;
   }
 }
@@ -205,7 +215,9 @@ export async function renderPlan($el, ctx) {
   const state = {
     layers: [],
     // App records with their own GPS point (fieldwalking and metal detecting finds); everything else is positioned by the QGIS / QField layers
-    points: records.filter((r) => !r.deleted && Number.isFinite(r.location?.easting) && Number.isFinite(r.location?.northing) && (r.type === 'fieldwalk' || r.type === 'detect')),
+    // and hazards (health and safety), so everyone can see them; removed hazards are left off
+    points: records.filter((r) => !r.deleted && Number.isFinite(r.location?.easting) && Number.isFinite(r.location?.northing)
+      && (r.type === 'fieldwalk' || r.type === 'detect' || (r.type === 'hazard' && r.status !== 'Removed'))),
     // Walked routes (fieldwalking): everyone's, drawn as strips the look width each side
     walks: records.filter((r) => !r.deleted && r.type === 'walk' && r.track?.segs?.some((sg) => sg.length > 1)),
     show: { ...Object.fromEntries(POINT_LAYERS.map(([t]) => ['rec:' + t, t !== 'photo'])), 'rec:walk': true },
@@ -269,6 +281,7 @@ export async function renderPlan($el, ctx) {
         <button type="button" class="fab" id="plan-out" aria-label="Zoom out">－</button>
         <button type="button" class="fab" id="plan-me" aria-label="Where am I?" title="Where am I?">◎</button>
         <button type="button" class="fab" id="plan-fit" aria-label="Fit all" title="Fit all">⤢</button>
+        <button type="button" class="fab plan-hazard" id="plan-hazard" aria-label="Add a hazard here" title="Add a hazard here" ${ctx.href && TYPES.hazard ? '' : 'hidden'}>⚠</button>
         <button type="button" class="fab" id="plan-label" aria-label="Add a context label" title="Add a context label" ${ctx.cloud ? '' : 'hidden'}><svg class="tag-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1.6"/></svg></button>
       </div>
       ${ctx.snapFor ? `<div class="plan-banner snap" id="plan-snapbar"><span>Move the map to what you want, then add it to <strong>${esc(ctx.snapFor)}</strong></span><span class="snap-btns"><button type="button" class="btn small" id="plan-snapbar-x">Cancel</button><button type="button" class="btn primary" id="plan-snapbar-go">${icon('camera')} Add this view</button></span></div>` : ''}
@@ -504,7 +517,7 @@ export async function renderPlan($el, ctx) {
           if (acc > 4) dots += `<circle class="acc-ring" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${acc.toFixed(1)}" stroke="${c}"/>`;
           dots += marker(FW_SHAPE[g?.shape] || 'circle', sx, sy, isSel ? 8 : 6, `class="pt rec${isSel ? ' sel' : ''}" fill="${c}"`);
         } else dots += marker(shape, sx, sy, isSel ? 8 : 6, `class="pt rec${isSel ? ' sel' : ''}" fill="${colour}"`);
-        if (k > 6) labels += `<text class="pt-label" x="${(sx + 9).toFixed(1)}" y="${(sy + 4).toFixed(1)}">${esc(TYPES[t].prefix + r.number)}</text>`;
+        if (k > 6 || (t === 'hazard' && k > 1.5)) labels += `<text class="pt-label" x="${(sx + 11).toFixed(1)}" y="${(sy + 4).toFixed(1)}">${esc(TYPES[t].noNumber ? recName(t, r) : TYPES[t].prefix + r.number)}</text>`;
       }
     }
 
@@ -602,8 +615,8 @@ export async function renderPlan($el, ctx) {
       const r = records.find((x) => x.id === s.id) || state.walks.find((x) => x.id === s.id);
       if (!r) { $info.innerHTML = ''; return; }
       const d = TYPES[r.type];
-      $info.innerHTML = `<div class="panel plan-card"><h3>${esc(d.label)} ${esc(r.type === 'walk' ? r.number : d.prefix + r.number)}</h3>
-        <p>${esc(r.type === 'walk' ? d.summary({ ...r, track: liveTrack(r) }) : d.summary(r) || '—')}</p><a class="btn small" href="${ctx.href(r.type, r.id)}">Open ${esc(d.label.toLowerCase())}</a></div>`;
+      $info.innerHTML = `<div class="panel plan-card"><h3>${r.type === 'hazard' ? `⚠ ${esc(recName(r.type, r))}` : `${esc(d.label)} ${esc(r.type === 'walk' ? r.number : d.prefix + r.number)}`}</h3>
+        <p>${esc(r.type === 'walk' ? d.summary({ ...r, track: liveTrack(r) }) : d.summary(r) || '—')}</p><a class="btn small" href="${ctx.href(r.type, r.id)}">Open ${esc(lowerLabel(d.label))}</a></div>`;
       return;
     }
     const layer = state.layers.find((l) => l.name === s.layer);
@@ -641,7 +654,7 @@ export async function renderPlan($el, ctx) {
         links.push(`<button type="button" class="btn small" id="plan-create-bulk">＋ Create bulk find</button>`);
       }
     }
-    for (const [key, type] of missing) links.push(`<button type="button" class="btn small" data-create="${esc(key)}">＋ Create ${esc(TYPES[type].label.toLowerCase())} ${esc(TYPES[type].prefix + recordNo(type, val(p, key)))}</button>`);
+    for (const [key, type] of missing) links.push(`<button type="button" class="btn small" data-create="${esc(key)}">＋ Create ${esc(lowerLabel(TYPES[type].label))} ${esc(TYPES[type].prefix + recordNo(type, val(p, key)))}</button>`);
     const title = isSlot ? (n ? `Slot · intervention ${esc(n)}` : 'Slot (no intervention number)')
       : `${esc(layer.label)}${layer.tag && val(p, layer.tag) ? ' · ' + esc(val(p, layer.tag)) : ''}`;
 
@@ -767,7 +780,7 @@ export async function renderPlan($el, ctx) {
   function startPlacing(mode) {
     state.placing = mode;
     state.pending = null;
-    document.getElementById('plan-banner-msg').textContent = mode.kind === 'move' ? 'Tap the new spot' : 'Tap where the label goes';
+    document.getElementById('plan-banner-msg').textContent = mode.kind === 'move' ? 'Tap the new spot' : mode.kind === 'hazard' ? 'Tap where the hazard is' : 'Tap where the label goes';
     $banner.hidden = false;
     $plan.classList.add('placing');
     state.selected = null; state.editing = false; showInfo(); // the card would cover the map
@@ -779,6 +792,7 @@ export async function renderPlan($el, ctx) {
   }
   document.getElementById('plan-banner-x').onclick = () => { stopPlacing(); state.pending = null; draw(); showInfo(); };
   document.getElementById('plan-label').onclick = () => (state.placing ? (stopPlacing(), draw()) : startPlacing({ kind: 'add' }));
+  document.getElementById('plan-hazard').onclick = () => (state.placing ? (stopPlacing(), draw()) : startPlacing({ kind: 'hazard' }));
 
   // The phone's copy of the layers changed: redraw and select the label (if any)
   async function reloadLabels(fid) {
@@ -794,6 +808,16 @@ export async function renderPlan($el, ctx) {
   async function placeAt([x, y]) {
     const mode = state.placing;
     stopPlacing();
+    if (mode.kind === 'hazard') { // a new hazard record at the spot tapped (the form opens filled in)
+      const [lat, lon] = bngToWgs84(x, y);
+      const loc = { easting: Math.round(x * 100) / 100, northing: Math.round(y * 100) / 100, lat, lon, gridRef: toGridRef(x, y), accuracy: null, at: new Date().toISOString(), placed: true };
+      try {
+        sessionStorage.setItem('fw:prefill', JSON.stringify({ type: 'hazard', fields: { location: loc, status: 'Active' } }));
+        sessionStorage.setItem('fw:back', window.location.hash);
+      } catch {}
+      window.location.hash = ctx.href('hazard', 'new');
+      return;
+    }
     if (mode.kind === 'move') {
       try {
         const saved = await sync.contextLabel(project, 'move', { fid: mode.fid, x, y });
@@ -948,14 +972,14 @@ export async function renderPlan($el, ctx) {
           if (!(key in changes) || !bare(val(saved, key)) || findRecord(type, val(saved, key))) continue;
           const rec = await ctx.createRecord(type, recordNo(type, val(saved, key)), saved, `${layer.label} ${featureName(layer, f)}`);
           madeIds.add(rec.id);
-          made.push(`${TYPES[type].label.toLowerCase()} ${TYPES[type].prefix}${rec.number}`);
+          made.push(`${lowerLabel(TYPES[type].label)} ${TYPES[type].prefix}${rec.number}`);
         }
         // Records this shape already points at: copy the edited values across
         const updated = [];
         for (const [key, type] of LINKS) {
           const rec = findRecord(type, val(saved, key));
           if (!rec || madeIds.has(rec.id)) continue;
-          if (await ctx.updateRecord(rec, shapeFields(type, saved, Object.keys(changes)))) updated.push(`${TYPES[type].label.toLowerCase()} ${TYPES[type].prefix}${rec.number}`);
+          if (await ctx.updateRecord(rec, shapeFields(type, saved, Object.keys(changes)))) updated.push(`${lowerLabel(TYPES[type].label)} ${TYPES[type].prefix}${rec.number}`);
         }
         f.sym = symbolFor(layer.style, saved); // a changed category may change its look
         state.editing = false;
