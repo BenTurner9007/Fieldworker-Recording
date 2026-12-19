@@ -13,8 +13,8 @@
 --
 -- To remove: drop view public.fw_test_pit_layers, public.fw_test_pits.
 
-drop view if exists public.fw_test_pit_layers;
 drop view if exists public.fw_test_pits;
+drop view if exists public.fw_test_pit_layers;
 
 create view public.fw_test_pit_layers with (security_invoker = true) as
 select
@@ -62,6 +62,7 @@ select
   nullif(r.data ->> 'length', '')::numeric as length_m,
   nullif(r.data ->> 'width', '')::numeric as width_m,
   nullif(r.data ->> 'orientation', '') as orientation,
+  nullif(r.data ->> 'groundLevel', '')::numeric as ground_level_m_od,
   coalesce(nullif(r.data ->> 'finalDepth', '')::numeric, l.deepest) as depth_cm,
   l.natural_at_cm,
   nullif(r.data ->> 'stopped', '') as stopped,

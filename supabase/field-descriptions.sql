@@ -400,6 +400,7 @@ declare
     ('test_pit_id', 'Unique ID of the test pit record in the app.'),
     ('width_m', 'Width in metres.'),
     ('fw_test_pits.depth_cm', 'How deep it was dug, in cm below the ground surface.'),
+    ('fw_test_pits.ground_level_m_od', 'Ground level at the pit (m OD), as typed on the pit sheet from the surveyor or a level. Used to draw the sections between pits in m OD.'),
     ('natural_at_cm', 'Depth (cm below ground) of the top of the first layer logged as Natural. Empty if the natural was not reached.'),
     ('fw_test_pits.stopped', 'Why digging stopped: natural reached, depth limit, obstruction, archaeology left in situ, water, out of time.'),
     ('fw_test_pits.sieving', 'Whether the spoil was sieved: all, part or hand-sorted only.'),
