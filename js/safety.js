@@ -1,6 +1,6 @@
 // OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 // Health and safety: the lists and rules behind the H&S records (incidents and near misses, toolbox
-// talks and inductions, RAMS sign-off, plant checks, safety equipment, hazards), the daily safety
+// talks and inductions, dynamic risk assessments, plant checks, safety equipment, hazards), the daily safety
 // check on the staff log and the permit to dig on a trench, and the H&S summary for a project.
 // The record types themselves are in js/schema.js. Nothing here is legal advice: the RIDDOR prompts
 // follow HSE's guidance (hse.gov.uk/riddor) as a reminder, and the company's own procedures come first.
@@ -43,6 +43,23 @@ export const DAILY_CHECKS = [
   ['chkWeather', 'Weather checked (heat, cold, lightning, high wind)'],
   ['chkPPE', 'Everyone has their PPE (boots, hi-vis, gloves, hard hat where needed)'],
 ];
+
+// Dynamic risk assessment: done at the point of work, before a task starts or when things change.
+// The RAMS themselves are written and signed outside the app; this records the check on the day.
+export const DRA_REASONS = ['Start of the day', 'Starting a new task', 'Conditions changed (weather, ground, people)', 'New plant or people on site', 'After an incident or near miss'];
+export const DRA_TASKS = ['Machine stripping or trenching', 'Hand excavation', 'Excavation over 1.2 m deep', 'Working near plant', 'Spoil heaps and backfilling',
+  'Sampling and finds processing', 'Survey', 'Metal detecting or fieldwalking', 'Borehole or auger survey', 'Human remains', 'Setting up or clearing site', 'Other (describe)'];
+export const DRA_HAZARDS = ['Falls into excavations', 'Collapse of excavation sides', 'Plant and vehicles moving', 'Buried services', 'Overhead power lines',
+  'Spoil heaps', 'Water in the excavation or flooding', 'Weather (heat, cold, lightning, wind)', 'Slips, trips and uneven ground', 'Manual handling',
+  'Hand tools', 'Contaminated ground', 'Unexploded ordnance (UXO)', 'Animals, ticks or Weil’s disease', 'Members of the public on or near site', 'Livestock'];
+export const DRA_CONTROLS = ['Barriers and signs at edges', 'Sides stepped or battered', 'Shoring or trench box', 'Spoil set back at least 1 m',
+  'Exclusion zone around plant', 'Banksman / plant marshal named', 'Cable avoidance scan (CAT and Genny) done', 'Permit to dig in place',
+  'Ladder or steps for access', 'Pumping or drainage', 'Water, shade and breaks', 'Gloves and hand washing', 'PPE checked',
+  'Area fenced from the public', 'Toolbox talk given', 'Work stopped until made safe'];
+export const RISK = ['Low', 'Medium', 'High'];
+export const DRA_DECISIONS = ['Safe to proceed', 'Proceed with the extra controls', 'Stop: tell the supervisor'];
+/** A dynamic risk assessment that stopped work and has not yet been made safe to restart */
+export const draStopped = (r) => r.decision === 'Stop: tell the supervisor' && !String(r.restart || '').trim();
 
 // Plant pre-use check: [field, item]
 export const PLANT_CHECKS = [
@@ -104,16 +121,6 @@ let PEOPLE = [];
 export const setPeople = (names) => { PEOPLE = [...new Set(names.map((s) => String(s || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)); };
 export const peopleOptions = () => PEOPLE;
 
-/** RAMS sign-off: who has signed the current version, and who signed only an older one */
-export function signoffState(r) {
-  const sigs = Array.isArray(r.signatures) ? r.signatures : [];
-  const v = String(r.version || '').trim();
-  const cur = sigs.filter((s) => String(s.version || '').trim() === v);
-  const curNames = new Set(cur.map((s) => keyName(s.name)));
-  const older = [...new Set(sigs.filter((s) => !curNames.has(keyName(s.name))).map((s) => s.name))];
-  return { cur, older, version: v };
-}
-
 /** Answers that are "No" on a Yes / No / N/A checklist */
 export const noes = (r, list) => list.filter(([k]) => r?.[k] === 'No');
 export const answered = (r, list) => list.filter(([k]) => r?.[k]).length;
@@ -144,7 +151,7 @@ export function safetyFigures(records) {
     afr: hours > 0 ? (reportable.length * 100000) / hours : null,
     checkDays: checks.length, checkNoes: checks.filter((s) => noes(s, DAILY_CHECKS).length).length,
     talks: of('briefing').filter((r) => !/induction/i.test(r.kind || '')).length, inductions: inductedNames(live).size,
-    rams: of('rams').length, ramsSigned: of('rams').reduce((n, r) => n + signoffState(r).cur.length, 0),
+    dras: of('dra').length, draStops: of('dra').filter(draStopped).length,
     plantChecks: of('plantcheck').length, plantUnsafe: of('plantcheck').filter((r) => r.safe && r.safe !== 'Safe to use').length,
     equipOver: of('equipment').filter((r) => equipmentDue(r).level === 'over').length,
     equipSoon: of('equipment').filter((r) => equipmentDue(r).level === 'soon').length,
@@ -164,6 +171,7 @@ export function safetySummaryHTML(records, { href = () => null, staffHidden = fa
     f.openIncidents && `${f.openIncidents} incident${f.openIncidents === 1 ? '' : 's'} not closed yet`,
     f.equipOver && `${f.equipOver} equipment check${f.equipOver === 1 ? '' : 's'} overdue`,
     f.equipSoon && `${f.equipSoon} equipment check${f.equipSoon === 1 ? '' : 's'} due within 30 days`,
+    f.draStops && `${f.draStops} risk assessment${f.draStops === 1 ? '' : 's'} stopped work and not yet made safe to restart`,
     f.plantUnsafe && `${f.plantUnsafe} plant check${f.plantUnsafe === 1 ? '' : 's'} found a machine not safe to use`,
     f.permitsMissing && `${f.permitsMissing} trench${f.permitsMissing === 1 ? '' : 'es'} without a CAT scan and permit to dig recorded`,
   ].filter(Boolean);
@@ -178,7 +186,7 @@ export function safetySummaryHTML(records, { href = () => null, staffHidden = fa
       ${fig(f.talks, `toolbox talk${f.talks === 1 ? '' : 's'}`, 'briefing')}
       ${staffHidden ? '' : fig(`${f.checkDays}`, `daily safety check${f.checkDays === 1 ? '' : 's'}${f.checkNoes ? ` (${f.checkNoes} with a No)` : ''}`, 'staff', f.checkNoes > 0)}
       ${fig(f.plantChecks, `plant check${f.plantChecks === 1 ? '' : 's'}`, 'plantcheck', f.plantUnsafe > 0)}
-      ${fig(f.ramsSigned, `RAMS signature${f.ramsSigned === 1 ? '' : 's'} (current versions)`, 'rams')}
+      ${fig(f.dras, `dynamic risk assessment${f.dras === 1 ? '' : 's'}`, 'dra', f.draStops > 0)}
       ${fig(f.hazards, `active hazard${f.hazards === 1 ? '' : 's'}`, 'hazard', f.hazards > 0)}
     </div>
     ${todo.length ? `<ul class="hs-todo">${todo.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '<p class="muted small">Nothing outstanding.</p>'}

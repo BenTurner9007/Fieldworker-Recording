@@ -13,7 +13,7 @@ import { shapeFields, recordNo, bulkRecordKeys, bulkShapeKey } from './shape-fie
 import { symbolFor, drawSymbol, styleColour, mainColour, evalLabel, drawLabel } from './qgis-style.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-// "Small find" → "small find", but acronyms stay as they are ("RAMS")
+// "Small find" → "small find", but acronyms stay as they are ("CAT", "PPE")
 const lowerLabel = (s) => String(s || '').replace(/\b[A-Z][a-z]+\b/g, (w) => w.toLowerCase());
 
 // How each QGIS layer looks. Layers not listed get a colour from PALETTE.

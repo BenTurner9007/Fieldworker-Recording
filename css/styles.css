@@ -916,11 +916,6 @@ details.sect, .form fieldset.panel { scroll-margin-top: calc(118px + env(safe-ar
 .pdf-tile { width: 110px; height: 110px; border: 1px solid var(--line); border-radius: 8px; background: var(--bad-bg); color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; padding: .4rem; cursor: pointer; font: inherit; }
 .pdf-tile b { font-size: 1.2rem; color: var(--danger); }
 .pdf-tile span { font-size: .72rem; overflow-wrap: anywhere; max-height: 3.2em; overflow: hidden; text-align: center; }
-.signoff-field .so-list { list-style: none; margin: .4rem 0; padding: 0; }
-.signoff-field .so-list li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; border-bottom: 1px solid var(--line); padding: .2rem 0; }
-.signoff-field .so-list li.old { color: var(--muted); text-decoration: line-through; text-decoration-thickness: 1px; }
-.signoff-field .so-add { align-items: stretch; }
-.signoff-field .so-name { flex: 1 1 12rem; width: auto; }
 .staff-induct { margin: .3rem 0 0; }
 .plan-hazard { font-size: 1.3rem; color: #111; background: #fbbf24; }
 

@@ -23,7 +23,8 @@ import { parseInclusions, parseMunsell, OBSERVATIONS, observationsFor } from './
 import { LISTS } from './fish-vocab.js';
 import { METHODS as BH_METHODS, TERMINATIONS as BH_TERMINATIONS, logIssues, logSummary } from './boreholes.js';
 import { YES_NO, INCIDENT_KINDS, TREATMENT, TIME_OFF, RIDDOR, riddorReportable, riddorDeadline, DAILY_CHECKS, PLANT_CHECKS, TALK_TOPICS,
-  EQUIPMENT_KINDS, HAZARDS, equipmentDue, attendeesOf, peopleOptions, signoffState, noes, daysUntil } from './safety.js';
+  EQUIPMENT_KINDS, HAZARDS, equipmentDue, attendeesOf, peopleOptions, noes, daysUntil,
+  DRA_REASONS, DRA_TASKS, DRA_HAZARDS, DRA_CONTROLS, DRA_DECISIONS, RISK, draStopped } from './safety.js';
 
 export const CONTEXT_TYPES = ['Cut', 'Fill', 'Layer', 'Deposit', 'Masonry', 'Timber', 'Skeleton', 'Other'];
 
@@ -775,34 +776,56 @@ export const TYPES = {
     ],
   },
 
-  // Risk assessments and method statements: the current version and who has read and signed it
-  rams: {
-    label: 'RAMS',
-    plural: 'RAMS & sign-off',
-    view: 'fw_rams',
+  // Dynamic risk assessment: the check at the point of work, before a task starts or when things
+  // change (the RAMS are written and signed outside the app). Stop, look, assess, control, proceed.
+  dra: {
+    label: 'Dynamic risk assessment',
+    plural: 'Dynamic risk assessments',
+    view: 'fw_risk_assessments',
     group: 'safety',
     prefix: '',
     startNumber: 1,
     noNumber: true,
     blockSize: 0,
-    docs: true, // a PDF of the RAMS can be attached (kept with the photos)
     hasImages: true,
-    imagesLabel: 'The RAMS document (PDF or photos)',
-    name: (r) => `${r.title || 'RAMS'}${r.version ? ` v${r.version}` : ''}`,
-    sort: (a, b) => String(b.issued || '').localeCompare(String(a.issued || '')),
-    summary: (r) => { const s = signoffState(r); return [r.issued && `issued ${niceDate(r.issued)}`, `${s.cur.length} signed`, s.older.length && `${s.older.length} to re-sign`].filter(Boolean).join(' — '); },
+    imagesLabel: 'Photos (the work area, the hazard, the controls in place)',
+    intro: 'Stop, look, assess, control, proceed. Do this before a task starts, and again when anything changes. It sits alongside the RAMS, not in place of them.',
+    name: (r) => `${r.task === 'Other (describe)' ? r.taskOther || 'Task' : r.task || 'Risk assessment'}${r.area ? ` · ${r.area}` : ''} · ${niceDate(r.date)}`,
+    sort: (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.time || '').localeCompare(String(a.time || '')),
+    summary: (r) => [draStopped(r) ? '⚠ Work stopped' : r.decision, r.riskAfter && `${r.riskAfter} risk after controls`, r.recorder].filter(Boolean).join(' — '),
     check: (r) => [
-      [!r.version, 'No version number: sign-off is by version', 'version', 'version'],
-      [!signoffState(r).cur.length, 'No one has signed this version yet', 'sign-off', 'signatures'],
-      [signoffState(r).older.length > 0, `Signed an older version only: ${signoffState(r).older.join(', ')}`, 're-sign', 'signatures'],
+      [!(r.hazards || []).length && !String(r.hazardsOther || '').trim(), 'No hazards recorded', 'hazards', 'hazards'],
+      [!(r.controls || []).length && !String(r.controlsOther || '').trim(), 'No controls recorded', 'controls', 'controls'],
+      [!r.riskAfter, 'No risk rating after the controls', 'risk after', 'riskAfter'],
+      [!r.decision, 'No decision: proceed or stop', 'decision', 'decision'],
+      [r.riskAfter === 'High' && r.decision && r.decision !== 'Stop: tell the supervisor', 'Still high risk after the controls: stop and tell the supervisor', 'high risk', 'decision'],
+      [r.decision === 'Stop: tell the supervisor' && !r.supervisorTold, 'Work stopped: not recorded which supervisor was told', 'supervisor told', 'supervisorTold'],
+      [draStopped(r), 'Work stopped: record how it was made safe before restarting', 'restart', 'restart'],
+      [!(r.briefed || []).length && !String(r.briefedOther || '').trim(), 'Not recorded who was told about it', 'who was told', 'briefed'],
     ].filter(([when]) => when).map(([, text, short, key]) => ({ text, short, key })),
     fields: [
-      { key: 'title', label: 'Title', type: 'text', required: true, wide: true, hint: 'e.g. RAMS: evaluation trenching, Land off Mill Lane' },
-      { key: 'version', label: 'Version', type: 'text', required: true, hint: 'e.g. 2' },
-      { key: 'issued', label: 'Issued', type: 'date' },
-      { key: 'issuedBy', label: 'Issued by', type: 'text' },
-      { key: 'keyPoints', label: 'Key points', type: 'textarea', wide: true, rows: 6, hint: 'The main hazards and controls everyone must know' },
-      { key: 'signatures', label: 'Read and signed', type: 'signoff', wide: true },
+      { key: 'date', label: 'Date', type: 'date', required: true },
+      { key: 'time', label: 'Time', type: 'time' },
+      { key: 'recorder', label: 'Assessed by', type: 'text', required: true },
+      { key: 'reason', label: 'Why now', type: 'select', options: DRA_REASONS, wide: true },
+      { key: 'task', label: 'Task', type: 'select', required: true, options: DRA_TASKS, wide: true },
+      { key: 'taskOther', label: 'Task (describe)', type: 'text', wide: true, showIf: (r) => r.task === 'Other (describe)' },
+      { key: 'area', label: 'Where on site', type: 'text', hint: 'e.g. Tr 4; north end of Area A' },
+      { key: 'location', label: 'Position (GPS)', type: 'gps', hint: 'Optional' },
+      { key: 'conditions', label: 'Conditions now', type: 'text', wide: true, hint: 'e.g. heavy rain overnight, sides wet; 28 °C' },
+      { key: 'hazards', label: 'Hazards here', type: 'tags', options: DRA_HAZARDS, wide: true, section: 'Hazards' },
+      { key: 'hazardsOther', label: 'Other hazards', type: 'textarea', wide: true, rows: 2 },
+      { key: 'riskBefore', label: 'Risk before controls', type: 'select', options: RISK },
+      { key: 'controls', label: 'Controls in place', type: 'tags', options: DRA_CONTROLS, wide: true, section: 'Controls' },
+      { key: 'controlsOther', label: 'Other controls', type: 'textarea', wide: true, rows: 2 },
+      { key: 'riskAfter', label: 'Risk after controls', type: 'select', options: RISK, required: true },
+      { key: 'decision', label: 'Decision', type: 'select', options: DRA_DECISIONS, required: true, wide: true, section: 'Decision',
+        hint: 'High risk after the controls: stop and tell the supervisor' },
+      { key: 'supervisorTold', label: 'Supervisor told', type: 'text', showIf: (r) => r.decision === 'Stop: tell the supervisor' },
+      { key: 'restart', label: 'Made safe to restart: how, and by whom', type: 'textarea', wide: true, showIf: (r) => r.decision === 'Stop: tell the supervisor' },
+      { key: 'briefed', label: 'Who was told', type: 'tags', wide: true, optionsFor: () => peopleOptions(), hint: 'Tick the names of the people doing the task' },
+      { key: 'briefedOther', label: 'Others told (one per line)', type: 'textarea', wide: true, rows: 2 },
+      { key: 'review', label: 'Look again', type: 'select', options: ['When conditions change', 'After the break', 'Before the next task', 'End of the day'], wide: true },
     ],
   },
 

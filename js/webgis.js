@@ -24,7 +24,7 @@ import { numericSort } from './db.js';
 import { openResearch } from './research-ui.js';
 import { openColours } from './colours-ui.js';
 import * as bh from './boreholes.js';
-import { safetySummaryHTML, signoffState } from './safety.js';
+import { safetySummaryHTML } from './safety.js';
 import * as pg from './progress.js';
 
 const CFG = window.FIELDWORKER_CONFIG || {};
@@ -32,7 +32,7 @@ const BUCKET = 'fieldwork-photos';
 const $ = (id) => document.getElementById(id);
 const jsonOf = (el) => { try { return JSON.parse(el?.value || '[]'); } catch { return []; } };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-// "Small find" → "small find", but acronyms stay as they are ("RAMS")
+// "Small find" → "small find", but acronyms stay as they are ("CAT", "PPE")
 const lowerLabel = (s) => String(s || '').replace(/\b[A-Z][a-z]+\b/g, (w) => w.toLowerCase());
 const bare = (v) => String(v ?? '').trim().replace(/^[[(]\s*|\s*[\])]$/g, '').replace(/^[A-Za-z]+\s*/, '').toLowerCase();
 const isEmpty = (v) => v == null || v === '' || v === false || (Array.isArray(v) && !v.length);
@@ -1042,12 +1042,6 @@ function display(f, v, r) {
       return `<table class="mini bh-table"><tr><th>Sample</th><th>Top (m)</th><th>Base (m)</th><th>Type</th><th>Notes</th></tr>${xs
         .map((x) => `<tr><td>S${esc(x.no)}</td><td>${m(x.top)}</td><td>${m(x.base)}</td><td>${esc(x.type)}</td><td>${esc(x.notes)}</td></tr>`).join('')}</table>`;
     }
-    case 'signoff': { // RAMS: who signed which version
-      const xs = Array.isArray(v) ? v : [];
-      if (!xs.length) return '';
-      const st = signoffState({ signatures: xs, version: r?.version });
-      return `<table class="mini"><tr><th>Name</th><th>Version</th><th>Signed</th></tr>${xs.map((g) => `<tr${String(g.version || '').trim() === st.version ? '' : ' class="muted"'}><td>${esc(g.name)}</td><td>v${esc(g.version)}</td><td>${esc(whenText(g.at))}</td></tr>`).join('')}</table>${st.older.length ? `<p class="warn-text">To sign version ${esc(st.version)} again: ${esc(st.older.join(', '))}</p>` : ''}`;
-    }
     case 'staff': return `<table class="mini"><tr><th>Name</th><th>Role</th><th>In</th><th>Out</th></tr>${(v || []).filter((p) => p.name)
       .map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.role)}</td><td>${esc(p.in)}</td><td>${esc(p.out)}</td></tr>`).join('')}</table>`;
     default: break;
@@ -1308,7 +1302,7 @@ function inputFor(f, v, rec = {}) {
     default: return `<input ${common} value="${esc(v ?? '')}"${list}>`;
   }
 }
-const READ_ONLY = new Set(['gps', 'sketch', 'staff', 'track', 'signoff']);
+const READ_ONLY = new Set(['gps', 'sketch', 'staff', 'track']);
 
 /**
  * The edit form. opts.draft: start from these values instead of the record's (after a clash,

@@ -29,7 +29,6 @@ export function valueText(f, v) {
     case 'checkbox': return 'Yes';
     case 'sketch': return v?.s?.length ? `drawn (${v.s.length} line${v.s.length === 1 ? '' : 's'})` : '';
     case 'staff': return (v || []).filter((p) => p.name).map((p) => `${p.name}${p.in || p.out ? ` ${p.in || '?'}–${p.out || '?'}` : ''}`).join('; ');
-    case 'signoff': return (v || []).map((g) => `${g.name} v${g.version}`).join('; ');
     default: break;
   }
   if (Array.isArray(v)) return clip(v.map((x) => (typeof x === 'object' ? JSON.stringify(x) : String(x))).join('; '));

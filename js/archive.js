@@ -13,7 +13,7 @@ import { SCHEMES, listFor, conceptFor } from './fish-terms.js';
 import { parseInclusions, parseMunsell, periodRange, OBSERVATIONS, INCL_FREQ, INCL_SIZE, INCL_SHAPE, INCL_STUFF } from './research.js';
 
 // Left out of the pack: personal or day-to-day admin (staff hours, the site diary, notebook).
-export const ARCHIVE_SKIP = ['staff', 'diary', 'note', 'incident', 'briefing', 'rams', 'plantcheck', 'equipment', 'hazard']; // team records: health and safety stays with the company
+export const ARCHIVE_SKIP = ['staff', 'diary', 'note', 'incident', 'briefing', 'dra', 'plantcheck', 'equipment', 'hazard']; // team records: health and safety stays with the company
 export const archiveTypes = (project, canSee = () => true) =>
   Object.keys(TYPES).filter((t) => !ARCHIVE_SKIP.includes(t) && canSee(t));
 

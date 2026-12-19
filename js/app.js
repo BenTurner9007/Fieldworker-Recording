@@ -24,7 +24,7 @@ import { startCombos } from './combo.js';
 import * as cforms from './custom-forms.js';
 import * as bh from './boreholes.js';
 import { matchPanel } from './unitmatch.js';
-import { safetySummaryHTML, inductedNames, isInducted, setPeople, signoffState } from './safety.js';
+import { safetySummaryHTML, inductedNames, isInducted, setPeople } from './safety.js';
 
 const { cloud } = sync;
 const $app = document.getElementById('app');
@@ -34,7 +34,7 @@ const $sync = document.getElementById('sync');
 
 // ---------- helpers ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-// "Small find" → "small find", but acronyms stay as they are ("RAMS")
+// "Small find" → "small find", but acronyms stay as they are ("CAT", "PPE")
 const lowerLabel = (s) => String(s || '').replace(/\b[A-Z][a-z]+\b/g, (w) => w.toLowerCase());
 const today = () => new Date().toISOString().slice(0, 10);
 const pref = {
@@ -118,15 +118,6 @@ function fieldHTML(f, value, record = {}) {
         </div>
         <ul class="staff-list" id="staff-list"></ul>
         <p class="staff-total" id="staff-total"></p></fieldset>`;
-    case 'signoff': // RAMS: who has read and signed which version (signoffField keeps it in step)
-      return `<fieldset class="field wide signoff-field" data-key="${f.key}"><legend>${esc(f.label)}</legend>
-        <input type="hidden" id="${id}" name="${f.key}" value="${esc(JSON.stringify(value || []))}">
-        <div class="so-status"></div>
-        <ul class="so-list"></ul>
-        <div class="row wrap so-add">
-          <input class="so-name" aria-label="Your name" placeholder="Your name" list="so-names" autocomplete="off">
-          <button type="button" class="btn primary so-sign">I have read this version</button>
-        </div></fieldset>`;
     case 'select': {
       const opts = (list) => list.map((o) => `<option${o === value ? ' selected' : ''}>${esc(o)}</option>`).join('');
       const sel = (cls = '') => `<select id="${id}" name="${f.key}"${cls}${req}${hint}><option value="">Choose…</option>${f.groups
@@ -238,7 +229,7 @@ function readForm(form, fields, target) {
   for (const f of fields) {
     const el = field(form, f.key);
     if (!el) continue;
-    if (f.type === 'staff' || f.type === 'boreholeLog' || f.type === 'boreholeSamples' || f.type === 'signoff') { try { target[f.key] = JSON.parse(el.value || '[]'); } catch { target[f.key] = []; } }
+    if (f.type === 'staff' || f.type === 'boreholeLog' || f.type === 'boreholeSamples') { try { target[f.key] = JSON.parse(el.value || '[]'); } catch { target[f.key] = []; } }
     else if (f.type === 'gps') { try { target[f.key] = el.value ? JSON.parse(el.value) : null; } catch { /* keep what was there */ } }
     else if (f.type === 'sketch') { try { target[f.key] = el.value ? JSON.parse(el.value) : null; } catch { /* keep what was there */ } }
     else if (f.type === 'tags') target[f.key] = [...form.querySelectorAll(`[name="${f.key}"]:checked`)].map((c) => c.value);
@@ -2059,7 +2050,6 @@ async function viewRecord(pid, type, rid) {
   };
 
   if (def.fields.some((f) => f.type === 'staff')) await staffList(form, pid, type, record);
-  if (def.fields.some((f) => f.type === 'signoff')) signoffField(form, def.fields.find((f) => f.type === 'signoff').key);
   if (def.fields.some((f) => f.type === 'boreholeLog')) {
     const others = await db.records(pid, type);
     bh.logEditor(form, {
@@ -2488,50 +2478,6 @@ async function linkedRecords(pid, type, record) {
  * form saves it like any other field. "Copy last attendance" brings in everyone
  * from the most recent earlier log (e.g. Friday's on a Monday).
  */
-// RAMS sign-off: each person taps "I have read this version" (name, version and time kept).
-// Changing the version number shows who signed only an older one and needs to sign again.
-function signoffField(form, key) {
-  const $in = field(form, key);
-  const box = $in.closest('.signoff-field');
-  let sigs = jsonOf($in);
-  const version = () => (field(form, 'version')?.value || '').trim();
-  const $name = box.querySelector('.so-name');
-  if (!$name.value) $name.value = cloud.member?.name || '';
-  let team = [];
-  try { team = JSON.parse(pref.get('teamNames', '[]')); } catch {}
-  box.insertAdjacentHTML('beforeend', `<datalist id="so-names">${team.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>`);
-  const when = (t) => { const d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); };
-  const draw = () => {
-    $in.value = JSON.stringify(sigs);
-    const st = signoffState({ signatures: sigs, version: version() });
-    box.querySelector('.so-sign').textContent = version() ? `I have read version ${version()}` : 'I have read this version';
-    box.querySelector('.so-status').innerHTML = `<p class="muted small">${st.cur.length} signed version ${esc(st.version || '(no version yet)')}.</p>${st.older.length
-      ? `<p class="warn-text">⚠ Signed an older version only, so need to read and sign again: ${esc(st.older.join(', '))}</p>` : ''}`;
-    box.querySelector('.so-list').innerHTML = [...sigs].map((g, i) => [g, i]).reverse().map(([g, i]) => `<li class="${String(g.version || '').trim() === st.version ? '' : 'old'}">
-      <span><strong>${esc(g.name)}</strong> · v${esc(g.version || '?')} · ${esc(when(g.at))}${g.by && g.by !== g.name ? ` <span class="muted">(${esc(g.by)})</span>` : ''}</span>
-      <button type="button" class="x" data-rm="${i}" aria-label="Remove ${esc(g.name)}’s signature">✕</button></li>`).join('');
-  };
-  box.querySelector('.so-sign').onclick = () => {
-    const name = $name.value.trim();
-    if (!name) { toast('Type your name first', 'err'); $name.focus(); return; }
-    if (!version()) { toast('Give the RAMS a version number first', 'err'); field(form, 'version')?.focus(); return; }
-    if (sigs.some((g) => g.name.trim().toLowerCase() === name.toLowerCase() && String(g.version).trim() === version())) return toast(`${name} has already signed version ${version()}`);
-    sigs.push({ name, version: version(), at: new Date().toISOString(), by: editor() });
-    $in.dispatchEvent(new Event('change', { bubbles: true }));
-    draw();
-    toast(`Signed: ${name}, version ${version()}. Save to keep it`);
-  };
-  box.querySelector('.so-list').onclick = async (e) => {
-    const b = e.target.closest('[data-rm]');
-    if (!b || !(await ask('Remove this signature?', { ok: 'Remove' }))) return;
-    sigs.splice(Number(b.dataset.rm), 1);
-    $in.dispatchEvent(new Event('change', { bubbles: true }));
-    draw();
-  };
-  field(form, 'version')?.addEventListener('input', draw);
-  draw();
-}
-
 async function staffList(form, pid, type, record) {
   const $in = field(form, 'staff'), $list = document.getElementById('staff-list'), $total = document.getElementById('staff-total');
   let staff = (record.staff || []).map((p) => ({ ...p }));

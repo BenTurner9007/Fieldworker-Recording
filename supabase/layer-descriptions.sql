@@ -95,7 +95,7 @@ begin
     ('public', 'fw_staff_log', 'The daily staff log: who was on site, hours, visitors and plant. Supervisors only.'),
     ('public', 'fw_incidents', 'Incidents and near misses. You see only those you reported, unless you are a supervisor or admin.'),
     ('public', 'fw_briefings', 'Toolbox talks and inductions: what was covered and who was there.'),
-    ('public', 'fw_rams', 'Risk assessments and method statements (RAMS): the current version and who has read and signed it.'),
+    ('public', 'fw_risk_assessments', 'Dynamic risk assessments made at the point of work: the task, hazards, controls, risk before and after, and the decision to proceed or stop.'),
     ('public', 'fw_plant_checks', 'Plant pre-use checks: one row per machine per day.'),
     ('public', 'fw_safety_equipment', 'The safety equipment register: what is on site and when each item is next checked.'),
     ('public', 'fw_hazards', 'Hazards marked on site, with their controls. Shown on the app''s site plan as warning markers.'),

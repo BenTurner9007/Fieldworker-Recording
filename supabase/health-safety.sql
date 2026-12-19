@@ -9,9 +9,9 @@
 --   3. gis.buried_services: a line layer for services found by the cable avoidance scan or on
 --      plans, drawn in QGIS / QField, coloured by the usual utility colours
 --   4. public.fw_health_safety: one row per project with its H&S figures (for QGIS / reports)
---   5. Views: fw_incidents, fw_briefings, fw_rams, fw_plant_checks, fw_safety_equipment, fw_hazards,
+--   5. Views: fw_incidents, fw_briefings, fw_risk_assessments, fw_plant_checks, fw_safety_equipment, fw_hazards,
 --      and the new columns on fw_trenches and fw_staff_log
---   6. PDFs allowed in the photo bucket (the RAMS document)
+--   6. PDFs allowed in the photo bucket (documents attached to records)
 --
 -- To remove: drop view public.fw_health_safety; drop table gis.buried_services; put back the
 -- policies from security-dec26.sql; drop functions public.fw_record_visible(text, text) and public.fw_file_visible(text).
@@ -342,21 +342,34 @@ join public.fw_projects p on p.id = r.project_id
 where r.type = 'briefing' and not r.deleted and not p.deleted;
 grant select on public.fw_briefings to authenticated;
 
-drop view if exists public.fw_rams cascade; -- the QGIS *_linked views are rebuilt at the end
-create view public.fw_rams with (security_invoker = true) as
+drop view if exists public.fw_rams cascade; -- replaced by the dynamic risk assessments (the RAMS are kept outside the app)
+drop view if exists public.fw_risk_assessments cascade; -- the QGIS *_linked views are rebuilt at the end
+create view public.fw_risk_assessments with (security_invoker = true) as
 select
   r.id,
   p.site_code,
   r.number as number,
-  nullif(r.data ->> 'title', '') as title,
-  nullif(r.data ->> 'version', '') as version,
-  nullif(r.data ->> 'issued', '')::date as issued,
-  nullif(r.data ->> 'issuedBy', '') as issued_by,
-  nullif(r.data ->> 'keyPoints', '') as key_points,
-  (select string_agg((g ->> 'name') || ' (v' || coalesce(g ->> 'version', '?') || ', ' || left(g ->> 'at', 10) || ')', '; ')
-     from jsonb_array_elements(case when jsonb_typeof(r.data -> 'signatures') = 'array' then r.data -> 'signatures' else '[]'::jsonb end) g) as signatures,
-  (select count(*) from jsonb_array_elements(case when jsonb_typeof(r.data -> 'signatures') = 'array' then r.data -> 'signatures' else '[]'::jsonb end) g
-     where trim(g ->> 'version') = trim(r.data ->> 'version'))::int as signed_current_version,
+  nullif(r.data ->> 'date', '')::date as record_date,
+  nullif(r.data ->> 'time', '') as time,
+  nullif(r.data ->> 'recorder', '') as assessed_by,
+  nullif(r.data ->> 'reason', '') as reason,
+  nullif(r.data ->> 'task', '') as task,
+  nullif(r.data ->> 'taskOther', '') as task_other,
+  nullif(r.data ->> 'area', '') as area,
+  nullif(r.data ->> 'conditions', '') as conditions,
+  (select string_agg(a, '; ') from jsonb_array_elements_text(case when jsonb_typeof(r.data -> 'hazards') = 'array' then r.data -> 'hazards' else '[]'::jsonb end) a) as hazards,
+  nullif(r.data ->> 'hazardsOther', '') as hazards_other,
+  nullif(r.data ->> 'riskBefore', '') as risk_before,
+  (select string_agg(a, '; ') from jsonb_array_elements_text(case when jsonb_typeof(r.data -> 'controls') = 'array' then r.data -> 'controls' else '[]'::jsonb end) a) as controls,
+  nullif(r.data ->> 'controlsOther', '') as controls_other,
+  nullif(r.data ->> 'riskAfter', '') as risk_after,
+  nullif(r.data ->> 'decision', '') as decision,
+  nullif(r.data ->> 'supervisorTold', '') as supervisor_told,
+  nullif(r.data ->> 'restart', '') as restart,
+  (r.data ->> 'decision' = 'Stop: tell the supervisor' and coalesce(trim(r.data ->> 'restart'), '') = '') as work_stopped,
+  (select string_agg(a, '; ') from jsonb_array_elements_text(case when jsonb_typeof(r.data -> 'briefed') = 'array' then r.data -> 'briefed' else '[]'::jsonb end) a) as briefed,
+  nullif(r.data ->> 'briefedOther', '') as briefed_other,
+  nullif(r.data ->> 'review', '') as review,
   r.data -> 'location' ->> 'gridRef' as grid_ref,
   nullif(r.data -> 'location' ->> 'accuracy', '')::numeric as gps_accuracy_m,
   r.latitude,
@@ -369,8 +382,8 @@ select
   r.synced_at
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
-where r.type = 'rams' and not r.deleted and not p.deleted;
-grant select on public.fw_rams to authenticated;
+where r.type = 'dra' and not r.deleted and not p.deleted;
+grant select on public.fw_risk_assessments to authenticated;
 
 drop view if exists public.fw_plant_checks cascade; -- the QGIS *_linked views are rebuilt at the end
 create view public.fw_plant_checks with (security_invoker = true) as
@@ -472,6 +485,6 @@ join public.fw_projects p on p.id = r.project_id
 where r.type = 'hazard' and not r.deleted and not p.deleted;
 grant select on public.fw_hazards to authenticated;
 
--- ---- 6. The RAMS document as a PDF --------------------------------------------------------
+-- ---- 6. Documents (PDF) attached to records --------------------------------------------------------
 update storage.buckets set allowed_mime_types = array['image/*', 'application/pdf']
  where id = 'fieldwork-photos' and not ('application/pdf' = any (coalesce(allowed_mime_types, array[]::text[])));
