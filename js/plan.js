@@ -480,7 +480,9 @@ export async function renderPlan($el, ctx) {
           const svg = drawSymbol(f.sym, f, toScreen, k);
           if (f.polys.length) shapes += svg; else if (f.lines.length) lines += svg; else dots += svg;
           // QGIS label: text, null (QGIS shows none) or undefined (no label set / too complex: use the app's)
-          const lab = l.style.label ? (k > 1.5 ? evalLabel(l.style.label, f.props) : null) : undefined;
+          let lab = l.style.label ? (k > 1.5 ? evalLabel(l.style.label, f.props) : null) : undefined;
+          // Context labels: the number in its context sheet's brackets, whichever way it was typed
+          if (lab && l.name === 'context_labels' && bare(lab) === bare(val(f.props, 'context_no'))) lab = bracketed(lab);
           if (lab) {
             if (f.polys.length) {
               const big = f.polys.reduce((a, p) => (polyArea(p) > polyArea(a) ? p : a));

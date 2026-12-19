@@ -594,6 +594,15 @@ function leafletStyle(sym, fallback, kind) {
   return { color: colour(o.outline_color, a) || '#222', weight: 1, fillColor: fill, fillOpacity: 0.95, radius: Math.max(4, (parseFloat(o.size) || 2) * 1.9) };
 }
 
+// A context label's number in the brackets its context sheet says: [cut] or (fill, layer…).
+// No sheet, or no type on it yet: as typed.
+function ctxBracketed(label, props) {
+  const plain = (v) => String(v ?? '').trim().replace(/^[[(]\s*|\s*[\])]$/g, '');
+  const n = plain(props.context_no);
+  if (!label || plain(label) !== n) return label;
+  const c = S.records.find((r) => r.type === 'context' && !r.deleted && plain(r.number) === n);
+  return !c?.contextType ? label : c.contextType === 'Cut' ? `[${n}]` : `(${n})`;
+}
 function featureLabel(name, props) {
   const st = S.styles[name];
   const lab = st?.label ? evalLabel(st.label, props) : null;
@@ -624,7 +633,7 @@ function drawMap(fit) {
       if (!g) return;
       const sym = symbolFor(S.styles[name], f.props);
       if (sym === null) return; // QGIS wouldn't draw it either
-      const label = featureLabel(name, f.props);
+      const label = name === 'context_labels' ? ctxBracketed(featureLabel(name, f.props), f.props) : featureLabel(name, f.props);
       const open = () => mapBusy() || openShape(name, i);
       let lyr;
       if (name === 'context_labels' && /Point/.test(g.type)) {
