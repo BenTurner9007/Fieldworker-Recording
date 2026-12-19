@@ -347,6 +347,118 @@ export function budgetHTML(b, editHref) {
     <p class="muted small">From the staff log: one person on site for a day is one person-day, whatever their hours.</p>`;
 }
 
+// ---- Forecast finish ---------------------------------------------------------------------------
+
+const DONE_TRENCH = /^(recorded|backfilled)/i;
+const isoDay = (v) => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).slice(0, 10) : null);
+
+/**
+ * When the job will finish, two ways, against the planned finish:
+ *   budget: when the person-days run out at the recent number of people a day (see budget());
+ *   work:   how much is left at the recent rate of work, over the last 10 site days —
+ *           trenches signed off (Recorded / Backfilled, by their status date) on evaluations,
+ *           else features still short of target, at the recent number of interventions a day.
+ * targets: excavationTargets(…) (or null); layers: the site plan layers.
+ */
+export function forecast(records, project, { targets = null, layers = {} } = {}) {
+  const recs = live(records);
+  const b = budget(records, project);
+  const end = b.end, now = today();
+  // Site days: days with a staff log, else days with records made on them
+  let siteDays = [...new Set(recs.filter((r) => r.type === 'staff').map((r) => isoDay(r.date)).filter(Boolean))].sort();
+  if (!siteDays.length) siteDays = [...new Set(recs.map(dayOf).filter(Boolean))].sort();
+  const recent = siteDays.filter((d) => d <= now).slice(-10);
+  const from = recent[0] || null;
+  const work = [];
+  const projectOut = (left, perDay, unit) => {
+    if (!left) return { left: 0, date: now, days: 0 };
+    if (!(perDay > 0)) return { left, date: null, days: null, perDay: 0, unit };
+    const days = Math.ceil(left / perDay);
+    return { left, perDay, days, date: addWorkingDays(now, days), unit };
+  };
+  // Trenches (evaluations): signed off over the recent site days
+  const trenches = (layers.trench_location || []).filter((f) => f.props && f.props.status != null && String(f.props.status).trim());
+  if (trenches.length) {
+    const done = trenches.filter((f) => DONE_TRENCH.test(String(f.props.status)));
+    const lately = from ? done.filter((f) => (isoDay(f.props.status_date) || '') >= from).length : 0;
+    work.push({ what: 'trenches', total: trenches.length, done: done.length, ...projectOut(trenches.length - done.length, recent.length ? lately / recent.length : 0, 'trench') });
+  }
+  // Features short of target, one more intervention each at least
+  if (targets && (targets.linear.count || targets.discrete.count)) {
+    const short = targets.features.filter((f) => f.cls !== 'none' && !f.met).length;
+    const counted = targets.linear.count + targets.discrete.count;
+    const ivns = from ? recs.filter((r) => r.type === 'intervention' && (dayOf(r) || '') >= from && (dayOf(r) || '') <= now).length : 0;
+    work.push({ what: 'features', total: counted, done: counted - short, ...projectOut(short, recent.length ? ivns / recent.length : 0, 'intervention') });
+  }
+  const dates = [b.finish, ...work.map((w) => w.date)].filter(Boolean).sort();
+  const latest = dates[dates.length - 1] || null;
+  const late = latest && end ? (latest > end ? workingDaysBetween(end, latest) : -workingDaysBetween(latest, end)) : null;
+  return { end, now, budget: b, work, siteDays: recent.length, latest, late, daysLeft: end ? (end >= now ? workingDaysBetween(now, end) : -workingDaysBetween(end, now)) : null };
+}
+
+export function forecastHTML(f, editHref) {
+  const r1 = (x) => (Math.round(x * 10) / 10).toString();
+  const verdict = f.late == null ? '' : f.late > 0
+    ? `<p class="pg-verdict bad"><strong>Forecast: ${plural(f.late, 'working day')} late.</strong> Finishing about ${esc(niceDate(f.latest))}, planned ${esc(niceDate(f.end))}.</p>`
+    : `<p class="pg-verdict ok"><strong>Forecast: on time</strong>${f.late < 0 ? `, with ${plural(-f.late, 'working day')} to spare` : ''}. Finishing about ${esc(niceDate(f.latest))}, planned ${esc(niceDate(f.end))}.</p>`;
+  const line = (w) => {
+    const name = w.what === 'trenches' ? 'Trenches signed off (recorded or backfilled)' : 'Features at their excavation target';
+    const unitWord = (n) => (w.unit === 'trench' ? (n === 1 ? 'trench' : 'trenches') : (n === 1 ? 'intervention' : 'interventions'));
+    const rate = w.perDay > 0 ? `at ${r1(w.perDay)} ${unitWord(w.perDay)} a site day lately` : '';
+    return `<li><strong>${name}: ${w.done} of ${w.total}.</strong> ${!w.left ? 'All done.'
+      : w.date ? `${plural(w.left, w.what === 'trenches' ? 'trench' : 'feature', w.what === 'trenches' ? 'trenches' : 'features')} to go ${rate}: about <strong>${plural(w.days, 'site day')}</strong>, so <strong>${esc(niceDate(w.date))}</strong>.`
+      : `${plural(w.left, w.what === 'trenches' ? 'trench' : 'feature', w.what === 'trenches' ? 'trenches' : 'features')} to go, but no progress in the last ${plural(f.siteDays, 'site day')} to forecast from.`}</li>`;
+  };
+  const b = f.budget;
+  return `${verdict}
+    ${!f.end ? `<p class="muted">Add the <strong>planned finish date</strong> to the <a href="${editHref}">Targets &amp; budget</a> to see whether the job is on time.</p>`
+      : `<p>${f.daysLeft >= 0 ? `<strong>${plural(f.daysLeft, 'working day')}</strong> to the planned finish (${esc(niceDate(f.end))}).` : `The planned finish (${esc(niceDate(f.end))}) was ${plural(-f.daysLeft, 'working day')} ago.`}</p>`}
+    <ul class="pg-forecast">
+      ${f.work.map(line).join('')}
+      ${b.finish ? `<li><strong>Budget:</strong> at ${r1(b.rate)} ${b.rate === 1 ? 'person' : 'people'} a day, the person-days run out on <strong>${esc(niceDate(b.finish))}</strong>.</li>`
+        : b.quoted ? '' : `<li class="muted">Budget: add the person-days budgeted to forecast when they run out.</li>`}
+    </ul>
+    ${!f.work.length ? '<p class="muted">No trench statuses or excavation targets to forecast the work from yet: set each trench\'s <strong>status</strong> (and status date) in QGIS or QField, or draw the site plan and slots.</p>' : ''}
+    <p class="muted small">A rough guide: the recent rate carried forward over working days (Mon–Fri). Each feature short of target is taken to need one more intervention.</p>`;
+}
+
+// ---- Coverage: how much of the site is trenched or dug --------------------------------------------
+
+/** The site boundary's area, and the trenches' (or excavation areas') inside it, against the brief's target. */
+export function coverage(layers, project) {
+  const sum = (name) => (layers[name] || []).reduce((s, f) => s + polygons(f.geom).reduce((t, p) => t + polyArea(p), 0), 0);
+  const site = sum('site_boundary');
+  const target = Number(project.targetCoverage) || null;
+  const tr = layers.trench_location || [], loe = layers.limit_of_excavation || [];
+  const use = tr.length ? 'trench_location' : loe.length ? 'limit_of_excavation' : null;
+  if (!use) return { site, target, use: null };
+  const feats = layers[use];
+  const areaOf = (fs) => fs.reduce((s, f) => s + polygons(f.geom).reduce((t, p) => t + polyArea(p), 0), 0);
+  const opened = feats.filter((f) => !/^planned/i.test(String(f.props?.status ?? '')));
+  const all = areaOf(feats), open = areaOf(opened);
+  return { site, target, use, count: feats.length, opened: opened.length, all, open,
+    pctAll: site ? (all / site) * 100 : null, pctOpen: site ? (open / site) * 100 : null,
+    need: site && target ? Math.max(0, (target / 100) * site - all) : null };
+}
+
+export function coverageHTML(c, editHref) {
+  const m2 = (a) => (a >= 10000 ? `${(a / 10000).toFixed(2)} ha` : `${Math.round(a).toLocaleString('en-GB')} m²`);
+  if (!c.site) return '<p class="muted">No site boundary yet: draw it in the <strong>site_boundary</strong> layer (QGIS, QField or ✎ on the web map) to measure the coverage.</p>';
+  if (!c.use) return `<p>Site: <strong>${m2(c.site)}</strong>. No trenches or excavation areas drawn yet.</p>`;
+  const what = c.use === 'trench_location' ? 'trench' : 'excavation area', whats = c.use === 'trench_location' ? 'trenches' : 'excavation areas';
+  const met = c.target != null && c.pctAll >= c.target - 0.005;
+  return `<div class="pg-stats">
+      <div><strong>${m2(c.site)}</strong><span>inside the site boundary</span></div>
+      <div><strong>${pct(c.pctAll)}</strong><span>${plural(c.count, what, whats)}: ${m2(c.all)}</span></div>
+      ${c.opened !== c.count ? `<div><strong>${pct(c.pctOpen)}</strong><span>opened so far (${c.opened} of ${c.count})</span></div>` : ''}
+      ${c.target != null ? `<div class="${met ? '' : 'bad'}"><strong>${c.target}%</strong><span>target from the brief</span></div>` : ''}
+    </div>
+    ${c.target != null ? `${bar(c.pctAll, c.target, `${pct(c.pctAll)} against a target of ${c.target}%`)}
+      <p>${met ? `<strong>Target met</strong>: ${pct(c.pctAll)} of the site against ${c.target}%.` : `<strong>${m2(c.need)} more</strong> needed to reach ${c.target}% (${pct(c.pctAll)} so far, all ${plural(c.count, what, whats)} counted).`}</p>`
+      : `<p class="muted">Add the <strong>target % of the site</strong> from the brief to the <a href="${editHref}">Targets &amp; budget</a> to check against it.</p>`}
+    <p class="muted small">Areas from the ${c.use === 'trench_location' ? 'trench_location' : 'limit_of_excavation'} and site_boundary layers. "Opened" leaves out ${whats} with the status Planned.</p>`;
+}
+
 // ---- Recording backlog ------------------------------------------------------------------------
 
 /** Numbers named in a "contexts shown" box: "1001, 1002", "1001;1003", "1001–1004". */

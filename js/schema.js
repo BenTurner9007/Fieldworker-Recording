@@ -999,6 +999,8 @@ export const PROJECT_FIELDS = [
     showIf: (p) => !WALKED_PROJECTS.includes(p.projectType) && p.projectType !== 'Geoarchaeological borehole survey' },
   { key: 'targetDiscrete', office: true, label: 'Target: % of each discrete feature', type: 'number', hint: '50 if left empty (from the WSI)',
     showIf: (p) => !WALKED_PROJECTS.includes(p.projectType) && p.projectType !== 'Geoarchaeological borehole survey' },
+  { key: 'targetCoverage', office: true, label: 'Target: % of the site trenched or dug', type: 'number', hint: 'From the brief, e.g. 3 (evaluations are often 2–5%). Measured inside the site boundary',
+    showIf: (p) => !WALKED_PROJECTS.includes(p.projectType) && p.projectType !== 'Geoarchaeological borehole survey' },
   { key: 'lookWidth', label: 'Look / sweep width each side (m)', type: 'number', hint: '1 (metal detecting: half the width of a sweep)',
     showIf: (p) => WALKED_PROJECTS.includes(p.projectType) },
   // Archive and reuse (FAIR): carried into the ADS deposit pack and the ZIP exports

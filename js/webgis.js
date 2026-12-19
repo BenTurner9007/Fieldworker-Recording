@@ -27,6 +27,7 @@ import * as bh from './boreholes.js';
 import { safetySummaryHTML } from './safety.js';
 import * as pg from './progress.js';
 import { setupEditing } from './webgis-edit.js';
+import { buildReport, shrink } from './client-report.js';
 
 const CFG = window.FIELDWORKER_CONFIG || {};
 const BUCKET = 'fieldwork-photos';
@@ -1851,6 +1852,54 @@ function unsurveyedCount(recs) {
   try { const sc = surveyCheck(recs, { layers: S.layers }); return sc ? sc.types.reduce((t, x) => t + x.unlinked.length, 0) : null; } catch { return null; }
 }
 
+// ---------- the client report (js/client-report.js) ----------
+function reportDialog(project, digs) {
+  const dlg = $('dlg');
+  const d = new Date(), iso = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+  const to = iso(d), from = iso(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 6));
+  const noteKey = `webgis:report-notes:${S.project.id}`;
+  dlg.innerHTML = `
+    <form class="dlg-body" id="rep-form">
+      <div class="pg-head"><h2>Client report</h2><button type="button" class="btn" id="rep-back">← Progress</button></div>
+      <p class="muted">A one-page progress report to print to PDF or send: progress and forecast, the period's work, a plan of the site, photos and H&amp;S figures (counts only: no names, no staff log, no incident details).</p>
+      <div class="grid">
+        <div class="field"><label for="rep-from">From</label><input type="date" id="rep-from" value="${from}" required></div>
+        <div class="field"><label for="rep-to">To</label><input type="date" id="rep-to" value="${to}" required></div>
+        <div class="field wide"><label for="rep-notes">Summary for the client</label><textarea id="rep-notes" rows="5" placeholder="e.g. Trenches 1–6 excavated and recorded. A Roman ditch was found in Trench 3…">${esc(localStorage.getItem(noteKey) || '')}</textarea><small>Kept on this computer for next time.</small></div>
+        <div class="field wide"><label><input type="checkbox" id="rep-map" checked> Plan of the site</label>
+          <label><input type="checkbox" id="rep-photos" checked> Photos from the period (up to 6)</label>
+          <label><input type="checkbox" id="rep-safety" checked> Health and safety figures</label></div>
+      </div>
+      <div class="actions"><button class="btn primary" id="rep-open">Open the report</button> <button type="button" class="btn" id="rep-dl">Download (.html)</button></div>
+    </form>`;
+  if (!dlg.open) dlg.showModal();
+  $('rep-back').onclick = () => progressDialog();
+  const make = async () => {
+    const f = $('rep-from').value, t = $('rep-to').value;
+    if (!f || !t || f > t) { toast('Pick a From date on or before the To date', 'err'); return null; }
+    localStorage.setItem(noteKey, $('rep-notes').value);
+    busy(true, 'Making the report…');
+    try {
+      return await buildReport({ project, records: S.records, layers: S.layers, files: S.files, from: f, to: t, digs,
+        notes: $('rep-notes').value, author: S.me?.name || '',
+        include: { map: $('rep-map').checked, photos: $('rep-photos').checked, safety: $('rep-safety').checked },
+        image: async (file) => { const { data, error } = await S.sb.storage.from(BUCKET).download(file.path); return error || !data ? null : shrink(data); } });
+    } catch (err) { toast(`Couldn’t make the report: ${err.message}`, 'err'); return null; } finally { busy(false); }
+  };
+  const fname = () => `${S.project.siteCode || 'site'}-report-${$('rep-to').value}.html`;
+  $('rep-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const w = window.open('', '_blank');
+    const html = await make();
+    if (!html) { w?.close(); return; }
+    if (!w) { download(fname(), html, 'text/html'); return; } // pop-ups blocked: download instead
+    w.document.open(); w.document.write(html); w.document.close();
+    // The page can't run its own script (it shares the web map's security policy): wire its Print button from here
+    w.document.querySelector('.print')?.addEventListener('click', () => w.print());
+  };
+  $('rep-dl').onclick = async () => { const html = await make(); if (html) download(fname(), html, 'text/html'); };
+}
+
 async function progressDialog(jump = null) {
   const dlg = $('dlg');
   busy(true, 'Working out the progress…');
@@ -1872,11 +1921,14 @@ async function progressDialog(jump = null) {
   dlg.classList.add('pg-dlg');
   dlg.innerHTML = `
     <div class="dlg-body">
-      <div class="pg-head"><h2>Project progress: ${esc(project.name || project.siteCode)}</h2><button type="button" class="btn" id="pg-close">Close</button></div>
-      <nav class="pg-jump" aria-label="Sections">${[['settings', 'Targets & budget'], digs && ['targets', 'Excavation targets'], ['activity', 'Day by day'], sup && ['budget', 'Budget'],
+      <div class="pg-head"><h2>Project progress: ${esc(project.name || project.siteCode)}</h2><button type="button" class="btn" id="pg-report">Client report…</button><button type="button" class="btn" id="pg-close">Close</button></div>
+      <nav class="pg-jump" aria-label="Sections">${[['settings', 'Targets & budget'], ['forecast', 'Forecast'], digs && ['coverage', 'Coverage'], digs && ['targets', 'Excavation targets'], ['activity', 'Day by day'], sup && ['budget', 'Budget'],
         ['backlog', 'Backlog'], ['pipeline', 'Finds & samples'], ['archive', 'Archive']].filter(Boolean)
         .map(([k, l]) => `<a class="btn small" href="#pg-${k}">${l}</a>`).join('')}</nav>
       ${section('settings', 'Targets &amp; budget', settings, jump === 'settings')}
+      ${section('forecast', 'Forecast finish', pg.forecastHTML(pg.forecast(recs, project,
+        { targets: digs ? pg.excavationTargets(cache, recs, project, { classes: project.featureClasses || {} }) : null, layers: S.layers }), '#pg-settings'))}
+      ${digs ? section('coverage', 'Coverage of the site', pg.coverageHTML(pg.coverage(S.layers, project), '#pg-settings')) : ''}
       ${digs ? section('targets', 'Excavation targets', `<div id="pg-targets-body">${drawTargets()}</div>`) : ''}
       ${section('activity', 'Records day by day', pg.activityHTML(pg.activity(recs), pg.toFinish(recs, canSee), unsurveyedCount(recs)))}
       ${sup ? section('budget', 'Person-days against the budget', pg.budgetHTML(pg.budget(recs, project), '#pg-settings')) : ''}
@@ -1897,6 +1949,7 @@ async function progressDialog(jump = null) {
     else if (h.startsWith('#reg:')) { e.preventDefault(); dlg.close(); showTab('records'); $('reg').value = h.slice(5); drawRegister(); }
   };
   $('pg-close').onclick = () => dlg.close();
+  $('pg-report').onclick = () => reportDialog(project, digs);
   dlg.addEventListener('close', () => { dlg.classList.remove('pg-dlg'); dlg.onclick = null; }, { once: true });
   // A feature's kind (linear / discrete / not counted), chosen by a supervisor: kept on the project
   dlg.onchange = async (e) => {
