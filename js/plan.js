@@ -691,13 +691,29 @@ export async function renderPlan($el, ctx) {
     }
     for (const [key, v] of Object.entries(p)) if (!HIDDEN_PROPS.includes(key) && v !== '' && v != null) rows.push([prettyKey(key), prettyVal(v)]);
 
-    const links = [], missing = [];
+    const links = [], missing = [], direct = isSlot && intv ? [intv] : [];
     for (const [key, type] of LINKS) {
       if (isSlot && type === 'intervention') continue;
       const rec = findRecord(type, val(p, key));
-      if (rec) links.push(`<a class="btn small" href="${ctx.href(type, rec.id)}" data-link="${esc(linkData(layer, f, key, rec))}">${icon('pencil')} ${esc(TYPES[type].label)} ${esc(TYPES[type].prefix + rec.number)}</a>`);
+      if (rec) { direct.push(rec); links.push(`<a class="btn small" href="${ctx.href(type, rec.id)}" data-link="${esc(linkData(layer, f, key, rec))}">${icon('pencil')} ${esc(TYPES[type].label)} ${esc(TYPES[type].prefix + rec.number)}</a>`); }
       else if (bare(val(p, key))) missing.push([key, type]);
     }
+    // Linked through the app's sheets, not only by the numbers on the shape: a find's or sample's
+    // context, a context's intervention and trench, an intervention's trench
+    const through = [], seen = new Set(direct.map((r) => r.id)), queue = [...direct];
+    while (queue.length) {
+      const r = queue.shift();
+      const next = r.type === 'find' || r.type === 'sample' ? [['context', r.context]]
+        : r.type === 'context' ? [['intervention', r.intervention], ['trench', r.trench]]
+        : r.type === 'intervention' ? [['trench', r.trench]] : [];
+      for (const [t, v] of next) {
+        const x = v != null && String(v).trim() !== '' ? findRecord(t, String(v)) : null;
+        if (x && !x.deleted && !seen.has(x.id)) { seen.add(x.id); through.push([x, r]); queue.push(x); }
+      }
+    }
+    for (const [x, from] of through) links.push(`<a class="btn small linked" href="${ctx.href(x.type, x.id)}" title="From ${esc(lowerLabel(TYPES[from.type].label))} ${esc(TYPES[from.type].prefix + from.number)}’s sheet">↳ ${esc(TYPES[x.type].label)} ${esc(TYPES[x.type].prefix + x.number)}</a>`);
+    const throughNote = through.length ? `<p class="muted small">↳ Linked through the sheets: ${through.map(([x, from]) =>
+      `${esc(TYPES[x.type].label)} ${esc(TYPES[x.type].prefix + x.number)} (from ${esc(lowerLabel(TYPES[from.type].label))} ${esc(TYPES[from.type].prefix + from.number)})`).join(', ')}.</p>` : '';
     // A bulk_finds survey point: the app's bulk finds for its context under its finds type
     let bulkMissing = '';
     if (layer.name === 'bulk_finds' && bare(val(p, 'context_no')) && val(p, 'finds_type')) {
@@ -732,6 +748,7 @@ export async function renderPlan($el, ctx) {
         <button type="button" class="btn small" id="plan-zoomto">Zoom to this</button>
       </div>
       ${isSlot && !intv && n ? '<p class="muted">Intervention ' + esc(n) + ' isn’t in the register yet. Checking it out issues the number so you can record it.</p>' : ''}
+      ${throughNote}
       ${bulkMissing ? `<p class="muted">Bulk find <strong>${esc(bulkMissing)}</strong> isn’t in the app yet. Tap <strong>＋ Create bulk find</strong> to add it (you can change the finds type).</p>` : ''}
       ${layer.name === 'context_labels' && missing.some(([k]) => k === 'context_no') ? `<p class="warn-text small">No context sheet for ${esc(bare(val(p, 'context_no')))} yet, so this label has no brackets ([cut] or (fill)).</p>` : ''}
       ${missing.length ? `<p class="muted">${missing.map(([k, t]) => esc(TYPES[t].label + ' ' + TYPES[t].prefix + recordNo(t, val(p, k)))).join(', ')} ${missing.length === 1 ? 'isn’t' : 'aren’t'} in the app yet. Tap <strong>＋ Create</strong> to add ${missing.length === 1 ? 'it' : 'them'}, filled in from this shape.</p>` : ''}
