@@ -25,6 +25,7 @@ import * as cforms from './custom-forms.js';
 import * as bh from './boreholes.js';
 import { matchPanel } from './unitmatch.js';
 import { safetySummaryHTML, inductedNames, isInducted, setPeople } from './safety.js';
+import { showWeather } from './weather.js';
 
 const { cloud } = sync;
 const $app = document.getElementById('app');
@@ -716,10 +717,21 @@ function renderSafety($el, project, counts, records = []) {
       <div><strong>Health &amp; safety</strong><small>${esc([project.name, project.siteCode].filter(Boolean).join(' · '))}</small></div>
     </div>
     ${tilesHTML(pid, counts, Object.entries(TYPES).filter(([t, d]) => d.group === 'safety' && canSee(t)))}
+    <details class="panel wx-panel" open><summary>Weather at the site</summary>
+      <div id="wx"></div>
+      <button type="button" class="btn small" id="wx-refresh">Refresh the forecast</button>
+    </details>
     <details class="panel hs-panel" open><summary>H&amp;S summary for this project</summary>
       ${safetySummaryHTML(records, { href: (t) => (canSee(t) ? `#/p/${pid}/${t}` : null), staffHidden: !canSee('staff') })}
       ${cloud.enabled && !isSupervisor() ? '<p class="muted small">Incidents reported by others, and the staff log, are seen by supervisors only.</p>' : ''}
     </details>`;
+  const $wx = $el.querySelector('#wx');
+  showWeather($wx, project, records);
+  $el.querySelector('#wx-refresh').onclick = async (e) => {
+    e.target.disabled = true;
+    await showWeather($wx, project, records, { force: true });
+    e.target.disabled = false;
+  };
 }
 
 // More: project settings, sun mode, team and the exports

@@ -918,7 +918,23 @@ details.sect, .form fieldset.panel { scroll-margin-top: calc(118px + env(safe-ar
 .v3-water { flex-direction: column; }
 
 /* Health and safety (js/safety.js) */
-.hs-panel > summary { cursor: pointer; font-weight: 700; min-height: var(--tap); display: flex; align-items: center; }
+.hs-panel > summary, .wx-panel > summary { cursor: pointer; font-weight: 700; min-height: var(--tap); display: flex; align-items: center; }
+/* Weather forecast on the H&S tab */
+.wx-now { display: flex; gap: 10px; align-items: center; margin: 4px 0 8px; }
+.wx-now small { display: block; color: var(--muted, #666); }
+.wx-big { font-size: 2.2rem; line-height: 1; }
+.wx-warn { list-style: none; margin: 0 0 8px; padding: 0; }
+.wx-warn li { background: #fff4d6; border-left: 4px solid #d97706; color: #3b2a05; padding: 6px 8px; margin-bottom: 4px; border-radius: 4px; font-size: .92rem; }
+.wx-hours { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 6px; }
+.wx-h { flex: 0 0 auto; min-width: 42px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .85rem; border: 1px solid var(--line, #ddd); border-radius: 6px; padding: 4px 2px; }
+.wx-rain { position: relative; width: 26px; height: 30px; background: rgba(37,99,235,.08); border-radius: 3px; overflow: hidden; display: flex; align-items: flex-end; justify-content: center; }
+.wx-rain i { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(37,99,235,.35); }
+.wx-rain b { position: relative; font-weight: 600; font-size: .72rem; }
+.wx-days { width: 100%; border-collapse: collapse; font-size: .9rem; margin-bottom: 6px; }
+.wx-days th, .wx-days td { padding: 4px 3px; border-top: 1px solid var(--line, #ddd); text-align: left; }
+.wx-days .num { white-space: nowrap; text-align: right; }
+.wx-days thead th { border-top: 0; font-weight: 600; font-size: .75rem; color: var(--muted, #666); }
+.wx-days small { color: var(--muted, #666); }
 .hs-figs { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .5rem; margin: .6rem 0; }
 .hs-fig { border: 1px solid var(--line); border-radius: var(--radius); padding: .5rem .6rem; background: var(--surface); }
 .hs-fig b { display: block; font-size: 1.4rem; line-height: 1.2; }
