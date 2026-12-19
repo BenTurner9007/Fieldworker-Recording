@@ -1106,6 +1106,12 @@ function testPitSummary($el, project, records) {
   $s.addEventListener('click', (e) => {
     const a = e.target.closest('[data-open]');
     if (a) { e.preventDefault(); try { sessionStorage.setItem('fw:back', location.hash); } catch {} location.hash = `#/p/${project.id}/testpit/${a.dataset.open}`; }
+    if (e.target.closest('[data-tp-labels]')) {
+      const w = window.open('', '_blank');
+      if (!w) { toast('Allow pop-ups to print the labels'); return; }
+      w.document.write(tp.labelsPrintHTML(records, project.siteCode || '')); w.document.close();
+      w.document.querySelector('.print')?.addEventListener('click', () => w.print());
+    }
     if (e.target.closest('[data-tp-csv]')) download(`${project.siteCode || 'site'}-test-pit-finds.csv`, tp.layersCSV(records, project.siteCode || ''), 'text/csv');
   });
 }
@@ -1868,7 +1874,7 @@ async function viewRecord(pid, type, rid) {
     for (const f of def.fields) {
       if (!f.showIf) continue;
       const el = form.querySelector(`[data-key="${f.key}"]`);
-      if (el) el.hidden = !f.showIf(current);
+      if (el) el.hidden = !f.showIf(current, curProject);
     }
     // Tag lists that depend on other values (key observations follow the context type)
     for (const f of def.fields.filter((x) => x.type === 'tags' && x.optionsFor)) {
@@ -2114,10 +2120,35 @@ async function viewRecord(pid, type, rid) {
   }
   if (def.fields.some((f) => f.type === 'testpitLog')) {
     const others = await db.records(pid, type);
+    const pitNo = () => String(field(form, 'number')?.value || record?.number || '').replace(/^tp/i, '').trim();
+    // Context sheets on the project: the pit's own (made from its log) and any others with the same number
+    let ctxs = (await db.records(pid, 'context')).filter((c) => !c.deleted);
+    const taken = tp.contextNumbersIn(others, record?.id);
+    for (const c of ctxs) {
+      const n = bareNo(c.number).toLowerCase();
+      if (n && !taken.has(n) && String(c.testPit ?? '').replace(/^tp/i, '') !== pitNo()) taken.set(n, c.testPit ? `TP${String(c.testPit).replace(/^tp/i, '')}` : 'a context sheet');
+    }
+    // Finds bag labels: a panel under the log, kept up to date as the log changes
+    const $logSec = form.querySelector('.tp-log')?.closest('details');
+    if ($logSec) $logSec.insertAdjacentHTML('afterend', '<details class="sect tp-bags-panel"><summary>Finds bag labels</summary><div class="tp-bags"></div></details>');
     tp.logEditor(form, {
-      taken: tp.contextNumbersIn(others, record?.id),
-      pitNo: () => field(form, 'number')?.value || record?.number || '',
-      get: () => ({ finalDepth: field(form, 'finalDepth')?.value }),
+      taken, pitNo, site: project.siteCode || '',
+      get: () => ({ finalDepth: field(form, 'finalDepth')?.value, date: field(form, 'date')?.value, recorder: field(form, 'recorder')?.value,
+        length: field(form, 'length')?.value, width: field(form, 'width')?.value }),
+      sheets: () => new Map(ctxs.filter((c) => !String(c.testPit ?? '') || String(c.testPit).replace(/^tp/i, '') === pitNo())
+        .map((c) => [bareNo(c.number).toLowerCase(), { id: c.id }])),
+      makeSheets: async (list) => {
+        for (const d of list) {
+          const rec = { id: uid(), projectId: pid, type: 'context', ...d, relationships: d.relationships || [] };
+          if (!rec.recorder) rec.recorder = pref.get('recorder') || cloud.member?.initials || '';
+          if (!rec.date) rec.date = today();
+          await db.save('records', rec);
+          ctxs.push(rec);
+        }
+        sync.syncSoon();
+        toast(`${list.length} context sheet${list.length === 1 ? '' : 's'} made from the log. Check them: composition and inclusions are still to fill in.`);
+      },
+      openSheet: (id) => { try { sessionStorage.setItem('fw:back', location.hash); } catch {} location.hash = `#/p/${pid}/context/${id}`; },
     });
   }
 

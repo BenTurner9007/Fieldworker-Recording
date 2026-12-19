@@ -991,3 +991,12 @@ details.sect, .form fieldset.panel { scroll-margin-top: calc(118px + env(safe-ar
 .tp-summary .tp-total th, .tp-summary .tp-total td { border-top: 2px solid var(--line); }
 .tp-summary .num { text-align: right; }
 @media (min-width: 760px) { .tp-log-body { grid-template-columns: minmax(0, 1fr) 330px; align-items: start; } .tp-section-wrap { position: sticky; top: 4rem; } }
+.tp-nosheet { font-size: .8rem; color: #b45309; }
+.tp-sheets-btn { margin-top: .5rem; width: 100%; white-space: normal; }
+.tp-bags { padding: .25rem .5rem .75rem; }
+.tp-bags-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .75rem; }
+.tp-bag { margin: 0; }
+.tp-bag .bag { max-width: 260px; padding: 26px 12px 26px; gap: 10px; aspect-ratio: auto; }
+.tp-bag .bag-strip { min-height: 40px; padding: 2px 10px; }
+.tp-bag .bag-v { font-size: 1.05rem; }
+.tp-bag figcaption { text-align: center; font-size: .85rem; color: var(--muted); }

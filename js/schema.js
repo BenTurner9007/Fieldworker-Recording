@@ -30,6 +30,8 @@ import { YES_NO, INCIDENT_KINDS, TREATMENT, TIME_OFF, RIDDOR, riddorReportable, 
 
 export const CONTEXT_TYPES = ['Cut', 'Fill', 'Layer', 'Deposit', 'Masonry', 'Timber', 'Skeleton', 'Other'];
 
+// Test pitting projects have no trenches, areas or interventions: those fields only show if already filled in
+const notTestPit = (key) => (r, p) => p?.projectType !== 'Test pitting' || !!r[key];
 const isDeposit = (r) => ['Fill', 'Layer', 'Deposit'].includes(r.contextType);
 const isCut = (r) => r.contextType === 'Cut';
 const isMasonry = (r) => r.contextType === 'Masonry';
@@ -195,7 +197,7 @@ export const TYPES = {
     prefix: '',
     startNumber: 1000,
     blockSize: 100,
-    summary: (r) => [r.contextType, r.interpretation && r.interpretation + (r.confidence && r.confidence !== 'Certain' ? ` (${r.confidence.toLowerCase()})` : '')].filter(Boolean).join(' — '),
+    summary: (r) => [r.testPit && `TP${String(r.testPit).replace(/^tp/i, '')}`, r.contextType, r.interpretation && r.interpretation + (r.confidence && r.confidence !== 'Certain' ? ` (${r.confidence.toLowerCase()})` : '')].filter(Boolean).join(' — '),
     history: HISTORY,
     // Machine-readable copies, worked out at save (for the database, QGIS and research)
     derive: (r) => {
@@ -222,11 +224,13 @@ export const TYPES = {
     ].filter(([when]) => when).map(([, text, short, key]) => ({ text, short, key })),
     fields: [
       { key: 'contextType', label: 'Type', type: 'select', options: CONTEXT_TYPES, required: true, section: 'Context' },
-      { key: 'trench', label: 'Trench no.', type: 'ref', refType: 'trench', hint: 'Filled in from the map if left empty' },
-      { key: 'area', label: 'Area', type: 'text', list: 'area-list', hint: 'Filled in from the limit of excavation if left empty' },
+      // Test pitting: the pit the context was dug in (filled in when the sheet is made from the pit's log)
+      { key: 'testPit', label: 'Test pit no.', type: 'text', hint: 'e.g. 3 for TP3', showIf: (r, p) => !!r.testPit || p?.projectType === 'Test pitting' },
+      { key: 'trench', label: 'Trench no.', type: 'ref', refType: 'trench', hint: 'Filled in from the map if left empty', showIf: notTestPit('trench') },
+      { key: 'area', label: 'Area', type: 'text', list: 'area-list', hint: 'Filled in from the limit of excavation if left empty', showIf: notTestPit('area') },
       // Filled in from the intervention; not on the form but kept for QGIS
       { key: 'feature', label: 'Feature no.', type: 'text', hidden: true },
-      { key: 'intervention', label: 'Intervention no.', type: 'ref', refType: 'intervention' },
+      { key: 'intervention', label: 'Intervention no.', type: 'ref', refType: 'intervention', showIf: notTestPit('intervention') },
 
       // Deposit description
       { key: 'colour', label: 'Colour', type: 'text', wide: true, hint: 'e.g. mid greyish brown', showIf: isDeposit, section: 'Description' },
@@ -1076,7 +1080,7 @@ export const PROJECT_REGISTERS = {
   Fieldwalking: ['fieldwalk', 'walk', 'conditions', 'diary', 'staff'],
   'Metal detecting': ['detect', 'walk', 'conditions', 'diary', 'staff'],
   'Geoarchaeological borehole survey': ['borehole', 'photo', 'note', 'diary', 'staff'],
-  'Test pitting': ['testpit', 'find', 'sample', 'photo', 'drawing', 'note', 'diary', 'staff'],
+  'Test pitting': ['testpit', 'context', 'find', 'sample', 'photo', 'drawing', 'note', 'diary', 'staff'],
 };
 
 // Licences offered for a project's data. The URI goes into the deposit pack's metadata.

@@ -706,12 +706,12 @@ export async function renderPlan($el, ctx) {
       else if (bare(val(p, key))) missing.push([key, type]);
     }
     // Linked through the app's sheets, not only by the numbers on the shape: a find's or sample's
-    // context, a context's intervention and trench, an intervention's trench
+    // context, a context's intervention, trench or test pit, an intervention's trench
     const through = [], seen = new Set(direct.map((r) => r.id)), queue = [...direct];
     while (queue.length) {
       const r = queue.shift();
       const next = r.type === 'find' || r.type === 'sample' ? [['context', r.context]]
-        : r.type === 'context' ? [['intervention', r.intervention], ['trench', r.trench]]
+        : r.type === 'context' ? [['intervention', r.intervention], ['trench', r.trench], ['testpit', r.testPit]]
         : r.type === 'intervention' ? [['trench', r.trench]] : [];
       for (const [t, v] of next) {
         const x = v != null && String(v).trim() !== '' ? findRecord(t, String(v)) : null;

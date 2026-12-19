@@ -85,14 +85,105 @@ export function logSummary(r) {
     .filter(Boolean).join(' — ');
 }
 
-/** The context numbers used on a project's other test pits: Map of number (lower case) → pit number */
+/** The context numbers used on a project's other test pits: Map of number (lower case) → where, e.g. "TP2" */
 export function contextNumbersIn(records, exceptId) {
   const used = new Map();
   for (const r of records || []) {
     if (r.id === exceptId || r.deleted || r.type !== 'testpit') continue;
-    for (const u of Array.isArray(r.log) ? r.log : []) { const n = ctxNo(u).toLowerCase(); if (n && !used.has(n)) used.set(n, r.number); }
+    for (const u of Array.isArray(r.log) ? r.log : []) { const n = ctxNo(u).toLowerCase(); if (n && !used.has(n)) used.set(n, `TP${r.number}`); }
   }
   return used;
+}
+
+// ---- Context sheets ---------------------------------------------------------------------------
+const CTX_INTERP = { 'Turf / topsoil': 'Topsoil', Ploughsoil: 'Ploughsoil', Subsoil: 'Subsoil', 'Made ground / rubble': 'Made ground', Natural: 'Natural' };
+/** The pit's contexts in log order, each with its rows (a layer dug in spits has several) */
+export function contextsOf(log) {
+  const out = [];
+  (Array.isArray(log) ? log : []).forEach((u, i) => {
+    const n = ctxNo(u);
+    if (!n) return;
+    let c = out.find((x) => x.number.toLowerCase() === n.toLowerCase());
+    if (!c) out.push(c = { number: n, rows: [], first: i });
+    c.rows.push(u);
+  });
+  return out;
+}
+/**
+ * A context sheet for each context in the pit's log that has none yet (have: Set of numbers, lower case),
+ * filled in from the log: type, interpretation (topsoil, subsoil, natural…), description, Munsell,
+ * thickness, the spits it was dug in, and ABOVE / BELOW the contexts next to it in the pit.
+ */
+export function contextSheetsFrom(pit, have = new Set()) {
+  const cs = contextsOf(pit.log);
+  return cs.map((c, i) => {
+    if (have.has(c.number.toLowerCase())) return null;
+    const tops = c.rows.map((u) => num(u.top)).filter((v) => v != null), bases = c.rows.map((u) => num(u.base)).filter((v) => v != null);
+    const top = tops.length ? Math.min(...tops) : null, base = bases.length ? Math.max(...bases) : null;
+    const dep = c.rows.find((u) => u.deposit)?.deposit || '';
+    const descs = [...new Set(c.rows.map((u) => String(u.desc || '').trim()).filter(Boolean))];
+    const spits = c.rows.filter((u) => num(u.spit)).length;
+    const where = top != null && base != null ? `${top}–${base} cm below ground` : '';
+    const rels = [];
+    if (cs[i - 1]) rels.push({ rel: 'below', target: cs[i - 1].number });
+    if (cs[i + 1]) rels.push({ rel: 'above', target: cs[i + 1].number });
+    const finds = findsText(findTotals({ log: c.rows }));
+    return {
+      number: /^\d+$/.test(c.number) ? Number(c.number) : c.number,
+      testPit: String(pit.number ?? ''),
+      contextType: dep === 'Fill of a feature' ? 'Fill' : 'Layer',
+      interpretation: CTX_INTERP[dep] || '',
+      confidence: CTX_INTERP[dep] ? 'Certain' : '',
+      description: [descs.map((d) => (/[.!?]$/.test(d) ? d : `${d}.`)).join(' '), where && `In TP${pit.number ?? ''}, ${where}${spits > 1 ? `, dug in ${spits} spits` : ''}.`].filter(Boolean).join(' '),
+      munsell: c.rows.find((u) => u.munsell)?.munsell || '',
+      depth: top != null && base != null ? Math.round(base - top) / 100 : '',
+      length: num(pit.length) ?? '', width: num(pit.width) ?? '',
+      excavationMethod: 'Hand — 100%',
+      datingEvidence: finds ? `Finds: ${finds}` : '',
+      relationships: rels,
+      recorder: pit.recorder || '', date: pit.date || '',
+      notes: `Made from the TP${pit.number ?? ''} log`,
+    };
+  }).filter(Boolean);
+}
+
+// ---- Finds bag labels -----------------------------------------------------------------------
+/** One bag per context and spit: [{ site, pit, ctx, spit, depth, date, finds }] in log order */
+export function bagsOf(pit, site = '') {
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(pit.date || '') ? pit.date.split('-').reverse().join('/') : pit.date || '';
+  return (Array.isArray(pit.log) ? pit.log : []).map((u) => ({
+    site, pit: pit.number != null && pit.number !== '' ? `TP${pit.number}` : '', ctx: ctxNo(u) ? `(${ctxNo(u)})` : '', spit: num(u.spit) ? `Spit ${num(u.spit)}` : '',
+    depth: num(u.top) != null && num(u.base) != null ? `${num(u.top)}–${num(u.base)} cm` : '', date: day,
+    finds: rowFinds(u).map(([k]) => SHORT[k]).join(', '),
+  }));
+}
+/** The labelling guide on the test pit form: a picture of each bag with what to write on its strips */
+export function bagGuideHTML(pit, site = '') {
+  const bags = bagsOf(pit, site);
+  const v = (x, what) => (x ? `<span class="bag-v">${esc(x)}</span>` : what ? `<span class="bag-v missing">${esc(what)}?</span>` : '<span></span>');
+  if (!bags.length) return '<p class="muted">Add the layers to the log: a bag label for each context and spit shows here.</p>';
+  return `<p class="small">One bag for each context, and for each spit when the layer is dug in spits. Write on the white strips as shown. Small finds go in their own bag with the find number (Finds register).</p>
+    <div class="tp-bags-list">${bags.map((b) => `<figure class="tp-bag"><div class="bag">
+      <div class="bag-seal"></div>
+      <div class="bag-strip">${v(b.site, 'site code')}${v(b.pit, 'TP no.')}</div>
+      <div class="bag-strip">${v(b.ctx, 'context')}${v(b.spit, '')}</div>
+      <div class="bag-strip">${v(b.depth, 'depths')}${v(b.date, 'date')}</div>
+    </div><figcaption>${esc([b.ctx, b.spit && b.spit.toLowerCase()].filter(Boolean).join(' ') || 'Row')}${b.finds ? `: ${esc(b.finds)}` : ': no finds counted yet'}</figcaption></figure>`).join('')}</div>`;
+}
+/** A printable sheet of bag labels for every pit (A4, cut out or copy onto the bags) */
+export function labelsPrintHTML(pits, site = '') {
+  const live = pits.filter((r) => !r.deleted).sort((a, b) => (parseFloat(a.number) || 0) - (parseFloat(b.number) || 0));
+  const bags = live.flatMap((p) => bagsOf(p, site));
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(site)} test pit bag labels</title>
+<style>body{font:14px system-ui,sans-serif;margin:12mm}h1{font-size:16px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm}
+.l{border:1px dashed #555;padding:3mm 4mm;break-inside:avoid;font:700 15px/1.35 system-ui,sans-serif;text-transform:uppercase}
+.l small{display:block;font:400 11px system-ui,sans-serif;text-transform:none;color:#444}.r{display:flex;justify-content:space-between;gap:3mm}
+.print{margin:0 0 4mm}@media print{.print,.hint{display:none}body{margin:8mm}}</style></head><body>
+<h1>${esc(site)}: finds bag labels, by test pit, context and spit (${bags.length})</h1>
+<p class="hint">One label per bag. Print, cut out and put in the bag, or copy onto the bag.</p><button class="print">Print</button>
+<div class="grid">${bags.map((b) => `<div class="l"><div class="r"><span>${esc(b.site)}</span><span>${esc(b.pit)}</span></div>
+<div class="r"><span>${esc(b.ctx || '( )')}</span><span>${esc(b.spit)}</span></div><div class="r"><span>${esc(b.depth)}</span><span>${esc(b.date)}</span></div>
+${b.finds ? `<small>${esc(b.finds)}</small>` : ''}</div>`).join('')}</div></body></html>`;
 }
 
 // ---- The section drawing ---------------------------------------------------------------------
@@ -129,21 +220,28 @@ export function logFieldHTML(f, value) {
     <input type="hidden" id="f-${f.key}" name="${f.key}" value="${esc(JSON.stringify(Array.isArray(value) ? value : []))}">
     <small class="help">One row per layer, from the top down, depths in cm below ground. Each layer gets its own context number. Digging a layer in 10 cm spits? Use <strong>＋ Next spit</strong>: the spit keeps the layer's context number. Count and weigh the finds on each row.</small>
     <div class="tp-log-body"><ol class="tp-rows"></ol><div class="tp-section-wrap"></div></div>
-    <div class="row wrap"><button type="button" class="btn" data-tp-add>＋ Add layer</button><button type="button" class="btn" data-tp-spit>＋ Next spit</button></div></fieldset>`;
+    <div class="row wrap"><button type="button" class="btn" data-tp-add>＋ Add layer</button><button type="button" class="btn" data-tp-spit>＋ Next spit</button></div>
+    <button type="button" class="btn tp-sheets-btn" data-tp-sheets hidden></button></fieldset>`;
 }
 
 /**
  * Make the log field work. taken: context numbers on the project's other pits (contextNumbersIn);
  * pitNo(): this pit's number, for suggesting context numbers (TP3 → 301, 302…); get(): the rest of the record.
  */
-export function logEditor(form, { taken = new Map(), pitNo = () => '', get = () => ({}) } = {}) {
+export function logEditor(form, { taken = new Map(), pitNo = () => '', get = () => ({}), site = '', sheets = null, makeSheets = null, openSheet = null } = {}) {
   const box = form.querySelector('.tp-log');
   if (!box) return;
   const $in = box.querySelector('input[type=hidden]'), $list = box.querySelector('.tp-rows'), $sec = box.querySelector('.tp-section-wrap');
   let log;
   try { log = JSON.parse($in.value || '[]'); } catch { log = []; }
   const opt = (list, v) => `<option value="">Choose…</option>${list.map((o) => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}`;
-  const section = () => { $sec.innerHTML = sectionSVG({ ...get(), log }, { prefix: 'tpe' }); };
+  const $bags = form.querySelector('.tp-bags'), $make = box.querySelector('[data-tp-sheets]');
+  const sheetMap = () => (sheets ? sheets() : new Map());
+  const pit = () => ({ ...get(), number: String(pitNo() || '').replace(/^tp/i, ''), log });
+  // Context sheets still to make (one per context), shown on the button
+  const missing = () => (sheets ? contextsOf(log).filter((c) => !sheetMap().has(c.number.toLowerCase())) : []);
+  const sheetButton = () => { if (!$make) return; const m = missing(); $make.hidden = !makeSheets || !m.length; $make.textContent = `＋ Make the context sheet${m.length === 1 ? '' : 's'} for ${m.map((c) => `(${c.number})`).join(', ')}`; };
+  const section = () => { $sec.innerHTML = sectionSVG({ ...get(), log }, { prefix: 'tpe' }); if ($bags) $bags.innerHTML = bagGuideHTML(pit(), site); sheetButton(); };
   const save = () => { $in.value = JSON.stringify(log); $in.dispatchEvent(new Event('change', { bubbles: true })); section(); };
   // A new layer's context number: the pit's hundreds (TP3 → 301), else on from the highest in use
   const nextCtx = () => {
@@ -156,8 +254,11 @@ export function logEditor(form, { taken = new Map(), pitNo = () => '', get = () 
   };
   const head = (u, i) => {
     const c = ctxNo(u).toLowerCase(), on = c && taken.get(c);
+    const first = c && log.findIndex((x) => ctxNo(x).toLowerCase() === c) === i, sh = first && sheets ? sheetMap().get(c) : null;
     return `<strong>${esc(rowName(u, i))}</strong>${u.deposit ? ` <span class="muted">${esc(u.deposit)}</span>` : ''}`
-      + (on != null ? ` <span class="bh-warn">⚠ (${esc(ctxNo(u))}) is already used on TP${esc(String(on).replace(/^tp/i, ''))}</span>` : '');
+      + (on != null ? ` <span class="bh-warn">⚠ (${esc(ctxNo(u))}) is already used on ${esc(on)}</span>` : '')
+      + (sh ? ` <button type="button" class="btn small linked" data-sheet="${esc(sh.id)}" title="Open the context sheet for (${esc(ctxNo(u))})">Context sheet ›</button>`
+        : first && sheets && on == null ? ' <span class="tp-nosheet">no context sheet yet</span>' : '');
   };
   const findsSummary = (u) => { const t = rowFindsText(u); return t ? `Finds: ${esc(t)}` : 'Finds: none yet'; };
   const draw = () => {
@@ -209,6 +310,7 @@ export function logEditor(form, { taken = new Map(), pitNo = () => '', get = () 
   });
   $list.addEventListener('click', (e) => {
     const b = e.target.closest('button'), li = e.target.closest('[data-i]');
+    if (b?.dataset.sheet) { if (!dirty || confirm('Leave the test pit without saving? Save it first to keep your changes.')) openSheet?.(b.dataset.sheet); return; }
     if (!b || !li || b.disabled) return;
     const i = Number(li.dataset.i);
     if (b.hasAttribute('data-del')) {
@@ -237,7 +339,17 @@ export function logEditor(form, { taken = new Map(), pitNo = () => '', get = () 
     log.push({ ctx: ctxNo(last), spit: num(last.spit) + 1, top: t, base: t + 10, deposit: last.deposit || '', desc: '', munsell: last.munsell || '', sieved: last.sieved ?? '', finds: {} });
     save(); draw(); focusLast('[data-k="base"]');
   };
-  form.addEventListener('input', (e) => { if (e.target.name === 'finalDepth') section(); });
+  let dirty = false;
+  form.addEventListener('input', (e) => { dirty = true; if (['finalDepth', 'date', 'number'].includes(e.target.name)) section(); });
+  form.addEventListener('change', () => { dirty = true; });
+  if ($make) $make.onclick = async () => {
+    const have = new Set(sheetMap().keys());
+    const list = contextSheetsFrom(pit(), have);
+    if (!list.length) return;
+    $make.disabled = true;
+    try { await makeSheets(list); } finally { $make.disabled = false; }
+    draw();
+  };
   draw();
 }
 
@@ -269,7 +381,8 @@ export function summaryHTML(pits) {
     <tbody>${live.map((r) => { const t = findTotals(r); return `<tr data-id="${esc(r.id)}"><td><a href="#" data-open="${esc(r.id)}">TP${esc(r.number)}</a></td><td class="num">${depthOf(r) || ''}</td>
       <td class="num">${naturalAt(r) ?? ''}</td>${main.map(([k]) => `<td class="num">${cell(t, k)}</td>`).join('')}<td>${esc(r.stopped || '')}</td></tr>`; }).join('')}
     <tr class="tp-total"><th>Total</th><td></td><td></td>${main.map(([k]) => `<td class="num"><strong>${cell(tot, k)}</strong></td>`).join('')}<td></td></tr></tbody></table></div>
-    <button type="button" class="btn small" data-tp-csv>⤓ Finds by pit and layer (.csv)</button></details>`;
+    <div class="row wrap"><button type="button" class="btn small" data-tp-csv>⤓ Finds by pit and layer (.csv)</button>
+    <button type="button" class="btn small" data-tp-labels>🖨 Finds bag labels (every pit, by context and spit)</button></div></details>`;
 }
 /** One row per pit layer (or spit), for a spreadsheet */
 export function layersCSV(pits, site = '') {

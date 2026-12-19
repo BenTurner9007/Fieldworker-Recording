@@ -1407,7 +1407,7 @@ function editRecord(r, opts = {}) {
       bh.samplesEditor(form, { log: () => jsonOf(form.elements.log), taken: bh.sampleNumbersIn(S.records.filter((x) => x.type === r.type), r.id) });
     }
     if (def.fields.some((f) => f.type === 'testpitLog')) {
-      tp.logEditor(form, { taken: tp.contextNumbersIn(S.records.filter((x) => x.type === r.type), r.id), pitNo: () => r.number, get: () => ({ finalDepth: form.elements.finalDepth?.value }) });
+      tp.logEditor(form, { taken: tp.contextNumbersIn(S.records.filter((x) => x.type === r.type), r.id), pitNo: () => r.number, site: S.project?.siteCode || '', get: () => ({ finalDepth: form.elements.finalDepth?.value, date: form.elements.date?.value }) });
     }
     S.dirty = !!opts.draft;
     form.oninput = form.onchange = () => {
