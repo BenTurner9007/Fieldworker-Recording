@@ -134,6 +134,11 @@ export const findGroup = (type, t) => (type === 'detect' ? detectGroup(t) : type
 /** Project types that walk the ground logging a GPS route (fieldwalking, metal detecting) */
 export const WALKED_PROJECTS = ['Fieldwalking', 'Metal detecting'];
 
+// A hazard can be a spot, a line (e.g. an overhead cable) or an area (e.g. soft ground), drawn on the site plan.
+// r.outline = { coords: [[e, n], …], accuracy: worst GPS accuracy in metres of the points walked, or null if all placed by hand }
+export const HAZARD_SHAPES = ['Point', 'Line', 'Area'];
+export const hazardShape = (r) => (HAZARD_SHAPES.includes(r?.shape) ? r.shape : 'Point');
+
 export const TYPES = {
   trench: {
     label: 'Trench',
@@ -908,17 +913,19 @@ export const TYPES = {
     hasImages: true,
     name: (r) => `${r.hazardType === 'Other' ? r.title || 'Hazard' : r.hazardType || r.title || 'Hazard'}${r.area ? ` · ${r.area}` : ''}`,
     sort: (a, b) => ((a.status === 'Removed') - (b.status === 'Removed')) || String(b.date || '').localeCompare(String(a.date || '')),
-    summary: (r) => [r.status || 'Active', clip(r.description, 80)].filter(Boolean).join(' — '),
+    summary: (r) => [r.status || 'Active', hazardShape(r) !== 'Point' && `${hazardShape(r) === 'Line' ? 'Line' : 'Area'}${r.outline?.coords?.length ? '' : ' (not drawn yet)'}`, clip(r.description, 80)].filter(Boolean).join(' — '),
     check: (r) => [
-      [!(r.location && (r.location.easting || r.location.lat)), 'No position: it won’t show on the site plan', 'position', 'location'],
+      [hazardShape(r) === 'Point' && !(r.location && (r.location.easting || r.location.lat)), 'No position: it won’t show on the site plan', 'position', 'location'],
+      [hazardShape(r) !== 'Point' && !(r.outline?.coords?.length >= (hazardShape(r) === 'Line' ? 2 : 3)), `The ${hazardShape(r) === 'Line' ? 'line' : 'area'} isn’t drawn yet: tap Draw on the site plan`, 'shape', 'shape'],
       [(r.status || 'Active') === 'Active' && !String(r.controls || '').trim(), 'No controls recorded (what keeps people safe from it)', 'controls', 'controls'],
     ].filter(([when]) => when).map(([, text, short, key]) => ({ text, short, key })),
     fields: [
       { key: 'hazardType', label: 'Hazard', type: 'select', required: true, options: HAZARDS, wide: true },
       { key: 'title', label: 'Short name', type: 'text', hint: 'e.g. Wasp nest in hedge', showIf: (r) => r.hazardType === 'Other' },
       { key: 'status', label: 'Status', type: 'select', options: ['Active', 'Controlled', 'Removed'] },
+      { key: 'shape', label: 'Shape on the plan', type: 'select', options: HAZARD_SHAPES, hint: 'Line or Area for a hazard too big for one spot, e.g. an overhead line or a soft area' },
       { key: 'area', label: 'Where on site', type: 'text', hint: 'e.g. north end of Tr 2' },
-      { key: 'location', label: 'Position (GPS)', type: 'gps', hint: 'Or tap ⚠ on the site plan, then tap where the hazard is' },
+      { key: 'location', label: 'Position (GPS)', type: 'gps', hint: 'Or tap ⚠ on the site plan, then tap where the hazard is. For a line or area, this is its middle: draw the shape on the site plan' },
       { key: 'description', label: 'Description', type: 'textarea', wide: true },
       { key: 'controls', label: 'Controls', type: 'textarea', wide: true, hint: 'e.g. Heras fencing and signs; no plant within 6 m' },
       { key: 'date', label: 'Date', type: 'date' },

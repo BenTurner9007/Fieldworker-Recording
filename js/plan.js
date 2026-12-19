@@ -4,7 +4,7 @@
 // on a plain background. Works offline from the copy saved at the last sync.
 import { db } from './db.js';
 import { icon } from './icons.js';
-import { TYPES, recName, bulkMaterialFor, findGroup } from './schema.js';
+import { TYPES, recName, bulkMaterialFor, findGroup, hazardShape } from './schema.js';
 import { wgs84ToBNG, toGridRef, fromGridRef } from './osgb.js';
 import * as sync from './sync.js';
 import * as walk from './walk.js';
@@ -296,7 +296,10 @@ export async function renderPlan($el, ctx) {
         <button type="button" class="fab" id="plan-label" aria-label="Add a context label" title="Add a context label" ${ctx.cloud ? '' : 'hidden'}><svg class="tag-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1.6"/></svg></button>
       </div>
       ${ctx.snapFor ? `<div class="plan-banner snap" id="plan-snapbar"><span>Move the map to what you want, then add it to <strong>${esc(ctx.snapFor)}</strong></span><span class="snap-btns"><button type="button" class="btn small" id="plan-snapbar-x">Cancel</button><button type="button" class="btn primary" id="plan-snapbar-go">${icon('camera')} Add this view</button></span></div>` : ''}
-      <div class="plan-banner" id="plan-banner" hidden><span id="plan-banner-msg"></span><button type="button" class="btn small" id="plan-banner-x">Cancel</button></div>
+      <div class="plan-banner" id="plan-banner" hidden><span id="plan-banner-msg"></span>
+        <span class="banner-shapes" id="plan-banner-shapes" hidden role="group" aria-label="Hazard shape">${['Point', 'Line', 'Area'].map((sh) => `<button type="button" class="btn small" data-shape="${sh}" aria-pressed="${sh === 'Point'}">${sh}</button>`).join('')}</span>
+        <span class="banner-draw" id="plan-banner-draw" hidden><button type="button" class="btn small" id="plan-draw-gps" title="Add a point where you are standing (GPS)">${icon('pin')} Here</button><button type="button" class="btn small" id="plan-draw-undo">Undo</button><button type="button" class="btn small primary" id="plan-draw-done">Done</button></span>
+        <button type="button" class="btn small" id="plan-banner-x">Cancel</button></div>
       <div class="plan-sheet" id="plan-sheet" hidden>
         <div class="sheet-head"><strong>Layers &amp; find</strong><button type="button" class="fab small" id="plan-sheet-close" aria-label="Close">✕</button></div>
         <div class="plan-feature">
@@ -512,6 +515,34 @@ export async function renderPlan($el, ctx) {
           }
         }
       }
+    }
+
+    // Hazards drawn as a line or an area, with their GPS accuracy as a buffer round them
+    const hzColour = (POINT_LAYERS.find(([t]) => t === 'hazard') || [])[1] || '#f59e0b';
+    const pathOf = (coords, close) => coords.map(([x, y], i) => `${i ? 'L' : 'M'}${toScreen(x, y).map((v) => v.toFixed(1)).join(' ')}`).join('') + (close ? 'Z' : '');
+    if (state.show['rec:hazard']) {
+      for (const r of state.points) {
+        if (r.type !== 'hazard') continue;
+        const sh = hazardShape(r), c = r.outline?.coords || [];
+        const isSel = sel?.kind === 'rec' && sel.id === r.id;
+        if (sh !== 'Point' && c.length >= (sh === 'Line' ? 2 : 3)) {
+          const d = pathOf(c, sh === 'Area'), acc = Number(r.outline.accuracy) || 0;
+          if (acc * k > 1) shapes += `<path class="hz-buf" d="${d}" stroke="${hzColour}" stroke-width="${(2 * acc * k).toFixed(1)}"${sh === 'Area' ? ` fill="${hzColour}" fill-opacity=".12"` : ' fill="none"'}><title>GPS accuracy ± ${Math.round(acc)} m</title></path>`;
+          shapes += `<path class="hz-shape${isSel ? ' sel' : ''}" d="${d}" stroke="${hzColour}"${sh === 'Area' ? ` fill="${hzColour}" fill-opacity=".22"` : ' fill="none"'}/>`;
+        } else if (sh === 'Point') {
+          const acc = Number(r.location.accuracy) || 0;
+          if (acc * k > 4) {
+            const [sx, sy] = toScreen(r.location.easting, r.location.northing);
+            shapes += `<circle class="hz-buf" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${(acc * k).toFixed(1)}" fill="${hzColour}" fill-opacity=".12" stroke="${hzColour}"><title>GPS accuracy ± ${Math.round(acc)} m</title></circle>`;
+          }
+        }
+      }
+    }
+    // A line or area being drawn
+    if (state.placing?.kind === 'draw' && state.drawPts?.length) {
+      const pts = state.drawPts, area = state.placing.shape === 'Area';
+      if (pts.length > 1) shapes += `<path class="hz-shape drawing" d="${pathOf(pts.map((p) => p.xy), area && pts.length > 2)}" stroke="${hzColour}"${area ? ` fill="${hzColour}" fill-opacity=".22"` : ' fill="none"'}/>`;
+      for (const p of pts) { const [sx, sy] = toScreen(...p.xy); shapes += `<circle class="hz-vertex" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="5" fill="${p.acc != null ? '#1d6fe0' : '#fff'}" stroke="#111"/>`; }
     }
 
     // The app's own records
@@ -804,7 +835,13 @@ export async function renderPlan($el, ctx) {
     }
     state.placing = mode;
     state.pending = null;
+    if (mode.kind === 'draw') state.drawPts = [];
+    document.getElementById('plan-banner-shapes').hidden = !(mode.kind === 'hazard' || (mode.kind === 'draw' && mode.isNew));
+    document.querySelectorAll('#plan-banner-shapes [data-shape]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.shape === (mode.kind === 'draw' ? mode.shape : 'Point'))));
+    document.getElementById('plan-banner-draw').hidden = mode.kind !== 'draw';
+    $banner.classList.toggle('drawing', mode.kind === 'draw' || mode.kind === 'hazard');
     document.getElementById('plan-banner-msg').textContent = mode.kind === 'move' ? 'Tap the new spot'
+      : mode.kind === 'draw' ? (mode.shape === 'Line' ? 'Tap along the line (or walk it: Here)' : 'Tap round the edge (or walk it: Here)')
       : mode.kind === 'hazard' ? 'Tap where the hazard is'
       : mode.kind === 'new' ? `Tap where the new ${lowerLabel(TYPES[mode.type].label)} is`
       : mode.kind === 'moveRec' ? `Tap where ${mode.name} is` : 'Tap where the label goes';
@@ -814,6 +851,7 @@ export async function renderPlan($el, ctx) {
   }
   function stopPlacing() {
     state.placing = null;
+    state.drawPts = null;
     $banner.hidden = true;
     $plan.classList.remove('placing');
   }
@@ -828,7 +866,8 @@ export async function renderPlan($el, ctx) {
     const want = JSON.parse(sessionStorage.getItem('fw:place') || 'null');
     sessionStorage.removeItem('fw:place');
     const r = want && records.find((x) => x.id === want.id);
-    if (r) setTimeout(() => startMoveRec(r, want.back), 0);
+    if (r && want.draw) setTimeout(() => startPlacing({ kind: 'draw', shape: want.draw, id: r.id, name: recName(r.type, r), back: want.back }), 0);
+    else if (r) setTimeout(() => startMoveRec(r, want.back), 0);
   } catch {}
 
   // The phone's copy of the layers changed: redraw and select the label (if any)
@@ -842,8 +881,65 @@ export async function renderPlan($el, ctx) {
     drawLayerChips(); draw(); showInfo();
   }
 
+  // ---------- hazards drawn as a line or an area ----------
+  document.querySelectorAll('#plan-banner-shapes [data-shape]').forEach((b) => {
+    b.onclick = () => {
+      const sh = b.dataset.shape;
+      startPlacing(sh === 'Point' ? { kind: 'hazard' } : { kind: 'draw', shape: sh, isNew: true });
+      draw();
+    };
+  });
+  // Once drawing has started, the shape can't change: hide the chooser to leave more of the plan to tap on
+  const drawChanged = () => { document.getElementById('plan-banner-shapes').hidden = !state.placing?.isNew || state.drawPts?.length > 0; draw(); };
+  const addVertex = (xy, acc = null) => { state.drawPts.push({ xy, acc }); drawChanged(); };
+  document.getElementById('plan-draw-undo').onclick = () => { state.drawPts?.pop(); drawChanged(); };
+  document.getElementById('plan-draw-gps').onclick = () => {
+    if (!state.me) { document.getElementById('plan-me').click(); ctx.toast?.('Finding your position… tap Here again once it shows'); return; }
+    addVertex([state.me.e, state.me.n], Math.round(state.me.acc * 10) / 10);
+  };
+  document.getElementById('plan-draw-done').onclick = () => finishDrawing();
+  async function finishDrawing() {
+    const mode = state.placing, pts = state.drawPts || [];
+    const need = mode.shape === 'Line' ? 2 : 3;
+    if (pts.length < need) { ctx.toast?.(`Add at least ${need} points`, 'err'); return; }
+    stopPlacing();
+    const coords = pts.map((p) => p.xy.map((v) => Math.round(v * 100) / 100));
+    const accs = pts.map((p) => p.acc).filter((a) => a != null);
+    const outline = { coords, accuracy: accs.length ? Math.max(...accs) : null };
+    // The record's position: the middle of the area, or halfway along the line
+    let mid;
+    if (mode.shape === 'Area') mid = centroid([coords]);
+    else {
+      const segs = coords.slice(1).map((p, i) => Math.hypot(p[0] - coords[i][0], p[1] - coords[i][1]));
+      let half = segs.reduce((a, b) => a + b, 0) / 2, i = 0;
+      while (i < segs.length - 1 && half > segs[i]) half -= segs[i++];
+      const t = segs[i] ? half / segs[i] : 0;
+      mid = [coords[i][0] + (coords[i + 1][0] - coords[i][0]) * t, coords[i][1] + (coords[i + 1][1] - coords[i][1]) * t];
+    }
+    const [lat, lon] = bngToWgs84(...mid);
+    const loc = { easting: Math.round(mid[0] * 100) / 100, northing: Math.round(mid[1] * 100) / 100, lat, lon, gridRef: toGridRef(...mid),
+      accuracy: outline.accuracy, at: new Date().toISOString(), placed: accs.length < pts.length };
+    if (mode.isNew) {
+      try {
+        sessionStorage.setItem('fw:prefill', JSON.stringify({ type: 'hazard', fields: { location: loc, shape: mode.shape, outline, status: 'Active' } }));
+        sessionStorage.setItem('fw:back', window.location.hash);
+      } catch {}
+      window.location.hash = ctx.href('hazard', 'new');
+      return;
+    }
+    const r = records.find((x) => x.id === mode.id);
+    if (!r || !ctx.moveRecord) return;
+    await ctx.moveRecord(r, loc, { shape: mode.shape, outline });
+    pointsFrom();
+    state.selected = { kind: 'rec', id: r.id };
+    drawLayerChips(); draw(); showInfo();
+    ctx.toast?.(`${recName(r.type, r)}: ${mode.shape.toLowerCase()} saved`);
+    if (mode.back) window.location.hash = mode.back;
+  }
+
   async function placeAt([x, y]) {
     const mode = state.placing;
+    if (mode.kind === 'draw') { addVertex([x, y]); return; }
     stopPlacing();
     const [lat, lon] = bngToWgs84(x, y);
     // A position placed by hand: no GPS accuracy, marked as placed on the site plan

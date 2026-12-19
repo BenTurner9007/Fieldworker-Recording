@@ -9,7 +9,7 @@
 // history, newer-edit-wins), so the phones pick the edits up at their next sync.
 // The map: Leaflet on OpenStreetMap tiles; site plan shapes come in British National
 // Grid and are converted to latitude/longitude here.
-import { TYPES, RELATIONSHIPS, VOCAB, PROJECT_FIELDS, recName, checkList, niceDate, findGroup } from './schema.js';
+import { TYPES, RELATIONSHIPS, VOCAB, PROJECT_FIELDS, recName, checkList, niceDate, findGroup, hazardShape } from './schema.js';
 import { logChanges, labelOf, whenText } from './history.js';
 import { bngToWgs84, ATTRIBUTION, COPYRIGHT_URL } from './basemap.js';
 import { toGridRef, wgs84ToBNG } from './osgb.js';
@@ -325,6 +325,13 @@ async function refreshProject() {
 
 // ---------- the map ----------
 const toLatLng = ([e, n]) => bngToWgs84(e, n);
+// Hazard buffers: stroke width in pixels for the GPS accuracy in metres at this zoom (twice: one each side)
+function sizeBuffers() {
+  if (!S.map) return;
+  const z = S.map.getZoom(), lat = S.map.getCenter().lat;
+  const mPerPx = 40075016.686 * Math.cos(lat * Math.PI / 180) / 2 ** (z + 8);
+  S.map.eachLayer((l) => { if (l.bufferMetres) l.setStyle({ weight: Math.max(1, (2 * l.bufferMetres) / mPerPx) }); });
+}
 const conv = (c, depth) => (depth === 0 ? toLatLng(c) : c.map((x) => conv(x, depth - 1)));
 function toLeaflet(geom) {
   if (!geom) return null;
@@ -343,6 +350,9 @@ function initMap() {
   L.control.scale({ imperial: false }).addTo(S.map);
   S.map.setView([52.6, -1.5], 7);
   S.map.on('zoomend', () => S.map.getContainer().classList.toggle('far', S.map.getZoom() < 18));
+  // Hazard lines and areas: the GPS accuracy buffer is a stroke as wide as the accuracy, in metres
+  S.map.on('zoomend', sizeBuffers);
+  S.map.on('layeradd', (e) => { if (e.layer.bufferMetres) sizeBuffers(); });
   setupPanels();
   setupMeasure();
   setupGridRef();
@@ -675,6 +685,21 @@ function drawMap(fit) {
       const ll = toLatLng([Number(posOf(r).easting), Number(posOf(r).northing)]);
       if (type === 'hazard') { // a warning sign, as on the phones' site plan
         if (r.status === 'Removed') continue;
+        const sh = hazardShape(r), coords = r.outline?.coords || [], tip = esc(recName(type, r) + (r.status ? ` · ${r.status}` : ''));
+        if (sh !== 'Point' && coords.length >= (sh === 'Line' ? 2 : 3)) {
+          const lls = coords.map(toLatLng), acc = Number(r.outline.accuracy) || 0;
+          if (acc) {
+            const buf = (sh === 'Line' ? L.polyline(lls, { fill: false }) : L.polygon(lls, { fillColor: '#f59e0b', fillOpacity: 0.1 }))
+              .setStyle({ color: '#f59e0b', opacity: 0.25, lineJoin: 'round', lineCap: 'round', interactive: false });
+            buf.bufferMetres = acc;
+            group.addLayer(buf);
+          }
+          const shp = sh === 'Line' ? L.polyline(lls, { color: '#b45309', weight: 3, dashArray: '9 4' })
+            : L.polygon(lls, { color: '#b45309', weight: 2.5, dashArray: '9 4', fillColor: '#f59e0b', fillOpacity: 0.25 });
+          group.addLayer(shp.bindTooltip(tip + (acc ? ` · GPS ± ${Math.round(acc)} m` : ''), { sticky: true, className: 'tip' }).on('click', () => S.measuring || openRecord(r.id)));
+        } else if (Number(posOf(r).accuracy) > 0) { // a point taken by GPS: a ring as wide as its accuracy
+          group.addLayer(L.circle(ll, { radius: Number(posOf(r).accuracy), color: '#f59e0b', weight: 1.2, dashArray: '4 3', fillColor: '#f59e0b', fillOpacity: 0.1, interactive: false }));
+        }
         group.addLayer(L.marker(ll, { icon: L.divIcon({ className: 'hz-ico', html: '<span>⚠</span>', iconSize: [26, 24], iconAnchor: [13, 14] }) })
           .bindTooltip(esc(recName(type, r) + (r.status ? ` · ${r.status}` : '')), { className: 'tip' })
           .on('click', () => S.measuring || openRecord(r.id)));

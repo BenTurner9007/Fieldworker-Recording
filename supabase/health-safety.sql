@@ -479,9 +479,27 @@ select
   r.geom,
   r.updated_by,
   r.updated_at,
-  r.synced_at
+  r.synced_at,
+  -- Drawn as a line or an area on the site plan (the point above is its middle)
+  coalesce(nullif(r.data ->> 'shape', ''), 'Point') as shape,
+  h.line::extensions.geometry(LineString, 27700) as outline_line,
+  h.area::extensions.geometry(Polygon, 27700) as outline_area,
+  nullif(r.data -> 'outline' ->> 'accuracy', '')::numeric as outline_gps_accuracy_m,
+  -- The GPS accuracy as a buffer round the hazard (none if it was placed by hand)
+  extensions.st_multi(extensions.st_buffer(coalesce(extensions.st_makevalid(h.area), h.line, r.geom),
+    coalesce(nullif(r.data -> 'outline' ->> 'accuracy', '')::numeric, nullif(r.data -> 'location' ->> 'accuracy', '')::numeric)::float8)
+  )::extensions.geometry(MultiPolygon, 27700) as gps_buffer
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
+left join lateral (
+  select
+    case when r.data ->> 'shape' = 'Line' and count(*) >= 2 then extensions.st_makeline(array_agg(v.pt order by v.i)) end as line,
+    case when r.data ->> 'shape' = 'Area' and count(*) >= 3
+      then extensions.st_makepolygon(extensions.st_addpoint(extensions.st_makeline(array_agg(v.pt order by v.i)), (array_agg(v.pt order by v.i))[1])) end as area
+  from (select c.i, extensions.st_setsrid(extensions.st_makepoint((c.xy ->> 0)::float8, (c.xy ->> 1)::float8), 27700) as pt
+        from jsonb_array_elements(case when jsonb_typeof(r.data -> 'outline' -> 'coords') = 'array' then r.data -> 'outline' -> 'coords' else '[]'::jsonb end)
+          with ordinality as c(xy, i)) v
+) h on true
 where r.type = 'hazard' and not r.deleted and not p.deleted;
 grant select on public.fw_hazards to authenticated;
 

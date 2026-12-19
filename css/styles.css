@@ -657,6 +657,20 @@ input.ro { background: transparent; border-style: dashed; color: var(--muted); }
   padding: .45rem .5rem .45rem .9rem; border-radius: 999px; background: var(--brand); color: var(--brand-text); font-weight: 600;
   box-shadow: 0 2px 8px rgba(0,0,0,.25); max-width: calc(100% - 32px); }
 .plan-banner[hidden] { display: none; }
+/* Hazards: pick a shape, then draw a line or area */
+.plan-banner.drawing { left: 12px; right: 12px; transform: none; max-width: none; white-space: normal; border-radius: 14px; flex-wrap: wrap; justify-content: center; row-gap: .4rem; z-index: 8; }
+.plan-banner.drawing { bottom: 12px; padding: .35rem .5rem; font-size: .9rem; }
+.plan-banner.drawing > #plan-banner-msg { flex: 1 1 100%; text-align: center; }
+.plan-banner.drawing .btn.small { min-height: 2.25rem; padding: 0 .7em; }
+.plan-banner .banner-shapes, .plan-banner .banner-draw { display: inline-flex; gap: .3rem; }
+.plan-banner .banner-shapes[hidden], .plan-banner .banner-draw[hidden] { display: none; }
+.plan-banner .banner-shapes .btn[aria-pressed="true"] { background: var(--surface); color: var(--text); font-weight: 700; }
+.plan .hz-shape { stroke-width: 3; stroke-dasharray: 9 4; stroke-linejoin: round; stroke-linecap: round; }
+.plan .hz-shape.sel { stroke-width: 5; }
+.plan .hz-shape.drawing { stroke-dasharray: none; }
+.plan .hz-buf { stroke-opacity: .25; stroke-linejoin: round; stroke-linecap: round; }
+.plan circle.hz-buf { stroke-width: 1.2; stroke-opacity: .7; stroke-dasharray: 4 3; }
+.plan .hz-vertex { stroke-width: 1.5; }
 /* Notebook snapshot: a full-width bar along the bottom of the map */
 .plan-banner.snap { left: 12px; right: 12px; transform: none; max-width: none; white-space: normal; border-radius: 14px; justify-content: space-between; }
 /* above the feature card, so "Add this view" is never covered */

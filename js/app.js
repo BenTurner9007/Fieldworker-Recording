@@ -984,9 +984,10 @@ function planCtx(project, all, extra = {}) {
     toast,
     canAdd: (t) => canSee(t) && !TYPES[t].noNew,
     // A position placed by hand on the plan (boreholes, hazards): kept in the change history like any edit
-    moveRecord: async (rec, loc) => {
+    moveRecord: async (rec, loc, extra = {}) => {
       const before = structuredClone(rec);
       rec.location = loc;
+      Object.assign(rec, extra); // a hazard's drawn line or area
       logChanges(rec.type, before, rec, editor());
       await db.save('records', rec);
       sync.syncSoon();
@@ -1879,10 +1880,20 @@ async function viewRecord(pid, type, rid) {
     const gf = def.fields.find((f) => f.type === 'gps');
     const box = gf && form.querySelector(`.gps-field[data-key="${gf.key}"]`);
     if (box) {
-      box.insertAdjacentHTML('beforeend', `<button type="button" class="btn place-on-plan" id="place-on-plan">${icon('map')} Place on the site plan</button>`);
-      document.getElementById('place-on-plan').onclick = async () => {
+      box.insertAdjacentHTML('beforeend', `<button type="button" class="btn place-on-plan" id="place-on-plan">${icon('map')} <span>Place on the site plan</span></button>`);
+      const $place = document.getElementById('place-on-plan');
+      // Hazards drawn as a line or an area: the button draws the shape instead
+      const shapeSel = field(form, 'shape');
+      const drawShape = () => (shapeSel && ['Line', 'Area'].includes(shapeSel.value) ? shapeSel.value : null);
+      const relabel = () => {
+        const sh = drawShape();
+        $place.querySelector('span').textContent = sh ? `${record.outline?.coords?.length ? 'Redraw' : 'Draw'} the ${sh.toLowerCase()} on the site plan` : 'Place on the site plan';
+      };
+      shapeSel?.addEventListener('change', relabel);
+      relabel();
+      $place.onclick = async () => {
         if (!(await save())) return;
-        try { sessionStorage.setItem('fw:place', JSON.stringify({ id: record.id, back: `#/p/${pid}/${type}/${record.id}` })); } catch {}
+        try { sessionStorage.setItem('fw:place', JSON.stringify({ id: record.id, back: `#/p/${pid}/${type}/${record.id}`, draw: drawShape() })); } catch {}
         location.hash = `#/p/${pid}/plan`;
       };
     }
