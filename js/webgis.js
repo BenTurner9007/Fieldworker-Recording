@@ -26,6 +26,7 @@ import { openColours } from './colours-ui.js';
 import * as bh from './boreholes.js';
 import { safetySummaryHTML } from './safety.js';
 import * as pg from './progress.js';
+import { setupEditing } from './webgis-edit.js';
 
 const CFG = window.FIELDWORKER_CONFIG || {};
 const BUCKET = 'fieldwork-photos';
@@ -69,6 +70,8 @@ function toast(msg, kind = '') {
 }
 const busy = (on, text = 'Loading…') => { $('busy').textContent = text; $('busy').hidden = !on; };
 const canEdit = () => S.me?.team && !S.client;
+// Measuring or drawing: clicks on the map are for the tool, not for opening shapes
+const mapBusy = () => S.measuring || S.edit?.busy;
 
 /** A question in the page's own dialog: resolves true for the OK button, false for the other or Esc. */
 function ask(title, body, { ok = 'OK', cancel = 'Cancel', danger = false } = {}) {
@@ -261,6 +264,8 @@ async function openProject(id, { refresh = false } = {}) {
   $('archive-btn').hidden = !S.me.team || S.client;
   $('progress-btn').hidden = !S.me.team || S.client; // project management: team only, never clients
   $('research-btn').hidden = !S.me.team || S.client; // team only: never clients, nor the client view
+  if (S.editBtn) S.editBtn.hidden = !canEdit();
+  S.ed?.stopTools();
   document.body.classList.toggle('client-view', S.client);
   if (!refresh) busy(true, `Loading ${S.project.name || S.project.siteCode}…`);
   try {
@@ -356,6 +361,14 @@ function initMap() {
   setupPanels();
   setupMeasure();
   setupGridRef();
+  // Editing the map: hazards (team), and QGIS shapes (supervisors and admins)
+  S.ed = setupEditing({ S, $, esc, toast, ask, okToLeave, showPanel, panel, wirePanel, showSummary, openShape, editShape, openRecord, editRecord,
+    drawMap, drawLayerList, layerTitle, featureLabel, fromRow, toLeaflet, isSupervisor });
+  S.editBtn = mapButton('topleft', 'edit-btn', () => S.ed.openEditPanel());
+  S.editBtn.textContent = '✎';
+  S.editBtn.title = 'Edit the map: draw hazards (and, for supervisors, site plan shapes)';
+  S.editBtn.setAttribute('aria-label', S.editBtn.title);
+  S.editBtn.hidden = true;
 }
 
 // A button on the map (Leaflet control)
@@ -611,7 +624,7 @@ function drawMap(fit) {
       const sym = symbolFor(S.styles[name], f.props);
       if (sym === null) return; // QGIS wouldn't draw it either
       const label = featureLabel(name, f.props);
-      const open = () => S.measuring || openShape(name, i);
+      const open = () => mapBusy() || openShape(name, i);
       let lyr;
       if (name === 'context_labels' && /Point/.test(g.type)) {
         const pts = g.type === 'Point' ? [g.ll] : g.ll;
@@ -657,7 +670,7 @@ function drawMap(fit) {
       const i = S.layers[name].indexOf(f);
       const lyr = /LineString/.test(g.type) ? L.polyline(g.ll, { color: c, weight: 4 })
         : L.polygon(g.ll, { color: c, weight: 2, fillColor: c, fillOpacity: st.fill });
-      lyr.bindTooltip(esc(tip), { sticky: true, className: 'tip' }).on('click', () => S.measuring || openShape(name, i));
+      lyr.bindTooltip(esc(tip), { sticky: true, className: 'tip' }).on('click', () => mapBusy() || openShape(name, i));
       lyr.featureRef = { name, i };
       group.addLayer(lyr);
     }
@@ -696,19 +709,19 @@ function drawMap(fit) {
           }
           const shp = sh === 'Line' ? L.polyline(lls, { color: '#b45309', weight: 3, dashArray: '9 4' })
             : L.polygon(lls, { color: '#b45309', weight: 2.5, dashArray: '9 4', fillColor: '#f59e0b', fillOpacity: 0.25 });
-          group.addLayer(shp.bindTooltip(tip + (acc ? ` · GPS ± ${Math.round(acc)} m` : ''), { sticky: true, className: 'tip' }).on('click', () => S.measuring || openRecord(r.id)));
+          group.addLayer(shp.bindTooltip(tip + (acc ? ` · GPS ± ${Math.round(acc)} m` : ''), { sticky: true, className: 'tip' }).on('click', () => mapBusy() || openRecord(r.id)));
         } else if (Number(posOf(r).accuracy) > 0) { // a point taken by GPS: a ring as wide as its accuracy
           group.addLayer(L.circle(ll, { radius: Number(posOf(r).accuracy), color: '#f59e0b', weight: 1.2, dashArray: '4 3', fillColor: '#f59e0b', fillOpacity: 0.1, interactive: false }));
         }
         group.addLayer(L.marker(ll, { icon: L.divIcon({ className: 'hz-ico', html: '<span>⚠</span>', iconSize: [26, 24], iconAnchor: [13, 14] }) })
           .bindTooltip(esc(recName(type, r) + (r.status ? ` · ${r.status}` : '')), { className: 'tip' })
-          .on('click', () => S.measuring || openRecord(r.id)));
+          .on('click', () => mapBusy() || openRecord(r.id)));
         continue;
       }
       const c = findGroup(type, r.findType)?.colour || fallback;
       group.addLayer(L.circleMarker(ll, { radius: 6, color: '#fff', weight: 1.5, fillColor: c, fillOpacity: 0.95 })
         .bindTooltip(esc(recName(type, r) + (r.findType ? ` · ${r.findType}` : '')), { className: 'tip' })
-        .on('click', () => S.measuring || openRecord(r.id)));
+        .on('click', () => mapBusy() || openRecord(r.id)));
     }
     addGroup(`rec:${type}`, { title: type === 'hazard' ? '⚠ Hazards' : `${def.plural} (GPS)`, group, count: list.length, swatch: { kind: 'point', fill: type === 'hazard' ? '#f59e0b' : fallback, stroke: type === 'hazard' ? '#111' : '#fff' }, section: 'Recorded on the phones', on: !keepOff.has(`rec:${type}`) });
     try { bounds.extend(group.getBounds()); } catch { /* empty */ }
@@ -722,7 +735,7 @@ function drawMap(fit) {
       for (const seg of r.track.segs) {
         const pts = seg.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])).map((p) => toLatLng([p[0], p[1]]));
         if (pts.length > 1) group.addLayer(L.polyline(pts, { color: '#7b3294', weight: 3, opacity: 0.75 })
-          .bindTooltip(esc(recName('walk', r)), { sticky: true, className: 'tip' }).on('click', () => S.measuring || openRecord(r.id)));
+          .bindTooltip(esc(recName('walk', r)), { sticky: true, className: 'tip' }).on('click', () => mapBusy() || openRecord(r.id)));
       }
     }
     addGroup('walks', { title: 'Walked routes', group, count: walks.length, swatch: { kind: 'line', stroke: '#7b3294', weight: 3 }, section: 'Recorded on the phones', on: !keepOff.has('walks') });
@@ -1143,6 +1156,7 @@ async function openRecord(id, zoom = true) {
       <p class="kicker">${esc(def.label)}</p>
       <h2>${esc(recName(r.type, r))}</h2>
       ${summary ? `<p class="summary">${esc(summary)}</p>` : ''}
+      ${r.type === 'hazard' && editable ? '<p class="row wrap shape-tools"><span class="muted small">Redraw on the map as a</span> <button class="btn small" data-redraw="Point">point</button> <button class="btn small" data-redraw="Line">line</button> <button class="btn small" data-redraw="Area">area</button></p>' : ''}
       ${todoHTML(r, editable)}
       ${sheetHTML(r)}
       ${docs.length ? `<h3>Documents</h3><ul class="links">${docs.map((f) => `<li><button class="link" data-doc="${esc(f.path)}">📄 ${esc(f.name || 'document.pdf')}</button></li>`).join('')}</ul>` : ''}
@@ -1160,6 +1174,7 @@ async function openRecord(id, zoom = true) {
   if ($('zoom')) $('zoom').onclick = () => zoomToRecord(r, shapes);
   if ($('dm')) $('dm').onclick = () => depositDialog(r.transect || null);
   if ($('dm-3d')) $('dm-3d').onclick = () => depositDialog(r.transect || null, 'viewer');
+  for (const b of panel().querySelectorAll('[data-redraw]')) b.onclick = () => S.ed.redrawHazard(r, b.dataset.redraw);
   if ($('edit')) $('edit').onclick = () => editRecord(r);
   // A "to finish" item opens the edit form at its box
   panel().querySelectorAll('[data-jump]').forEach((b) => (b.onclick = () => {
@@ -1252,6 +1267,7 @@ async function openShape(name, i) {
         ${name === 'borehole_transects' || name === 'boreholes' ? '<button class="btn" id="dm">Deposit model</button><button class="btn" id="dm-3d">3D model</button>' : ''}
         ${editable ? '<button class="btn primary" id="edit">Edit details</button>' : ''}
       </div>
+      ${canEdit() && isSupervisor() ? '<p class="row wrap shape-tools"><button class="btn small" id="reshape">✎ Change outline</button> <button class="btn small danger" id="del-shape">Delete</button></p>' : ''}
       <p class="kicker">${esc(layerTitle(name))}</p>
       <h2>${esc(label || layerTitle(name))}</h2>
       ${measureText(f.geom)}
@@ -1269,6 +1285,8 @@ async function openShape(name, i) {
   if ($('dm')) $('dm').onclick = () => depositDialog(name === 'borehole_transects' ? props.fid : null);
   if ($('dm-3d')) $('dm-3d').onclick = () => depositDialog(name === 'borehole_transects' ? props.fid : null, 'viewer');
   if ($('edit')) $('edit').onclick = () => editShape(name, i);
+  if ($('reshape')) $('reshape').onclick = () => S.ed.reshape(name, i);
+  if ($('del-shape')) $('del-shape').onclick = () => S.ed.removeShape(name, i);
   highlightGeom([f.geom]);
 }
 
@@ -1496,17 +1514,20 @@ async function reloadLayers() {
 }
 
 // ---------- editing a shape's details (team) ----------
-function editShape(name, i) {
-  const f = S.layers[name][i];
+// opts.geom: a shape just drawn (supervisors): fill in its details, then it is saved (webgis-edit.js)
+function editShape(name, i, opts = {}) {
+  const isNew = !!opts.geom;
+  const f = isNew ? { props: {}, geom: opts.geom } : S.layers[name][i];
   const form = S.forms[name];
   const cols = form.columns.filter((c) => c.edit);
   const val = (c) => f.props?.[c.name] ?? '';
   panel().innerHTML = `
     <form class="sheet edit" id="shape-form">
       <div class="sheet-top"><button type="button" class="link" id="cancel">← Cancel</button><span class="spacer"></span><button class="btn primary">Save</button></div>
-      <p class="kicker">Editing · ${esc(layerTitle(name))}</p>
-      <h2>${esc(featureLabel(name, f.props) || layerTitle(name))}</h2>
-      <p class="muted small">Change the shape itself in QGIS or QField.</p>
+      <p class="kicker">${isNew ? 'New shape' : 'Editing'} · ${esc(layerTitle(name))}</p>
+      <h2>${isNew ? 'Its details' : esc(featureLabel(name, f.props) || layerTitle(name))}</h2>
+      <p class="muted small">${isNew ? 'Fill in what you know (the number links it to the app’s records), then Save: it goes into the layer for QGIS and QField too.'
+        : isSupervisor() ? 'Change the outline with ✎ Change outline on the shape.' : 'Change the shape itself in QGIS or QField.'}</p>
       <div class="grid">${cols.map((c) => `<div class="field${c.type === 'text' && !c.options ? ' wide' : ''}">
         <label for="g-${esc(c.name)}">${esc(c.alias || c.name.replace(/_/g, ' '))}</label>
         ${c.options?.length
@@ -1518,7 +1539,7 @@ function editShape(name, i) {
     </form>`;
   S.dirty = false;
   $('shape-form').oninput = $('shape-form').onchange = () => { S.dirty = true; };
-  $('cancel').onclick = $('cancel2').onclick = () => { S.dirty = false; openShape(name, i); };
+  $('cancel').onclick = $('cancel2').onclick = () => { S.dirty = false; if (isNew) { opts.onDone?.(); S.ed.openEditPanel(); } else openShape(name, i); };
   $('shape-form').onsubmit = async (e) => {
     e.preventDefault();
     const changes = {};
@@ -1528,6 +1549,15 @@ function editShape(name, i) {
       v = v === '' ? null : c.type === 'number' ? Number(v) : c.type === 'boolean' ? v === 'true' : v;
       const old = f.props?.[c.name] ?? null;
       if (String(old ?? '') !== String(v ?? '')) changes[c.name] = v;
+    }
+    if (isNew) {
+      try {
+        const at = await S.ed.saveNewShape(name, f.geom, changes);
+        S.dirty = false;
+        toast('Shape added: QGIS and QField see it now');
+        drawMap(false); drawLayerList(); openShape(name, at);
+      } catch (err) { toast(`Not saved: ${err.message}`, 'err'); }
+      return;
     }
     if (!Object.keys(changes).length) { S.dirty = false; toast('Nothing has changed.'); openShape(name, i); return; }
     const key = f.props?.[form.key || 'fid'];

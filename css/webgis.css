@@ -412,3 +412,13 @@ main { --side: 290px; --panel: 420px; flex: 1; display: grid; grid-template-colu
 .pg-dlg .bh-warn { color: #b91c1c; }
 /* Health and safety: its own section at the bottom of the project summary */
 .hs-section { margin-top: 1.2rem; padding-top: .4rem; border-top: 2px solid var(--line); }
+
+/* Editing the map (js/webgis-edit.js) */
+.map-btn.edit-btn { font-size: 1.1rem; }
+.map-btn.edit-btn[hidden] { display: none; }
+.edit-hint { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 1000; display: flex; gap: .6rem; align-items: center;
+  background: #1f2937; color: #fff; padding: .4rem .5rem .4rem .9rem; border-radius: 999px; box-shadow: 0 2px 8px rgba(0,0,0,.3); font-weight: 600; max-width: calc(100% - 24px); }
+.edit-hint .btn { background: #fff; color: #111; }
+.shape-tools { gap: .4rem; align-items: center; margin: .3rem 0 .6rem; }
+.btn.danger { color: #b91c1c; border-color: #fca5a5; }
+.edit-tools h3 { margin-top: 1.2rem; }
