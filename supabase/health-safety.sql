@@ -9,7 +9,8 @@
 --   3. gis.buried_services: a line layer for services found by the cable avoidance scan or on
 --      plans, drawn in QGIS / QField, coloured by the usual utility colours
 --   4. public.fw_health_safety: one row per project with its H&S figures (for QGIS / reports)
---   5. Views: fw_incidents, fw_briefings, fw_risk_assessments, fw_plant_checks, fw_safety_equipment, fw_hazards,
+--   5. Views: fw_incidents, fw_briefings, fw_risk_assessments, fw_plant_checks, fw_vehicle_checks, fw_drive_log,
+--      fw_safety_equipment, fw_hazards,
 --      and the new columns on fw_trenches and fw_staff_log
 --   6. PDFs allowed in the photo bucket (documents attached to records)
 --
@@ -145,6 +146,15 @@ from (values (1, 'Electric', '220,38,38,255', 'solid'), (2, 'Gas', '234,179,8,25
              (4, 'Telecoms', '22,163,74,255', 'solid'), (5, 'Sewer or drain', '120,72,32,255', 'solid'), (6, 'Oil or fuel', '17,24,39,255', 'solid'),
              (7, 'Street lighting', '249,115,22,255', 'solid'), (8, 'Unknown', '219,39,119,255', 'dash')) as x(i, v, c, d);
 
+-- Minutes at the wheel on a drive log journey: set off to arrived (past midnight is fine), less breaks.
+-- Keep in step with driveMinutes() in js/safety.js.
+create or replace function public.fw_drive_minutes(d jsonb) returns numeric
+language sql immutable set search_path = '' as $$
+  select case when d ->> 'departed' ~ '^\d{1,2}:\d\d' and d ->> 'arrived' ~ '^\d{1,2}:\d\d' then round(greatest(0,
+    ((extract(epoch from (substring(d ->> 'arrived' from '^\d{1,2}:\d\d')::time - substring(d ->> 'departed' from '^\d{1,2}:\d\d')::time)) / 60 + 1440)::numeric % 1440)
+    - coalesce(nullif(d ->> 'breakMins', '')::numeric, 0))) end
+$$;
+
 -- ---- 4. H&S figures per project (what the app's H&S summary shows) -------------------------
 -- Runs with the caller's rights, so each person's figures only count what they may see.
 create or replace view public.fw_health_safety with (security_invoker = true) as
@@ -165,9 +175,13 @@ select p.id as project_id, p.site_code, p.name,
      and (r.data ->> 'nextDue')::date < current_date and coalesce(r.data ->> 'status', '') not in ('Out of use', 'Gone')) as equipment_overdue,
   (select count(*) from r where r.project_id = p.id and r.type = 'hazard' and coalesce(r.data ->> 'status', 'Active') <> 'Removed') as hazards_active,
   (select count(*) from r where r.project_id = p.id and r.type = 'trench'
-     and not (r.data ->> 'catScan' = 'Yes' and coalesce(r.data ->> 'permit', '') <> '')) as trenches_without_permit
+     and not (r.data ->> 'catScan' = 'Yes' and coalesce(r.data ->> 'permit', '') <> '')) as trenches_without_permit,
+  (select count(*) from r where r.project_id = p.id and r.type = 'vehiclecheck') as vehicle_checks,
+  (select count(*) from r where r.project_id = p.id and r.type = 'vehiclecheck' and r.data ->> 'safe' = 'Not safe to drive') as vehicles_not_safe,
+  (select count(*) from r where r.project_id = p.id and r.type = 'drive') as journeys,
+  (select round(coalesce(sum(public.fw_drive_minutes(r.data)), 0) / 60.0, 1) from r where r.project_id = p.id and r.type = 'drive') as driving_hours
 from public.fw_projects p where not p.deleted;
-comment on view public.fw_health_safety is 'Health and safety figures for each project: incidents, RIDDOR, toolbox talks, inductions, plant checks, equipment and hazards. Incidents count only those you may see.';
+comment on view public.fw_health_safety is 'Health and safety figures for each project: incidents, RIDDOR, toolbox talks, inductions, plant checks, equipment, hazards, vehicle checks and driving. Incidents count only those you may see.';
 grant select on public.fw_health_safety to authenticated;
 
 -- ---- 5. Views for QGIS and exports ---------------------------------------------------------
@@ -425,6 +439,70 @@ from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
 where r.type = 'plantcheck' and not r.deleted and not p.deleted;
 grant select on public.fw_plant_checks to authenticated;
+
+drop view if exists public.fw_vehicle_checks cascade;
+create view public.fw_vehicle_checks with (security_invoker = true) as
+select
+  r.id,
+  p.site_code,
+  upper(nullif(r.data ->> 'reg', '')) as reg,
+  nullif(r.data ->> 'vehicle', '') as vehicle,
+  nullif(r.data ->> 'owner', '') as owner,
+  nullif(r.data ->> 'date', '')::date as record_date,
+  nullif(r.data ->> 'driver', '') as driver,
+  nullif(r.data ->> 'odometer', '')::numeric as odometer,
+  nullif(r.data ->> 'vcTyres', '') as vc_tyres,
+  nullif(r.data ->> 'vcLights', '') as vc_lights,
+  nullif(r.data ->> 'vcVision', '') as vc_vision,
+  nullif(r.data ->> 'vcBrakes', '') as vc_brakes,
+  nullif(r.data ->> 'vcFluids', '') as vc_fluids,
+  nullif(r.data ->> 'vcWarnings', '') as vc_warnings,
+  nullif(r.data ->> 'vcSeatbelts', '') as vc_seatbelts,
+  nullif(r.data ->> 'vcBody', '') as vc_body,
+  nullif(r.data ->> 'vcLoad', '') as vc_load,
+  nullif(r.data ->> 'vcKit', '') as vc_kit,
+  nullif(r.data ->> 'vcDocs', '') as vc_docs,
+  nullif(r.data ->> 'defects', '') as defects,
+  nullif(r.data ->> 'safe', '') as safe,
+  r.updated_by,
+  r.updated_at,
+  r.synced_at
+from public.fw_records r
+join public.fw_projects p on p.id = r.project_id
+where r.type = 'vehiclecheck' and not r.deleted and not p.deleted;
+grant select on public.fw_vehicle_checks to authenticated;
+
+drop view if exists public.fw_drive_log cascade;
+create view public.fw_drive_log with (security_invoker = true) as
+select
+  r.id,
+  p.site_code,
+  nullif(r.data ->> 'date', '')::date as record_date,
+  nullif(r.data ->> 'driver', '') as driver,
+  upper(nullif(r.data ->> 'reg', '')) as reg,
+  nullif(r.data ->> 'purpose', '') as purpose,
+  nullif(r.data ->> 'from', '') as from_place,
+  nullif(r.data ->> 'to', '') as to_place,
+  nullif(r.data ->> 'departed', '') as departed,
+  nullif(r.data ->> 'arrived', '') as arrived,
+  nullif(r.data ->> 'breakMins', '')::numeric as break_mins,
+  public.fw_drive_minutes(r.data) as driving_mins,
+  nullif(r.data ->> 'miles', '')::numeric as miles,
+  (select string_agg(x, '; ') from jsonb_array_elements_text(case when jsonb_typeof(r.data -> 'passengers') = 'array' then r.data -> 'passengers' else '[]'::jsonb end) x) as passengers,
+  nullif(r.data ->> 'fit', '') as fit_to_drive,
+  nullif(r.data ->> 'conditions', '') as conditions,
+  nullif(r.data ->> 'notes', '') as notes,
+  -- is there a vehicle check for this vehicle on the same day?
+  exists (select 1 from public.fw_records c where c.project_id = r.project_id and c.type = 'vehiclecheck' and not c.deleted
+    and regexp_replace(upper(c.data ->> 'reg'), '[^A-Z0-9]', '', 'g') = regexp_replace(upper(r.data ->> 'reg'), '[^A-Z0-9]', '', 'g')
+    and c.data ->> 'date' = r.data ->> 'date') as vehicle_checked,
+  r.updated_by,
+  r.updated_at,
+  r.synced_at
+from public.fw_records r
+join public.fw_projects p on p.id = r.project_id
+where r.type = 'drive' and not r.deleted and not p.deleted;
+grant select on public.fw_drive_log to authenticated;
 
 drop view if exists public.fw_safety_equipment cascade; -- the QGIS *_linked views are rebuilt at the end
 create view public.fw_safety_equipment with (security_invoker = true) as

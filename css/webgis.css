@@ -422,3 +422,8 @@ main { --side: 290px; --panel: 420px; flex: 1; display: grid; grid-template-colu
 .shape-tools { gap: .4rem; align-items: center; margin: .3rem 0 .6rem; }
 .btn.danger { color: #b91c1c; border-color: #fca5a5; }
 .edit-tools h3 { margin-top: 1.2rem; }
+.hs-drivers { margin: .4rem 0; }
+.hs-drivers > summary { cursor: pointer; font-weight: 600; }
+.hs-drivers table { border-collapse: collapse; width: 100%; font-size: .85rem; }
+.hs-drivers th, .hs-drivers td { padding: 3px 5px; border-top: 1px solid var(--line); text-align: left; }
+.hs-drivers .num { text-align: right; white-space: nowrap; }

@@ -972,3 +972,6 @@ details.sect, .form fieldset.panel { scroll-margin-top: calc(118px + env(safe-ar
 .um-panel .badge.warn { background: var(--warn-bg); color: var(--warn); }
 .um-panel .linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--brand); text-decoration: underline; cursor: pointer; }
 .um-matched li { line-height: 1.5; }
+.hs-drivers { margin: .5rem 0; }
+.hs-drivers > summary { cursor: pointer; font-weight: 600; min-height: var(--tap); display: flex; align-items: center; }
+.hs-drivers .num { text-align: right; white-space: nowrap; }

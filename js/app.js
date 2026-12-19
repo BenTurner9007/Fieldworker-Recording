@@ -24,7 +24,7 @@ import { startCombos } from './combo.js';
 import * as cforms from './custom-forms.js';
 import * as bh from './boreholes.js';
 import { matchPanel } from './unitmatch.js';
-import { safetySummaryHTML, inductedNames, isInducted, setPeople } from './safety.js';
+import { safetySummaryHTML, inductedNames, isInducted, setPeople, peopleOptions } from './safety.js';
 import { showWeather } from './weather.js';
 
 const { cloud } = sync;
@@ -1600,13 +1600,20 @@ async function viewRecord(pid, type, rid) {
   const ctxIvn = PLACED_BY_CONTEXT.includes(type) ? contexts.find((c) => !c.deleted && bareNo(c.number) === bareNo(record.context))?.intervention || '' : '';
   const surveyNote = isNew || !project.siteCode ? '' : surveyNoteHTML(type, def, record, await db.get('layers', project.siteCode), quiet, ctxIvn);
   // Toolbox talks: names to tick, from the staff logs (supervisors), earlier talks and the team list
-  if (def.fields.some((f) => f.optionsFor && f.key === 'attendees')) {
+  // (also the names offered on the drive log and vehicle checks)
+  const wantsPeople = def.fields.some((f) => f.people || f.list === 'people-list');
+  if (wantsPeople) {
     let team = [];
     try { team = JSON.parse(pref.get('teamNames', '[]')); } catch {}
     const logs = canSee('staff') ? await db.records(pid, 'staff') : [];
     const talks = await db.records(pid, 'briefing');
-    setPeople([...team, ...logs.flatMap((r) => (r.staff || []).map((p) => p.name)), ...talks.flatMap((r) => r.attendees || [])]);
+    const drives = [...await db.records(pid, 'drive'), ...await db.records(pid, 'vehiclecheck')];
+    setPeople([...team, ...logs.flatMap((r) => (r.staff || []).map((p) => p.name)), ...talks.flatMap((r) => r.attendees || []),
+      ...drives.flatMap((r) => [r.driver, ...(r.passengers || [])])]);
   }
+  const regs = def.fields.some((f) => f.list === 'vehicle-list')
+    ? [...new Map([...await db.records(pid, 'vehiclecheck'), ...await db.records(pid, 'drive')].filter((r) => !r.deleted && String(r.reg || '').trim())
+      .map((r) => [String(r.reg).toUpperCase().replace(/\s+/g, ' ').trim(), r.vehicle || ''])).entries()] : [];
 
   $app.innerHTML = `
     ${refTypes.map((t) => `<datalist id="${t}-list">${registers[t].map((c) =>
@@ -1618,6 +1625,8 @@ async function viewRecord(pid, type, rid) {
       .map((t) => `<option value="${esc(t.label)}"></option>`).join('')}</datalist>` : ''}
     ${def.fields.some((f) => f.list === 'camera-list') ? `<datalist id="camera-list">${[...new Set((await db.records(pid, type))
       .map((r) => String(r.camera ?? '').trim()).filter(Boolean))].map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist>` : ''}
+    ${wantsPeople ? `<datalist id="people-list">${peopleOptions().map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>` : ''}
+    ${regs.length ? `<datalist id="vehicle-list">${regs.map(([reg, v]) => `<option value="${esc(reg)}">${esc(v)}</option>`).join('')}</datalist>` : ''}
     <form class="form" id="form" novalidate>
       ${def.intro ? `<p class="form-intro">${esc(def.intro)}</p>` : ''}
       ${surveyNote}

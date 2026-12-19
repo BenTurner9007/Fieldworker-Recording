@@ -24,7 +24,8 @@ import { LISTS } from './fish-vocab.js';
 import { METHODS as BH_METHODS, TERMINATIONS as BH_TERMINATIONS, logIssues, logSummary } from './boreholes.js';
 import { YES_NO, INCIDENT_KINDS, TREATMENT, TIME_OFF, RIDDOR, riddorReportable, riddorDeadline, DAILY_CHECKS, PLANT_CHECKS, TALK_TOPICS,
   EQUIPMENT_KINDS, HAZARDS, equipmentDue, attendeesOf, peopleOptions, noes, daysUntil,
-  DRA_REASONS, DRA_TASKS, DRA_HAZARDS, DRA_CONTROLS, DRA_DECISIONS, RISK, draStopped } from './safety.js';
+  DRA_REASONS, DRA_TASKS, DRA_HAZARDS, DRA_CONTROLS, DRA_DECISIONS, RISK, draStopped,
+  VEHICLE_CHECKS, VEHICLE_OWNERS, VEHICLE_RESULTS, DRIVE_PURPOSES, DRIVE_CONDITIONS, DRIVE_LIMITS, driveMinutes, longStint, hm } from './safety.js';
 
 export const CONTEXT_TYPES = ['Cut', 'Fill', 'Layer', 'Deposit', 'Masonry', 'Timber', 'Skeleton', 'Other'];
 
@@ -774,7 +775,7 @@ export const TYPES = {
       { key: 'time', label: 'Time', type: 'time' },
       { key: 'givenBy', label: 'Given by', type: 'text' },
       { key: 'recorder', label: 'Recorded by', type: 'text' },
-      { key: 'attendees', label: 'Who was there', type: 'tags', wide: true, optionsFor: () => peopleOptions(), hint: 'Tick the names (from the staff logs and the team), and type anyone else below' },
+      { key: 'attendees', label: 'Who was there', type: 'tags', wide: true, people: true, optionsFor: () => peopleOptions(), hint: 'Tick the names (from the staff logs and the team), and type anyone else below' },
       { key: 'attendeesOther', label: 'Others (one per line)', type: 'textarea', wide: true, hint: 'e.g. visitors, plant operators, new starters' },
       { key: 'content', label: 'What was covered', type: 'textarea', wide: true, rows: 5, hint: 'Key points, site rules, hazards, emergency arrangements' },
       { key: 'signedSheet', label: 'Signed attendance sheet kept', type: 'checkbox', wide: true },
@@ -828,7 +829,7 @@ export const TYPES = {
         hint: 'High risk after the controls: stop and tell the supervisor' },
       { key: 'supervisorTold', label: 'Supervisor told', type: 'text', showIf: (r) => r.decision === 'Stop: tell the supervisor' },
       { key: 'restart', label: 'Made safe to restart: how, and by whom', type: 'textarea', wide: true, showIf: (r) => r.decision === 'Stop: tell the supervisor' },
-      { key: 'briefed', label: 'Who was told', type: 'tags', wide: true, optionsFor: () => peopleOptions(), hint: 'Tick the names of the people doing the task' },
+      { key: 'briefed', label: 'Who was told', type: 'tags', wide: true, people: true, optionsFor: () => peopleOptions(), hint: 'Tick the names of the people doing the task' },
       { key: 'briefedOther', label: 'Others told (one per line)', type: 'textarea', wide: true, rows: 2 },
       { key: 'review', label: 'Look again', type: 'select', options: ['When conditions change', 'After the break', 'Before the next task', 'End of the day'], wide: true },
     ],
@@ -865,6 +866,79 @@ export const TYPES = {
       ...PLANT_CHECKS.map(([key, label], i) => ({ key, label, type: 'select', options: YES_NO, wide: true, ...(i ? {} : { section: 'Pre-use checks' }) })),
       { key: 'defects', label: 'Defects found', type: 'textarea', wide: true, section: 'Result' },
       { key: 'safe', label: 'Result', type: 'select', options: ['Safe to use', 'Safe: minor defect reported', 'Not safe to use'], wide: true },
+    ],
+  },
+
+  // Vehicle walk-round check, before a vehicle is driven for work
+  vehiclecheck: {
+    label: 'Vehicle check',
+    plural: 'Vehicle checks',
+    view: 'fw_vehicle_checks',
+    group: 'safety',
+    prefix: '',
+    startNumber: 1,
+    noNumber: true,
+    blockSize: 0,
+    hasImages: true,
+    imagesLabel: 'Photos (defects, damage, the dashboard)',
+    name: (r) => `${r.reg ? String(r.reg).toUpperCase() : (r.vehicle || 'Vehicle')} · ${niceDate(r.date)}`,
+    sort: (a, b) => String(b.date || '').localeCompare(String(a.date || '')),
+    summary: (r) => [r.safe === 'Not safe to drive' ? '⚠ Not safe to drive' : r.safe, r.vehicle, r.driver,
+      noes(r, VEHICLE_CHECKS).length && `${noes(r, VEHICLE_CHECKS).length} defect${noes(r, VEHICLE_CHECKS).length === 1 ? '' : 's'}`].filter(Boolean).join(' — '),
+    check: (r) => [
+      [!r.safe, 'Not marked safe or not safe to drive', 'safe to drive', 'safe'],
+      [noes(r, VEHICLE_CHECKS).length && !String(r.defects || '').trim(), 'An item failed with no defect described', 'defects', 'defects'],
+      [r.owner === 'Own vehicle (business use)' && r.vcDocs !== 'Yes', 'Own vehicle: MOT, tax and business insurance not confirmed', 'business insurance', 'vcDocs'],
+    ].filter(([when]) => when).map(([, text, short, key]) => ({ text, short, key })),
+    fields: [
+      { key: 'reg', label: 'Registration', type: 'text', required: true, list: 'vehicle-list', hint: 'e.g. AB12 CDE' },
+      { key: 'vehicle', label: 'Vehicle', type: 'text', hint: 'e.g. white Ford Transit' },
+      { key: 'owner', label: 'Whose vehicle', type: 'select', options: VEHICLE_OWNERS },
+      { key: 'date', label: 'Date', type: 'date', required: true },
+      { key: 'driver', label: 'Driver (checked by)', type: 'text', required: true, list: 'people-list' },
+      { key: 'odometer', label: 'Mileage on the clock', type: 'number' },
+      ...VEHICLE_CHECKS.map(([key, label], i) => ({ key, label, type: 'select', options: YES_NO, wide: true, ...(i ? {} : { section: 'Walk-round check' }) })),
+      { key: 'defects', label: 'Defects found', type: 'textarea', wide: true, section: 'Result', hint: 'and who they were reported to' },
+      { key: 'safe', label: 'Result', type: 'select', options: VEHICLE_RESULTS, wide: true },
+    ],
+  },
+
+  // Drive log: one journey for work (to and from site, between sites, collecting kit)
+  drive: {
+    label: 'Journey',
+    plural: 'Drive log',
+    view: 'fw_drive_log',
+    group: 'safety',
+    prefix: '',
+    startNumber: 1,
+    noNumber: true,
+    blockSize: 0,
+    intro: `One journey for work, to or from site or between sites. The H&S summary adds up each driver's time at the wheel and, with the staff log, the length of their working day.`,
+    name: (r) => `${r.driver || 'Driver'} · ${niceDate(r.date)}${r.departed ? ` ${r.departed}` : ''}`,
+    sort: (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.departed || '').localeCompare(String(a.departed || '')),
+    summary: (r) => [[r.from, r.to].filter(Boolean).join(' → ') || r.purpose, driveMinutes(r) && hm(driveMinutes(r)), Number(r.miles) && `${r.miles} miles`,
+      longStint(r) && '⚠ no break', r.fit === 'No' && '⚠ not fit to drive'].filter(Boolean).join(' — '),
+    check: (r) => [
+      [!r.departed || !r.arrived, 'Times not filled in: the drive time can’t be added up', 'times', r.departed ? 'arrived' : 'departed'],
+      [!r.fit, 'Fit to drive not answered', 'fit to drive', 'fit'],
+      [r.fit === 'No' && !String(r.notes || '').trim(), 'Not fit to drive: write what was done (someone else drove, rested first)', 'what was done', 'notes'],
+      [longStint(r), `Over ${DRIVE_LIMITS.stintMins / 60} hours at the wheel with under ${DRIVE_LIMITS.breakMins} minutes’ break`, 'break', 'breakMins'],
+    ].filter(([when]) => when).map(([, text, short, key]) => ({ text, short, key })),
+    fields: [
+      { key: 'date', label: 'Date', type: 'date', required: true },
+      { key: 'driver', label: 'Driver', type: 'text', required: true, list: 'people-list' },
+      { key: 'reg', label: 'Vehicle registration', type: 'text', list: 'vehicle-list', hint: 'matched to that day’s vehicle check' },
+      { key: 'purpose', label: 'Journey', type: 'select', options: DRIVE_PURPOSES },
+      { key: 'from', label: 'From', type: 'text', hint: 'e.g. office, home, Site A' },
+      { key: 'to', label: 'To', type: 'text' },
+      { key: 'departed', label: 'Set off', type: 'time', required: true },
+      { key: 'arrived', label: 'Arrived', type: 'time', required: true },
+      { key: 'breakMins', label: 'Breaks on the way (minutes)', type: 'number', hint: `at least ${DRIVE_LIMITS.breakMins} min every ${DRIVE_LIMITS.stintMins / 60} hours` },
+      { key: 'miles', label: 'Miles', type: 'number' },
+      { key: 'passengers', label: 'Passengers', type: 'tags', wide: true, people: true, optionsFor: () => peopleOptions() },
+      { key: 'fit', label: 'Fit to drive: rested, well, nothing (medicine, alcohol) affecting driving', type: 'select', options: ['Yes', 'No'], wide: true },
+      { key: 'conditions', label: 'Conditions', type: 'select', options: DRIVE_CONDITIONS },
+      { key: 'notes', label: 'Notes', type: 'textarea', wide: true, hint: 'e.g. delays, near misses on the road' },
     ],
   },
 

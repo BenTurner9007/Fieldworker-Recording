@@ -1,6 +1,6 @@
 // OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 // Health and safety: the lists and rules behind the H&S records (incidents and near misses, toolbox
-// talks and inductions, dynamic risk assessments, plant checks, safety equipment, hazards), the daily safety
+// talks and inductions, dynamic risk assessments, plant checks, vehicle checks and the drive log, safety equipment, hazards), the daily safety
 // check on the staff log and the permit to dig on a trench, and the H&S summary for a project.
 // The record types themselves are in js/schema.js. Nothing here is legal advice: the RIDDOR prompts
 // follow HSE's guidance (hse.gov.uk/riddor) as a reminder, and the company's own procedures come first.
@@ -127,6 +127,80 @@ export const answered = (r, list) => list.filter(([k]) => r?.[k]).length;
 
 // ---- The H&S summary for a project --------------------------------------------------------------
 
+// ---- Vehicles and driving ----------------------------------------------------------------------
+// Walk-round check before a vehicle is driven: [field, item]
+export const VEHICLE_CHECKS = [
+  ['vcTyres', 'Tyres: tread, pressure, no cuts or bulges'],
+  ['vcLights', 'Lights, indicators and hazard lights'],
+  ['vcVision', 'Windscreen, wipers, washer fluid and mirrors'],
+  ['vcBrakes', 'Brakes and handbrake'],
+  ['vcFluids', 'Oil, coolant and fuel'],
+  ['vcWarnings', 'No warning lights on the dashboard'],
+  ['vcSeatbelts', 'Seat belts work'],
+  ['vcBody', 'Bodywork, doors and tow bar sound'],
+  ['vcLoad', 'Load secured: no loose tools or kit in the cab'],
+  ['vcKit', 'First aid kit, fire extinguisher and spill kit in the vehicle'],
+  ['vcDocs', 'MOT, tax and insurance (for business use) in date'],
+];
+export const VEHICLE_OWNERS = ['Company vehicle', 'Hire vehicle', 'Own vehicle (business use)'];
+export const VEHICLE_RESULTS = ['Safe to drive', 'Safe: minor defect reported', 'Not safe to drive'];
+export const DRIVE_PURPOSES = ['To site', 'Home from site', 'Between sites', 'Collecting kit or supplies', 'Taking finds or samples to the office', 'Other'];
+export const DRIVE_CONDITIONS = ['Good', 'Rain', 'Fog', 'Ice or snow', 'Dark', 'Heavy traffic'];
+// The prompts on the drive log. Common UK driving-at-work guidance, not law: change them here to
+// match the company's own driving policy.
+export const DRIVE_LIMITS = { stintMins: 120, breakMins: 15, dayMins: 12 * 60 };
+
+export const regKey = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const mins = (t) => { const x = /^(\d{1,2}):(\d{2})/.exec(t || ''); return x ? +x[1] * 60 + +x[2] : null; };
+/** Minutes at the wheel on one journey: departed to arrived (past midnight is fine), less breaks */
+export function driveMinutes(r) {
+  const a = mins(r.departed), b = mins(r.arrived);
+  if (a == null || b == null) return 0;
+  return Math.max(0, (b >= a ? b - a : b + 1440 - a) - (Number(r.breakMins) || 0));
+}
+/** A journey of more than 2 hours at the wheel with less than 15 minutes' break */
+export const longStint = (r) => driveMinutes(r) > DRIVE_LIMITS.stintMins && (Number(r.breakMins) || 0) < DRIVE_LIMITS.breakMins;
+export const hm = (m) => `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')} min`;
+
+/** Each driver's days: driving, miles and (from the staff log, if it can be seen) hours on site. */
+export function driveDays(records) {
+  const live = records.filter((r) => !r.deleted);
+  const site = new Map(); // name|date → minutes on site
+  for (const s of live.filter((r) => r.type === 'staff')) for (const p of s.staff || []) {
+    const a = mins(p.in || s.dayStart), b = mins(p.out || s.dayEnd);
+    if (p.name && a != null && b != null && b > a) site.set(`${keyName(p.name)}|${s.date}`, Math.max(0, b - a - (Number(s.breakMins) || 0)));
+  }
+  const days = new Map();
+  for (const r of live.filter((x) => x.type === 'drive' && x.driver && x.date)) {
+    const k = `${keyName(r.driver)}|${r.date}`;
+    const d = days.get(k) || { driver: String(r.driver).trim(), date: r.date, drive: 0, miles: 0, journeys: 0, site: site.get(k) ?? null };
+    d.drive += driveMinutes(r); d.miles += Number(r.miles) || 0; d.journeys += 1;
+    days.set(k, d);
+  }
+  for (const d of days.values()) d.long = d.site != null && d.site + d.drive > DRIVE_LIMITS.dayMins;
+  return [...days.values()].sort((a, b) => String(b.date).localeCompare(String(a.date)) || a.driver.localeCompare(b.driver));
+}
+
+/** Drive time by driver: journeys, hours, miles, longest working day (site + driving) */
+export function driversTable(records, { staffHidden = false } = {}) {
+  const by = new Map();
+  for (const d of driveDays(records)) {
+    const k = keyName(d.driver);
+    const t = by.get(k) || { driver: d.driver, journeys: 0, drive: 0, miles: 0, days: 0, longest: 0, longDays: 0 };
+    t.journeys += d.journeys; t.drive += d.drive; t.miles += d.miles; t.days += 1;
+    t.longest = Math.max(t.longest, (d.site || 0) + d.drive); t.longDays += d.long ? 1 : 0;
+    by.set(k, t);
+  }
+  const rows = [...by.values()].sort((a, b) => b.drive - a.drive);
+  if (!rows.length) return '';
+  return `<details class="hs-drivers"><summary>Drive time by driver</summary>
+    <div class="table-wrap"><table class="check-table"><thead><tr><th>Driver</th><th class="num">Trips</th><th class="num">Driving</th><th class="num">Miles</th>${staffHidden ? '' : '<th class="num">Longest day</th>'}</tr></thead>
+    <tbody>${rows.map((t) => `<tr><td>${esc(t.driver)}</td><td class="num">${t.journeys}</td><td class="num">${hm(t.drive)}</td><td class="num">${Math.round(t.miles).toLocaleString('en-GB')}</td>${staffHidden ? ''
+      : `<td class="num">${t.longest ? hm(t.longest) : '–'}${t.longDays ? ` <span class="warn-text">⚠ ${t.longDays} over ${DRIVE_LIMITS.dayMins / 60} h</span>` : ''}</td>`}</tr>`).join('')}</tbody></table></div>
+    <p class="muted small">The longest day adds the hours on site in the staff log to the driving that day. Prompts: more than ${DRIVE_LIMITS.stintMins / 60} hours at the wheel without a ${DRIVE_LIMITS.breakMins}-minute break; a working day over ${DRIVE_LIMITS.dayMins / 60} hours including driving.</p>
+  </details>`;
+}
+
 /** The figures for a project's H&S summary, from the records this person can see. */
 export function safetyFigures(records) {
   const live = records.filter((r) => !r.deleted);
@@ -153,6 +227,13 @@ export function safetyFigures(records) {
     talks: of('briefing').filter((r) => !/induction/i.test(r.kind || '')).length, inductions: inductedNames(live).size,
     dras: of('dra').length, draStops: of('dra').filter(draStopped).length,
     plantChecks: of('plantcheck').length, plantUnsafe: of('plantcheck').filter((r) => r.safe && r.safe !== 'Safe to use').length,
+    vehicleChecks: of('vehiclecheck').length, vehiclesUnsafe: of('vehiclecheck').filter((r) => r.safe === 'Not safe to drive').length,
+    journeys: of('drive').length, driveHours: of('drive').reduce((t, r) => t + driveMinutes(r), 0) / 60,
+    driveMiles: of('drive').reduce((t, r) => t + (Number(r.miles) || 0), 0),
+    longStints: of('drive').filter(longStint).length, unfit: of('drive').filter((r) => r.fit === 'No').length,
+    longDays: driveDays(live).filter((d) => d.long).length,
+    unsafeDrives: of('drive').filter((r) => regKey(r.reg) && of('vehiclecheck').some((c) => regKey(c.reg) === regKey(r.reg) && c.date === r.date && c.safe === 'Not safe to drive')).length,
+    unchecked: of('drive').filter((r) => regKey(r.reg) && !of('vehiclecheck').some((c) => regKey(c.reg) === regKey(r.reg) && c.date === r.date)).length,
     equipOver: of('equipment').filter((r) => equipmentDue(r).level === 'over').length,
     equipSoon: of('equipment').filter((r) => equipmentDue(r).level === 'soon').length,
     hazards: of('hazard').filter((r) => (r.status || 'Active') !== 'Removed').length,
@@ -173,6 +254,12 @@ export function safetySummaryHTML(records, { href = () => null, staffHidden = fa
     f.equipSoon && `${f.equipSoon} equipment check${f.equipSoon === 1 ? '' : 's'} due within 30 days`,
     f.draStops && `${f.draStops} risk assessment${f.draStops === 1 ? '' : 's'} stopped work and not yet made safe to restart`,
     f.plantUnsafe && `${f.plantUnsafe} plant check${f.plantUnsafe === 1 ? '' : 's'} found a machine not safe to use`,
+    f.vehiclesUnsafe && `${f.vehiclesUnsafe} vehicle check${f.vehiclesUnsafe === 1 ? '' : 's'} found a vehicle not safe to drive`,
+    f.unsafeDrives && `${f.unsafeDrives} journey${f.unsafeDrives === 1 ? '' : 's'} in a vehicle that its check that day found not safe to drive`,
+    f.unfit && `${f.unfit} journey${f.unfit === 1 ? '' : 's'} where the driver said they weren’t fit to drive`,
+    f.longStints && `${f.longStints} journey${f.longStints === 1 ? '' : 's'} over ${DRIVE_LIMITS.stintMins / 60} hours at the wheel without a ${DRIVE_LIMITS.breakMins}-minute break`,
+    f.longDays && `${f.longDays} working day${f.longDays === 1 ? '' : 's'} over ${DRIVE_LIMITS.dayMins / 60} hours, counting the drive`,
+    f.unchecked && `${f.unchecked} journey${f.unchecked === 1 ? '' : 's'} in a vehicle with no vehicle check that day`,
     f.permitsMissing && `${f.permitsMissing} trench${f.permitsMissing === 1 ? '' : 'es'} without a CAT scan and permit to dig recorded`,
   ].filter(Boolean);
   return `<div class="hs-summary">
@@ -186,10 +273,13 @@ export function safetySummaryHTML(records, { href = () => null, staffHidden = fa
       ${fig(f.talks, `toolbox talk${f.talks === 1 ? '' : 's'}`, 'briefing')}
       ${staffHidden ? '' : fig(`${f.checkDays}`, `daily safety check${f.checkDays === 1 ? '' : 's'}${f.checkNoes ? ` (${f.checkNoes} with a No)` : ''}`, 'staff', f.checkNoes > 0)}
       ${fig(f.plantChecks, `plant check${f.plantChecks === 1 ? '' : 's'}`, 'plantcheck', f.plantUnsafe > 0)}
+      ${f.vehicleChecks || f.journeys ? fig(f.vehicleChecks, `vehicle check${f.vehicleChecks === 1 ? '' : 's'}`, 'vehiclecheck', f.vehiclesUnsafe > 0) : ''}
+      ${f.journeys ? fig(`${Math.round(f.driveHours * 10) / 10} h`, `driving, ${f.journeys} journey${f.journeys === 1 ? '' : 's'}${f.driveMiles ? `, ${Math.round(f.driveMiles).toLocaleString('en-GB')} miles` : ''}`, 'drive', f.longStints + f.unfit + f.longDays + f.unsafeDrives > 0) : ''}
       ${fig(f.dras, `dynamic risk assessment${f.dras === 1 ? '' : 's'}`, 'dra', f.draStops > 0)}
       ${fig(f.hazards, `active hazard${f.hazards === 1 ? '' : 's'}`, 'hazard', f.hazards > 0)}
     </div>
     ${todo.length ? `<ul class="hs-todo">${todo.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '<p class="muted small">Nothing outstanding.</p>'}
+    ${driversTable(records, { staffHidden })}
     ${f.kinds.length ? `<p class="muted small">Incidents by kind: ${f.kinds.map(([k, n]) => `${esc(k)} ${n}`).join(' · ')}</p>` : ''}
   </div>`;
 }
