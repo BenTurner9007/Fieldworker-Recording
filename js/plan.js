@@ -212,6 +212,10 @@ function buildLayers(rec) {
  */
 export async function renderPlan($el, ctx) {
   const { project, records } = ctx;
+  // A context label's number in the brackets its context sheet says: [cut] or (fill, layer…).
+  // No sheet yet (or no type chosen on it): the number as typed.
+  const contextSheet = (n) => records.find((r) => !r.deleted && r.type === 'context' && bare(r.number) === bare(n));
+  const bracketed = (n) => { const c = contextSheet(n); return !c?.contextType ? String(n) : c.contextType === 'Cut' ? `[${bare(n)}]` : `(${bare(n)})`; };
   POINT_LAYERS = cvd() ? POINT_LAYERS_CVD : POINT_LAYERS_STD;
   const stored = await db.get('layers', project.siteCode);
 
@@ -505,6 +509,7 @@ export async function renderPlan($el, ctx) {
         if (showTag && val(f.props, l.tag)) {
           let t = val(f.props, l.tag);
           if (l.tag === 'height' && !isNaN(t)) t = Number(t).toFixed(2);
+          if (l.name === 'context_labels') t = bracketed(t);
           if (f.polys.length) {
             const big = f.polys.reduce((a, p) => (polyArea(p) > polyArea(a) ? p : a));
             const [lx, ly] = toScreen(...centroid(big));
@@ -704,7 +709,7 @@ export async function renderPlan($el, ctx) {
     }
     for (const [key, type] of missing) links.push(`<button type="button" class="btn small" data-create="${esc(key)}">＋ Create ${esc(lowerLabel(TYPES[type].label))} ${esc(TYPES[type].prefix + recordNo(type, val(p, key)))}</button>`);
     const title = isSlot ? (n ? `Slot · intervention ${esc(n)}` : 'Slot (no intervention number)')
-      : `${esc(layer.label)}${layer.tag && val(p, layer.tag) ? ' · ' + esc(val(p, layer.tag)) : ''}`;
+      : `${esc(layer.label)}${layer.tag && val(p, layer.tag) ? ' · ' + esc(layer.name === 'context_labels' ? bracketed(val(p, layer.tag)) : val(p, layer.tag)) : ''}`;
 
     const form = state.forms?.[layer.name];
     const canEdit = ctx.cloud && form?.key && p[form.key] != null;
@@ -726,6 +731,7 @@ export async function renderPlan($el, ctx) {
       </div>
       ${isSlot && !intv && n ? '<p class="muted">Intervention ' + esc(n) + ' isn’t in the register yet. Checking it out issues the number so you can record it.</p>' : ''}
       ${bulkMissing ? `<p class="muted">Bulk find <strong>${esc(bulkMissing)}</strong> isn’t in the app yet. Tap <strong>＋ Create bulk find</strong> to add it (you can change the finds type).</p>` : ''}
+      ${layer.name === 'context_labels' && missing.some(([k]) => k === 'context_no') ? `<p class="warn-text small">No context sheet for ${esc(bare(val(p, 'context_no')))} yet, so this label has no brackets ([cut] or (fill)).</p>` : ''}
       ${missing.length ? `<p class="muted">${missing.map(([k, t]) => esc(TYPES[t].label + ' ' + TYPES[t].prefix + recordNo(t, val(p, k)))).join(', ')} ${missing.length === 1 ? 'isn’t' : 'aren’t'} in the app yet. Tap <strong>＋ Create</strong> to add ${missing.length === 1 ? 'it' : 'them'}, filled in from this shape.</p>` : ''}
     </div>`;
     const editBtn = document.getElementById('plan-edit');
@@ -981,9 +987,11 @@ export async function renderPlan($el, ctx) {
       <div class="field"><label for="label-no">Context no.</label>
         <input id="label-no" type="text" inputmode="numeric" list="label-ctx" autocomplete="off" required>
         <datalist id="label-ctx">${nums.map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist></div>
+      <div id="label-sheet" aria-live="polite"></div>
       <p class="muted small">Saves straight to the GIS (needs signal), so it shows in QGIS and QField too. Tap ✥ Move on the label to adjust it later.</p>
       <p class="err-msg" id="label-err" hidden></p>
-      <div class="row wrap"><button type="submit" class="btn primary">Save to GIS</button>
+      <div class="row wrap"><button type="button" class="btn primary" id="label-create" hidden>Save and create the context sheet</button>
+        <button type="submit" class="btn primary" id="label-save">Save to GIS</button>
         <button type="button" class="btn" id="label-again">Pick another spot</button>
         <button type="button" class="btn" id="label-cancel">Cancel</button></div>
     </form>`;
@@ -992,24 +1000,43 @@ export async function renderPlan($el, ctx) {
     $f.querySelector('.info-close').onclick = cancel;
     document.getElementById('label-cancel').onclick = cancel;
     document.getElementById('label-again').onclick = () => { state.pending = null; draw(); startPlacing({ kind: 'add' }); $info.innerHTML = ''; };
+    // Whether the context has a sheet: its brackets come from the sheet; none yet, offer to make one
+    const $sheet = document.getElementById('label-sheet'), $create = document.getElementById('label-create'), $save = document.getElementById('label-save');
+    const showSheet = () => {
+      const n = bare($no.value);
+      const c = n && contextSheet(n);
+      $create.hidden = !n || !!c;
+      $save.textContent = n && !c ? 'Save label only' : 'Save to GIS';
+      $save.classList.toggle('primary', !n || !!c);
+      $sheet.innerHTML = !n ? ''
+        : c ? `<p class="small">Context sheet ${esc(bracketed(n))}: <strong>${esc(c.contextType || 'type not set')}</strong>${c.description ? ` · ${esc(String(c.description).slice(0, 60))}` : ''}. The label shows as <strong>${esc(bracketed(n))}</strong>.</p>`
+        : `<p class="small warn-text">No context sheet for ${esc(n)} yet, so the label can’t be given its brackets ([cut] or (fill)). Create the sheet now, or save the label and make the sheet later.</p>`;
+    };
+    $no.addEventListener('input', showSheet);
     $no.focus();
-    $f.onsubmit = async (e) => {
-      e.preventDefault();
+    const save = async (createSheet) => {
       const n = $no.value.trim();
       if (!n) { $err.textContent = 'Type the context number'; $err.hidden = false; return $no.focus(); }
-      const btn = $f.querySelector('button[type=submit]');
-      btn.disabled = true; btn.textContent = 'Saving…'; $err.hidden = true;
+      const btn = createSheet ? $create : $save, was = btn.textContent;
+      $create.disabled = $save.disabled = true; btn.textContent = 'Saving…'; $err.hidden = true;
       try {
         const saved = await sync.contextLabel(project, 'add', { contextNo: n, x: state.pending[0], y: state.pending[1] });
         state.pending = null;
+        if (createSheet) { // make the context sheet (as ＋ Create context on a label's card does) and open it
+          const rec = await ctx.createRecord('context', bare(n), saved.props || { context_no: n }, `Context labels ${n}`);
+          ctx.toast?.(`Label ${n} saved to GIS · now fill in context ${bare(n)}`);
+          location.hash = ctx.href('context', rec.id);
+          return;
+        }
         await reloadLabels(saved.props.fid);
-        const known = records.some((r) => r.type === 'context' && bare(r.number) === bare(n));
-        ctx.toast?.(`Label ${n} saved to GIS${known ? '' : ' · context ' + n + ' isn’t in the app yet'}`);
+        ctx.toast?.(`Label ${n} saved to GIS${contextSheet(n) ? '' : ' · no context sheet for ' + bare(n) + ' yet'}`);
       } catch (err) {
         $err.textContent = err.message; $err.hidden = false;
-        btn.disabled = false; btn.textContent = 'Save to GIS';
+        $create.disabled = $save.disabled = false; btn.textContent = was;
       }
     };
+    $f.onsubmit = (e) => { e.preventDefault(); save(false); };
+    $create.onclick = () => save(true);
   }
 
   // below = pixels covered at the bottom of the map (the feature card): fit the shape into the part still showing
