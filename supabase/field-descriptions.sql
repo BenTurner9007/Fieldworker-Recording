@@ -518,6 +518,8 @@ declare
     ('fw_trenches.length_m', 'Length of the trench in metres.'),
     ('fw_trenches.level_top', 'Ground level at the trench (m OD).'),
     ('fw_site_diary.name', 'Who wrote the diary entry.'),
+    ('fw_site_diary.sketch_drawn', 'Yes if a sketch was drawn with the diary entry.'),
+    ('fw_site_diary.sketch_image', 'The diary sketch as a picture (not to scale). In QGIS, set the field''s widget to Attachment to see it.'),
     ('fw_notes.name', 'Who wrote the note.'),
     ('fw_team.name', 'Their name.'),
     ('fw_clients.email', 'The email address the client signs in with (lower case).'),

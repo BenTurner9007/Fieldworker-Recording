@@ -1,5 +1,5 @@
 -- OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
--- Site diary and staff log (forms only: no map data). Run after schema.sql.
+-- Site diary and staff log (forms only: no map data). Run after schema.sql and sketches.sql.
 -- Adds a Supervisor role; only supervisors and admins can read or write staff logs.
 
 alter table public.fw_team drop constraint if exists fw_team_role_check;
@@ -43,7 +43,10 @@ select
   nullif(r.data ->> 'delays', '') as delays,
   coalesce((r.data ->> 'followUp')::boolean, false) as follow_up,
   r.updated_by,
-  r.updated_at
+  r.updated_at,
+  -- The diary sketch (sketches.sql): drawn or not, and as a picture
+  coalesce(jsonb_array_length(r.data -> 'sketch' -> 's'), 0) > 0 as sketch_drawn,
+  public.fw_sketch_image(r.data -> 'sketch') as sketch_image
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
 where r.type = 'diary' and not r.deleted and not p.deleted;

@@ -1948,7 +1948,9 @@ async function viewRecord(pid, type, rid) {
   }
   // Hand-drawn plan and section sketches (interventions)
   if (def.fields.some((f) => f.type === 'sketch')) {
-    attachSketches(form, def.fields, (f) => `${project.siteCode} · ${def.label} ${field(form, 'number')?.value || record.number || ''} · ${f.label}`);
+    const which = () => (def.noNumber ? [field(form, 'date')?.value && niceDate(field(form, 'date').value), field(form, 'time')?.value].filter(Boolean).join(' ')
+      : field(form, 'number')?.value || record.number || '');
+    attachSketches(form, def.fields, (f) => `${project.siteCode} · ${def.label} ${which()} · ${f.label}`);
   }
 
   // Photos: the whiteboard as it should be written, filled in live

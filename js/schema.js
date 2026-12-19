@@ -607,7 +607,7 @@ export const TYPES = {
     blockSize: 0,
     name: (r) => `${niceDate(r.date)}${r.time ? ` ${r.time}` : ''} · ${r.recorder || '?'}`,
     sort: (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.time || '').localeCompare(String(a.time || '')),
-    summary: (r) => [r.weather, r.followUp && '⚑ follow-up', clip(r.notes, 90)].filter(Boolean).join(' — '),
+    summary: (r) => [r.weather, r.followUp && '⚑ follow-up', r.sketch?.s?.length && '✎ sketch', clip(r.notes, 90)].filter(Boolean).join(' — '),
     fields: [
       { key: 'recorder', label: 'Name', type: 'text', required: true, hint: 'Your name' },
       { key: 'date', label: 'Date', type: 'date', required: true },
@@ -615,6 +615,8 @@ export const TYPES = {
       { key: 'site', label: 'Site', type: 'text', readonly: true, wide: true },
       { key: 'area', label: 'Area / trench', type: 'text', hint: 'Optional' },
       { key: 'notes', label: 'Notes', type: 'textarea', wide: true, required: true, rows: 8, hint: 'What happened on site: progress, decisions, problems, anything worth remembering' },
+      { key: 'sketch', label: 'Sketch', type: 'sketch', aspect: 0.75, wide: true,
+        hint: 'Optional, not to scale: a quick sketch of what the note is about, e.g. where spoil is going, a problem area, the day\'s layout.' },
       { key: 'weather', label: 'Weather', type: 'select', options: ['Dry', 'Sunny', 'Overcast', 'Showers', 'Heavy rain', 'Windy', 'Frost / snow'], section: 'Conditions & issues' },
       { key: 'ground', label: 'Ground conditions', type: 'select', options: ['Good', 'Wet', 'Waterlogged', 'Frozen', 'Dry / dusty'] },
       { key: 'visitors', label: 'Visitors', type: 'textarea', wide: true, hint: 'Client, curator / monitor, public: who, when, what was discussed' },
