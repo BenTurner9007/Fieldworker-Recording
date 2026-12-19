@@ -15,7 +15,7 @@
 --   6. PDFs allowed in the photo bucket (documents attached to records)
 --
 -- To remove: drop view public.fw_health_safety; drop table gis.buried_services; put back the
--- policies from security-dec26.sql; drop functions public.fw_record_visible(text, text) and public.fw_file_visible(text).
+-- policies from security-dec26.sql; drop functions public.fw_storage_visible(text), public.fw_record_visible(text, text) and public.fw_file_visible(text).
 
 -- ---- 1. Who made each record ---------------------------------------------------------------
 alter table public.fw_records add column if not exists created_by text;
@@ -75,11 +75,21 @@ drop policy if exists "team can read" on public.fw_files;
 create policy "team can read" on public.fw_files for select to authenticated
   using (public.fw_file_visible(record_id));
 
--- The stored picture itself: hidden too when its file row is
+-- The stored picture itself: hidden too when its file row is. The check runs in a SECURITY
+-- DEFINER function because the file row is itself hidden from the person asking: looked up
+-- with their rights it would never be found, and the picture would be shown.
+create or replace function public.fw_storage_visible(p_name text)
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select public.fw_is_member() and not exists (
+    select 1 from public.fw_files f
+     where f.path = p_name and not public.fw_file_visible(f.record_id))
+$$;
+revoke all on function public.fw_storage_visible(text) from public, anon;
+grant execute on function public.fw_storage_visible(text) to authenticated;
 drop policy if exists "fw team read photos" on storage.objects;
 create policy "fw team read photos" on storage.objects for select to authenticated
-  using (bucket_id = 'fieldwork-photos' and public.fw_is_member()
-         and not exists (select 1 from public.fw_files f where f.path = name and not public.fw_file_visible(f.record_id)));
+  using (bucket_id = 'fieldwork-photos' and public.fw_storage_visible(name));
 create index if not exists fw_files_path on public.fw_files (path);
 
 drop policy if exists "team can read history" on public.fw_record_changes;

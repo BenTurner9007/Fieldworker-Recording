@@ -559,7 +559,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `supabase/functions/fw-invite/` | Edge Function: a one-off login link for a project's client (web map → Clients… → Login link); supervisors and admins only |
 | `supabase/bulk-finds-types.sql` | The bulk_finds survey layer's Finds type dropdown = the app's bulk find materials (old broad types kept at the end) |
 | `supabase/archive-sheets.sql` | `fw_archive_sheets()`: a project's paper-style context sheets and Harris matrices (one per intervention) for the web map's archive download; team only |
-| `supabase/security-dec26.sql` | December 2026 security check: admin-only photo replace/delete, images-only 25 MB photo store, fixed search_path on all functions, leftover public rights removed |
+| `supabase/security-dec26.sql` | December 2026 security check: admin-only photo replace/delete, images-only 25 MB photo store, fixed search_path on all functions, leftover public rights removed; second check (19 Dec): pictures on incident reports and the staff log hidden in storage from other team members (`fw_storage_visible`), trigger functions not callable through the API |
 | `supabase/security-hardening.sql` | Plain ids only, read/add/change rules (custom form designs: supervisors only), admin-only permanent deletes, no unused rights for the public roles |
 | `supabase/notebook.sql` | Notebook export view (`fw_notes`) |
 | `supabase/auto-trench-area.sql` | Fills empty Trench / Area boxes on contexts and interventions from the trench location and limit of excavation polygons |
