@@ -186,6 +186,39 @@ export function labelsPrintHTML(pits, site = '') {
 ${b.finds ? `<small>${esc(b.finds)}</small>` : ''}</div>`).join('')}</div></body></html>`;
 }
 
+// ---- Deposit model and fence diagram (drawn by js/boreholes.js) --------------------------------
+export const NOUN = { one: 'test pit', many: 'test pits', units: 'layers', noPos: 'no position (take a GPS position or place it on the site plan)' };
+const DEPOSIT_LITH = { 'Turf / topsoil': 'Topsoil', Ploughsoil: 'Topsoil', Subsoil: 'Subsoil', 'Made ground / rubble': 'Made ground' };
+// The material of a natural, layer or fill, from the words of its description
+const LITH_WORDS = [[/peat/, 'Peat'], [/chalk/, 'Chalk'], [/sandy gravel/, 'Sandy gravel'], [/gravelly sand/, 'Gravelly sand'], [/gravel/, 'Gravel'],
+  [/silty clay/, 'Silty clay'], [/clayey silt/, 'Clayey silt'], [/sandy silt/, 'Sandy silt'], [/silty sand/, 'Silty sand'], [/clay/, 'Clay'],
+  [/sand/, 'Sand'], [/silt/, 'Silt'], [/colluvi/, 'Colluvium'], [/bedrock|limestone|sandstone|mudstone|ironstone/, 'Bedrock'], [/rubble|brick|made ground/, 'Made ground']];
+export const lithFor = (deposit, desc) => DEPOSIT_LITH[deposit] || LITH_WORDS.find(([re]) => re.test(String(desc || '').toLowerCase()))?.[1] || 'Other';
+/**
+ * Each test pit as a column for the deposit model and fence diagram: its contexts top to bottom in metres
+ * (the spits of a layer joined into one unit), joined between pits by deposit (topsoil, subsoil, natural…).
+ * With no ground levels at all, every pit hangs from 0 and the sections are drawn in depth below ground.
+ */
+export function columnsOf(pits) {
+  const live = pits.filter((r) => !r.deleted && r.type === 'testpit');
+  const depthOnly = !live.some((r) => num(r.groundLevel) != null);
+  const columns = live.map((r) => {
+    const us = contextsOf(r.log).map((c) => {
+      const tops = c.rows.map((u) => num(u.top)).filter((v) => v != null), bases = c.rows.map((u) => num(u.base)).filter((v) => v != null);
+      if (!tops.length || !bases.length) return null;
+      const dep = c.rows.find((u) => u.deposit)?.deposit || '', desc = c.rows.map((u) => u.desc).filter(Boolean).join('; ');
+      return { top: Math.min(...tops) / 100, base: Math.max(...bases) / 100, unit: dep === 'Turf / topsoil' ? 'Topsoil' : dep, lith: lithFor(dep, desc), desc, ctx: c.number,
+        munsell: c.rows.find((u) => u.munsell)?.munsell || '' };
+    }).filter((u) => u && u.base > u.top).sort((a, b) => a.top - b.top);
+    const fd = num(r.finalDepth);
+    return { id: r.id, number: r.number, label: `TP${r.number}`, record: r,
+      e: num(r.location?.easting), n: num(r.location?.northing),
+      gl: depthOnly ? 0 : num(r.groundLevel), glFrom: null, onSurvey: false, planNote: '',
+      units: us, samples: [], finalDepth: fd != null ? fd / 100 : null, waterStrike: null, transect: '' };
+  });
+  return { columns, depthOnly };
+}
+
 // ---- The section drawing ---------------------------------------------------------------------
 /** The pit's section: its rows as a column, depth (cm) down the side, spit lines dashed, finds counts beside each row. */
 export function sectionSVG(r, { prefix = 'tps', height = 300 } = {}) {

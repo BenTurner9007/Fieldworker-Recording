@@ -1092,7 +1092,29 @@ function renderList($el, project, type, records) {
   const $todo = document.getElementById('todo-only');
   if ($todo) $todo.onclick = () => { todoOnly = !todoOnly; $todo.setAttribute('aria-pressed', String(todoOnly)); filter(); };
   if (type === 'borehole' && records.length) depositModels($el, project, records).then(() => unitMatching($el, project, records));
-  if (type === 'testpit' && records.length) testPitSummary($el, project, records);
+  if (type === 'testpit' && records.length) { testPitSummary($el, project, records); testPitModels($el, project, records); }
+}
+
+/** The Test pits register: sections between the pits along transects (a deposit model) and a 3D fence diagram (js/boreholes.js). */
+async function testPitModels($el, project, records) {
+  const $p = document.createElement('details');
+  $p.className = 'panel dm-panel tp-models';
+  $p.innerHTML = '<summary><h3>Sections &amp; fence diagram</h3></summary><div class="dm-body"></div>';
+  ($el.querySelector('.tp-summary') || $el.querySelector('.row'))?.after($p);
+  let started = false; // drawn when first opened: it needs the panel's width
+  const start = async () => {
+    if (started || !$p.open) return;
+    started = true;
+    const { columns, depthOnly } = tp.columnsOf(records);
+    bh.depositModelPanel($p.querySelector('.dm-body'), {
+      records, columns, depthOnly, noun: tp.NOUN, modes: ['section', 'fence'],
+      cache: project.siteCode ? await db.get('layers', project.siteCode) : null, name: project.siteCode,
+      open: (id) => { try { sessionStorage.setItem('fw:back', location.hash); } catch {} location.hash = `#/p/${project.id}/testpit/${id}`; },
+      download: (name, svg) => download(name, svg, 'image/svg+xml'),
+      saveTransect: project.siteCode ? (action, d) => sync.boreholeTransect(project, action, d) : null,
+    });
+  };
+  $p.addEventListener('toggle', start);
 }
 
 /** The Test pits register: every pit's depth, natural and finds counts, with the totals and a CSV of finds by layer. */

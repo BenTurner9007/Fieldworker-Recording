@@ -87,10 +87,10 @@ export function fenceSVG(scene, view, { colour = () => '#ccc', title = '', width
     const t = P(col.e, col.n, col.gl), b = P(col.e, col.n, col.gl - col.end), f = P(col.e, col.n, floorZ);
     const left = t[0] - colW / 2;
     let svg = `<path d="M${pts([b, f])}" stroke="#9ca3af" stroke-width=".8" stroke-dasharray="2 2"/>`;
-    svg += `<g class="bh-col" data-id="${esc(col.id)}" tabindex="0" role="link" aria-label="${esc(`${col.label}, ground level ${m2(col.gl)} m OD`)}">`;
+    svg += `<g class="bh-col" data-id="${esc(col.id)}" tabindex="0" role="link" aria-label="${esc(scene.depthOnly ? col.label : `${col.label}, ground level ${m2(col.gl)} m OD`)}">`;
     for (const u of col.units) {
       const y0 = P(col.e, col.n, col.gl - u.top)[1], y1 = P(col.e, col.n, col.gl - u.base)[1];
-      svg += `<rect x="${f1(left)}" y="${f1(y0)}" width="${f1(colW)}" height="${f1(Math.max(0.6, y1 - y0))}" fill="${colour(u.lith)}" stroke="#222" stroke-width=".5"><title>${esc(`${col.label} · ${m2(u.top)}–${m2(u.base)} m (${m2(col.gl - u.top)} to ${m2(col.gl - u.base)} m OD) · ${[u.lith, u.unit].filter(Boolean).join(' · ')}${u.desc ? `\n${u.desc}` : ''}`)}</title></rect>`;
+      svg += `<rect x="${f1(left)}" y="${f1(y0)}" width="${f1(colW)}" height="${f1(Math.max(0.6, y1 - y0))}" fill="${colour(u.lith)}" stroke="#222" stroke-width=".5"><title>${esc(`${col.label} · ${m2(u.top)}–${m2(u.base)} m${scene.depthOnly ? ' below ground' : ` (${m2(col.gl - u.top)} to ${m2(col.gl - u.base)} m OD)`} · ${[u.lith, u.unit].filter(Boolean).join(' · ')}${u.desc ? `\n${u.desc}` : ''}`)}</title></rect>`;
     }
     svg += `<rect x="${f1(left)}" y="${f1(t[1])}" width="${f1(colW)}" height="${f1(Math.max(1, b[1] - t[1]))}" fill="none" stroke="#111" stroke-width="1"/>`;
     for (const sm of col.samples || []) {
@@ -126,7 +126,7 @@ export function fenceSVG(scene, view, { colour = () => '#ccc', title = '', width
   return `<svg class="fence-3d" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="11" fill="#222" role="img" aria-label="${esc(title || '3D fence diagram')}">
   <rect width="${width}" height="${height}" fill="#fff"/>
   ${title ? `<text x="12" y="20" font-size="15" font-weight="700">${esc(title)}</text>
-  <text x="12" y="36" fill="#555">${scene.columns.length} borehole${scene.columns.length === 1 ? '' : 's'} · ${scene.lines.length} transect${scene.lines.length === 1 ? '' : 's'} · vertical exaggeration ×${ve} · floor grid ${+g.toFixed(2)} m · floor at ${m2(floorZ)} m OD</text>` : ''}
+  <text x="12" y="36" fill="#555">${scene.columns.length} ${scene.columns.length === 1 ? scene.noun?.one || 'borehole' : scene.noun?.many || 'boreholes'} · ${scene.lines.length} transect${scene.lines.length === 1 ? '' : 's'} · vertical exaggeration ×${ve} · floor grid ${+g.toFixed(2)} m · ${scene.depthOnly ? `floor at ${m2(-floorZ)} m below ground (no ground levels: ground drawn flat)` : `floor at ${m2(floorZ)} m OD`}</text>` : ''}
   ${floor}${items.map((i) => i[1]).join('')}${labels.join('')}${arrow}${key}
 </svg>`;
 }
@@ -145,7 +145,7 @@ export function fenceView($box, { scene, colour, open, title = '' } = {}) {
   };
   const render = () => {
     raf = 0;
-    if (!current.columns.length) { $box.innerHTML = '<p class="muted" style="padding:.75rem">No borehole can be drawn yet: each needs a survey point (or a phone position), a ground level and logged units.</p>'; last = ''; return; }
+    if (!current.columns.length) { $box.innerHTML = current.noun && current.noun.one !== 'borehole' ? `<p class="muted" style="padding:.75rem">No ${current.noun.one} can be drawn yet: each needs a position and logged ${current.noun.units}.</p>` : '<p class="muted" style="padding:.75rem">No borehole can be drawn yet: each needs a survey point (or a phone position), a ground level and logged units.</p>'; last = ''; return; }
     last = fenceSVG(current, view, { colour, title, ...size() });
     $box.innerHTML = last;
   };

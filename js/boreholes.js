@@ -405,6 +405,8 @@ export function samplesEditor(form, { log = () => [], taken = new Map() } = {}) 
 // ---- Where the boreholes are -------------------------------------------------------------------
 
 const bare = (v) => String(v ?? '').trim().replace(/^[^0-9]*/, '').toLowerCase();
+// The words used for the columns: boreholes here; test pits use the same deposit model (js/testpits.js)
+export const NOUN_BH = { one: 'borehole', many: 'boreholes', units: 'units', noPos: 'not surveyed yet (no position)' };
 
 /** The transect lines in a site's layers: [{fid, label, coords: [[e, n], …]}] */
 export function transectsIn(cache) {
@@ -460,20 +462,20 @@ const bearing = (a, b) => COMPASS[Math.round(((Math.atan2(b[0] - a[0], b[1] - a[
  * The boreholes on a transect, in order along it: those within `buffer` metres of the line, and any
  * whose record names the transect. { length, items: [borehole + {ch, off}], missing: [{label, why}] }
  */
-export function onTransect(transect, boreholes, { buffer = 25 } = {}) {
+export function onTransect(transect, boreholes, { buffer = 25, noun = NOUN_BH, depthOnly = false } = {}) {
   const items = [], missing = [];
   for (const b of boreholes) {
     const norm = (v) => String(v).toLowerCase().replace(/\s/g, '');
     const named = b.transect && norm(b.transect) === norm(transect.label);
     const pos = b.e != null && b.n != null ? along(transect.coords, b.e, b.n) : null;
     if (!named && !(pos && pos.off <= buffer)) continue;
-    if (!pos) { missing.push({ label: b.label, why: 'not surveyed yet (no position)' }); continue; }
+    if (!pos) { missing.push({ label: b.label, why: noun.noPos }); continue; }
     if (b.gl == null) { missing.push({ label: b.label, why: 'no ground level' }); continue; }
-    if (!b.units.length) { missing.push({ label: b.label, why: 'no units logged' }); continue; }
+    if (!b.units.length) { missing.push({ label: b.label, why: `no ${noun.units} logged` }); continue; }
     items.push({ ...b, ch: pos.ch, off: pos.off });
   }
   items.sort((a, b) => a.ch - b.ch);
-  return { length: lengthOf(transect.coords), items, missing,
+  return { length: lengthOf(transect.coords), items, missing, noun, depthOnly,
     from: bearing(transect.coords[transect.coords.length - 1], transect.coords[0]), to: bearing(transect.coords[0], transect.coords[transect.coords.length - 1]) };
 }
 
@@ -496,13 +498,13 @@ function keyedUnits(b, joinBy) {
  * level and units, as a column; each transect's line; and between neighbouring boreholes on a
  * transect, a panel for each unit they share (joined as in the deposit model).
  */
-export function fenceScene(transects, boreholes, { joinBy = 'unit', buffer = 25 } = {}) {
+export function fenceScene(transects, boreholes, { joinBy = 'unit', buffer = 25, noun = NOUN_BH, depthOnly = false } = {}) {
   const ok = (b) => b.e != null && b.n != null && b.gl != null && b.units.length;
   const columns = boreholes.filter(ok).map((b) => ({ ...b, end: Math.max(b.finalDepth ?? 0, ...b.units.map((u) => u.base)) }));
   const panels = [], grounds = [], missing = boreholes.filter((b) => !ok(b)).map((b) => ({ label: b.label,
-    why: b.e == null || b.n == null ? 'not surveyed yet (no position)' : b.gl == null ? 'no ground level' : 'no units logged' }));
+    why: b.e == null || b.n == null ? noun.noPos : b.gl == null ? 'no ground level' : `no ${noun.units} logged` }));
   for (const t of transects) {
-    const items = onTransect(t, boreholes, { buffer }).items;
+    const items = onTransect(t, boreholes, { buffer, noun }).items;
     if (items.length > 1) grounds.push(items.map((b) => ({ e: b.e, n: b.n, z: b.gl })));
     const ks = items.map((b) => keyedUnits(b, joinBy));
     for (let i = 1; i < items.length; i++) {
@@ -516,7 +518,7 @@ export function fenceScene(transects, boreholes, { joinBy = 'unit', buffer = 25 
     }
   }
   const liths = [...new Set(columns.flatMap((b) => b.units.map((u) => u.lith || 'Other')))];
-  return { columns, panels, grounds, lines: transects, liths, missing };
+  return { columns, panels, grounds, lines: transects, liths, missing, noun, depthOnly };
 }
 
 const niceStep = (range, target) => {
@@ -530,7 +532,8 @@ const niceStep = (range, target) => {
  */
 export function depositModelSVG(transect, model, { joinBy = 'unit', prefix = 'dm', width = 1100, water = null } = {}) {
   const wl = water != null && Number.isFinite(water) ? water : null;
-  const items = model.items;
+  const items = model.items, noun = model.noun || NOUN_BH, depthOnly = !!model.depthOnly;
+  const zText = (z) => (depthOnly ? +Math.abs(z).toFixed(2) : +z.toFixed(2)); // depth only: 0, 0.2, 0.4 m down
   if (!items.length) return null;
   const left = 70, right = 30, top = 66;
   const plotW = width - left - right;
@@ -568,7 +571,7 @@ export function depositModelSVG(transect, model, { joinBy = 'unit', prefix = 'dm
   const yStep = niceStep(yMax - yMin, 8), xStep = niceStep(xMax - xMin, 10);
   let grid = '';
   for (let z = Math.ceil(yMin / yStep) * yStep; z <= yMax + 1e-9; z += yStep) {
-    grid += `<line x1="${left}" x2="${left + plotW}" y1="${Y(z).toFixed(1)}" y2="${Y(z).toFixed(1)}" stroke="#e3e3e3"/><text x="${left - 8}" y="${(Y(z) + 4).toFixed(1)}" text-anchor="end">${+z.toFixed(2)}</text>`;
+    grid += `<line x1="${left}" x2="${left + plotW}" y1="${Y(z).toFixed(1)}" y2="${Y(z).toFixed(1)}" stroke="#e3e3e3"/><text x="${left - 8}" y="${(Y(z) + 4).toFixed(1)}" text-anchor="end">${zText(z)}</text>`;
   }
   for (let c = Math.ceil(xMin / xStep) * xStep; c <= xMax + 1e-9; c += xStep) {
     grid += `<line x1="${X(c).toFixed(1)}" x2="${X(c).toFixed(1)}" y1="${top + plotH}" y2="${top + plotH + 5}" stroke="#666"/><text x="${X(c).toFixed(1)}" y="${top + plotH + 18}" text-anchor="middle">${+c.toFixed(1)}</text>`;
@@ -582,7 +585,7 @@ export function depositModelSVG(transect, model, { joinBy = 'unit', prefix = 'dm
       ${b.units.map((u) => `<rect x="${x.toFixed(1)}" y="${Y(b.gl - u.top).toFixed(1)}" width="${colW.toFixed(1)}" height="${Math.max(0.6, Y(b.gl - u.base) - Y(b.gl - u.top)).toFixed(1)}" fill="url(#${patId(prefix, u.lith)})" stroke="#222" stroke-width=".6"><title>${esc(`${b.label} · ${m2(u.top)}–${m2(u.base)} m (${m2(b.gl - u.top)} to ${m2(b.gl - u.base)} m OD) · ${[u.lith, u.unit].filter(Boolean).join(' · ')}${u.desc ? `\n${u.desc}` : ''}`)}</title></rect>`).join('')}
       <rect x="${x.toFixed(1)}" y="${Y(b.gl).toFixed(1)}" width="${colW.toFixed(1)}" height="${(Y(b.gl - end) - Y(b.gl)).toFixed(1)}" fill="none" stroke="#111" stroke-width="1"/>
       <text x="${X(b.ch).toFixed(1)}" y="${(Y(b.gl) - 18).toFixed(1)}" text-anchor="middle" font-weight="700">${esc(b.label)}</text>
-      <text x="${X(b.ch).toFixed(1)}" y="${(Y(b.gl) - 6).toFixed(1)}" text-anchor="middle" font-size="9" fill="#555">${m2(b.gl)}${b.glFrom === 'app' ? '*' : ''}</text>
+      ${depthOnly ? '' : `<text x="${X(b.ch).toFixed(1)}" y="${(Y(b.gl) - 6).toFixed(1)}" text-anchor="middle" font-size="9" fill="#555">${m2(b.gl)}${b.glFrom === 'app' ? '*' : ''}</text>`}
       ${(b.samples || []).map((sm, j, all) => `<rect class="dm-sample" x="${(x - 6 - lanes(all)[j] * 5).toFixed(1)}" y="${Y(b.gl - sm.top).toFixed(1)}" width="4" height="${Math.max(2, Y(b.gl - sm.base) - Y(b.gl - sm.top)).toFixed(1)}" fill="#b91c1c"><title>${esc(`${b.label} ${sampleText({ ...sm, no: sm.no ?? j + 1 })}: ${m2(b.gl - sm.top)} m OD`)}</title></rect>`).join('')}
       ${b.waterStrike != null ? `<path d="M${(x + colW + 2).toFixed(1)} ${(Y(b.gl - b.waterStrike) - 7).toFixed(1)}h10l-5 7z" fill="#1d70b8"><title>${esc(`${b.label}: groundwater struck at ${m2(b.waterStrike)} m (${m2(b.gl - b.waterStrike)} m OD)`)}</title></path>` : ''}
       <text x="${X(b.ch).toFixed(1)}" y="${(Y(b.gl - end) + 12).toFixed(1)}" text-anchor="middle" font-size="9" fill="#555">${m2(end)} m</text>
@@ -605,12 +608,12 @@ export function depositModelSVG(transect, model, { joinBy = 'unit', prefix = 'dm
   <defs>${patternDefs(prefix, lithsUsed)}</defs>
   <rect width="${width}" height="${height}" fill="#fff"/>
   <text x="${left}" y="22" font-size="16" font-weight="700">Transect ${esc(transect.label)}: deposit model</text>
-  <text x="${left}" y="40" fill="#555">${items.length} borehole${items.length === 1 ? '' : 's'} · ${Math.round(model.length)} m long · vertical exaggeration ×${ve} · units joined by ${joinBy === 'lith' ? 'lithology' : 'unit name'}</text>
+  <text x="${left}" y="40" fill="#555">${items.length} ${items.length === 1 ? noun.one : noun.many} · ${Math.round(model.length)} m long · vertical exaggeration ×${ve} · units joined by ${joinBy === 'lith' ? (noun === NOUN_BH ? 'lithology' : 'material') : noun === NOUN_BH ? 'unit name' : 'deposit'}</text>
   <text x="${left}" y="${top - 8}" font-weight="700" fill="#555">${esc(model.from)}</text>
   <text x="${left + plotW}" y="${top - 8}" text-anchor="end" font-weight="700" fill="#555">${esc(model.to)}</text>
   ${grid}
   <rect x="${left}" y="${top}" width="${plotW}" height="${plotH}" fill="none" stroke="#999"/>
-  <text transform="translate(18 ${top + plotH / 2}) rotate(-90)" text-anchor="middle" font-weight="700">m OD</text>
+  <text transform="translate(18 ${top + plotH / 2}) rotate(-90)" text-anchor="middle" font-weight="700">${depthOnly ? 'm below ground' : 'm OD'}</text>
   <text x="${left + plotW / 2}" y="${top + plotH + 34}" text-anchor="middle" font-weight="700">Distance along the transect (m)</text>
   ${joins}${ground}${cols}
   ${waterSVG(wl, { x0: left, x1: left + plotW, Y, ground: [items.map((b) => [X(b.ch), b.gl])] })}
@@ -651,7 +654,7 @@ export function transectPlanSVG(boreholes, transects, { line = [], selected = nu
       <text x="${f(X(t.coords[0][0]) - 4)}" y="${f(Y(t.coords[0][1]) - 6)}" text-anchor="end" font-size="11" font-weight="700" fill="#1e40af" opacity="${faint ? 0.4 : 1}" paint-order="stroke" stroke="#fff" stroke-width="3">${esc(t.label)}</text>`;
   }
   for (const b of pos) body += `<g><circle cx="${f(X(b.e))}" cy="${f(Y(b.n))}" r="5" fill="#fff" stroke="#111827" stroke-width="1.3"/><path d="M${f(X(b.e) - 5)} ${f(Y(b.n))}h10M${f(X(b.e))} ${f(Y(b.n) - 5)}v10" stroke="#111827" stroke-width="1.1"/>
-      <text x="${f(X(b.e) + 8)}" y="${f(Y(b.n) + 4)}" font-size="11" font-weight="600" paint-order="stroke" stroke="#fff" stroke-width="3">${esc(b.label)}${b.onSurvey ? '' : ' (GPS)'}</text></g>`;
+      <text x="${f(X(b.e) + 8)}" y="${f(Y(b.n) + 4)}" font-size="11" font-weight="600" paint-order="stroke" stroke="#fff" stroke-width="3">${esc(b.label)}${b.planNote ?? (b.onSurvey ? '' : ' (GPS)')}</text></g>`;
   if (line.length) {
     body += `<path d="M${pl(line)}" fill="none" stroke="#c81e1e" stroke-width="2.6" stroke-linejoin="round"/>`;
     body += line.map((p, i) => `<circle cx="${f(X(p[0]))}" cy="${f(Y(p[1]))}" r="${i === 0 || i === line.length - 1 ? 5 : 3.5}" fill="#c81e1e" stroke="#fff" stroke-width="1.2"/>`).join('');
@@ -682,16 +685,23 @@ export function transectPlanSVG(boreholes, transects, { line = [], selected = nu
  * can't be saved (drawn lines are then only shown).
  * Returns {dispose}: frees the 3D viewer's WebGL context; call it when the panel goes away.
  */
-export function depositModelPanel($box, { records, cache, open, download, name = 'site', transect: first = null, mode = 'section', saveTransect = null } = {}) {
+export function depositModelPanel($box, { records, cache, open, download, name = 'site', transect: first = null, mode = 'section', saveTransect = null,
+  columns = null, noun = NOUN_BH, depthOnly = false, modes = ['section', 'fence', 'surface', 'viewer'] } = {}) {
   const C = cache || { layers: {} };
   let transects = transectsIn(C);
-  const boreholes = boreholesWithSurvey(records, C);
+  // columns: ready-made columns (test pits, js/testpits.js); else the project's boreholes
+  const boreholes = columns || boreholesWithSurvey(records, C);
+  const N = noun, cap = (w) => w[0].toUpperCase() + w.slice(1);
+  if (columns && !transects.length && !boreholes.some((b) => b.e != null && b.n != null)) {
+    $box.innerHTML = `<p class="muted">No transects drawn yet, and no ${N.one} has a position to draw one by. Take a GPS position on each ${N.one}, or place them on the site plan, then draw a transect here.</p>`;
+    return { dispose() {} };
+  }
   if (!transects.length && !boreholes.some((b) => b.e != null && b.n != null)) {
     $box.innerHTML = `<p class="muted">No transects drawn yet, and no borehole has a position to draw one by. Survey the boreholes (the <strong>boreholes</strong> layer in QField, or the phone's GPS on each log),
       then draw a transect here, or as a line in the <strong>borehole_transects</strong> layer in QGIS or QField (with a <em>transect_no</em> such as “T1”). Boreholes within 25 m of the line, or with the transect named on their record, are drawn on it.</p>`;
     return { dispose() {} };
   }
-  const state = { t: transects.find((t) => String(t.fid) === String(first) || t.label === first) || transects[0] || null, joinBy: 'unit', buffer: 25, mode: ['section', 'fence', 'surface', 'viewer'].includes(mode) ? mode : 'section', draw: null };
+  const state = { t: transects.find((t) => String(t.fid) === String(first) || t.label === first) || transects[0] || null, joinBy: 'unit', buffer: 25, mode: modes.includes(mode) ? mode : 'section', draw: null };
   const water = { on: false, level: null }; // one water level for the sections and the 3D viewer
   $box.innerHTML = `
     <div class="row wrap dm-controls">
@@ -710,7 +720,7 @@ export function depositModelPanel($box, { records, cache, open, download, name =
       <button type="button" class="btn dm-3d" data-dm-glb hidden>⬇ 3D model (GLB)</button>
     </div>
     <div class="dm-draw" hidden>
-      <p class="muted small dm-draw-help">Tap the plan to add points along the transect, from one end to the other (A to B). Tap on or near a borehole to put the line through it. The section below follows the line as you draw.</p>
+      <p class="muted small dm-draw-help">Tap the plan to add points along the transect, from one end to the other (A to B). Tap on or near a ${N.one} to put the line through it. The section below follows the line as you draw.</p>
       <div class="dm-plan"></div>
       <div class="row wrap dm-controls">
         <button type="button" class="btn" data-dm-undo>↶ Undo point</button>
@@ -741,10 +751,10 @@ export function depositModelPanel($box, { records, cache, open, download, name =
       $note.textContent = ''; $box.querySelector('[data-dm-svg]').disabled = true;
       return;
     }
-    const model = onTransect(t, boreholes, { buffer: state.buffer });
+    const model = onTransect(t, boreholes, { buffer: state.buffer, noun: N, depthOnly });
     svg = depositModelSVG(t, model, { joinBy: state.joinBy, prefix: `dm${t.fid ?? 'x'}`, water: water.on ? water.level : null }) || '';
-    $scroll.innerHTML = svg || `<p class="muted">No borehole on transect ${esc(t.label)} can be drawn yet${model.missing.length ? `: ${esc(model.missing.map((m) => `${m.label} (${m.why})`).join(', '))}` : '. None is within the search width of the line, and none names it.'}</p>`;
-    $note.textContent = svg ? `Tap a borehole to open its log.${state.draw ? ' Not saved yet: this is the line you are drawing.' : ''}` : '';
+    $scroll.innerHTML = svg || `<p class="muted">No ${N.one} on transect ${esc(t.label)} can be drawn yet${model.missing.length ? `: ${esc(model.missing.map((m) => `${m.label} (${m.why})`).join(', '))}` : '. None is within the search width of the line, and none names it.'}</p>`;
+    $note.textContent = svg ? `Tap a ${N.one} to open its log.${depthOnly ? ` Drawn in depth below ground: no ${N.one} has a ground level (m OD), so the ground is drawn flat.` : ''}${state.draw ? ' Not saved yet: this is the line you are drawing.' : ''}` : '';
     $box.querySelector('[data-dm-svg]').disabled = !svg;
   };
 
@@ -812,7 +822,7 @@ export function depositModelPanel($box, { records, cache, open, download, name =
       keep(feat);
       state.t = transects.find((t) => String(t.fid) === String(feat?.props?.fid)) || state.t;
       endDraw();
-      $note.textContent = `Saved transect ${state.t?.label || d.tno}: it is on the borehole_transects layer now, in QGIS and QField too. Tap a borehole to open its log.`;
+      $note.textContent = `Saved transect ${state.t?.label || d.tno}: it is on the borehole_transects layer now, in QGIS and QField too. Tap a ${N.one} to open its log.`;
     } catch (err) { say(err.message || String(err), true); }
     e.target.disabled = false;
   };
@@ -884,24 +894,24 @@ export function depositModelPanel($box, { records, cache, open, download, name =
     $note.textContent = `Drag to turn it, pinch or scroll to zoom, two fingers (or right-drag) to move it. Tap a borehole to open its log. Tick layers on and off to strip the model back. The surfaces are modelled between boreholes (straight lines between neighbours, only inside the area they cover); the panels and columns are as logged.${m.length ? ` Not drawn: ${m.map((x) => `${x.label} (${x.why})`).join(', ')}.` : ''}`;
   }
   // Modelled surfaces: contour maps between the boreholes, and sections drawn anywhere (js/surfaces.js)
-  const usable = () => fenceScene(transects, boreholes, { joinBy: state.joinBy, buffer: state.buffer }).columns;
+  const usable = () => fenceScene(transects, boreholes, { joinBy: state.joinBy, buffer: state.buffer, noun: N, depthOnly }).columns;
   function drawSurface() {
     if (!surf) surf = surfacePanel($surface, { boreholes: usable, transects, joinBy: () => state.joinBy, buffer: () => state.buffer, colour: (l) => lithOf(l).fill, open, download, name, water: () => (water.on ? water.level : null) });
     surf.draw();
     const m = scene().missing;
     $note.textContent = `Surfaces are modelled by straight lines between neighbouring boreholes (a TIN), only inside the area the boreholes cover, and fade with distance from the nearest borehole. Units are matched by ${state.joinBy === 'lith' ? 'lithology' : 'unit name'}. Where a unit is missing but a unit below it was reached, its thickness counts as 0. A model is only as good as the spread of boreholes: check it against the logs.${m.length ? ` Not used: ${m.map((x) => `${x.label} (${x.why})`).join(', ')}.` : ''}`;
   }
-  const scene = () => fenceScene(transects, boreholes, { joinBy: state.joinBy, buffer: state.buffer });
+  const scene = () => fenceScene(transects, boreholes, { joinBy: state.joinBy, buffer: state.buffer, noun: N, depthOnly });
   function drawFence() {
-    if (!fence) fence = fenceView($fence, { scene, colour: (l) => lithOf(l).fill, open, title: `${name}: 3D fence diagram` });
+    if (!fence) fence = fenceView($fence, { scene, colour: (l) => lithOf(l).fill, open, title: `${name}: 3D fence diagram${columns ? ` of the ${N.many}` : ''}` });
     fence.draw();
     const m = scene().missing;
-    $note.textContent = `Drag to turn it, scroll or pinch to zoom (arrow keys also turn it). Tap a borehole to open its log. Panels join the same ${state.joinBy === 'lith' ? 'lithology' : 'unit name'} in neighbouring boreholes on a transect; nothing is drawn between transects.${m.length ? ` Not drawn: ${m.map((x) => `${x.label} (${x.why})`).join(', ')}.` : ''}`;
+    $note.textContent = `Drag to turn it, scroll or pinch to zoom (arrow keys also turn it). Tap a ${N.one} to open its log. Panels join the same ${state.joinBy === 'lith' ? 'lithology' : columns ? 'deposit' : 'unit name'} in neighbouring ${N.many} on a transect; nothing is drawn between transects.${depthOnly ? ` Drawn in depth below ground: no ${N.one} has a ground level.` : ''}${m.length ? ` Not drawn: ${m.map((x) => `${x.label} (${x.why})`).join(', ')}.` : ''}`;
     $box.querySelector('[data-dm-svg]').disabled = false;
   }
   $box.querySelector('[data-dm-glb]').onclick = () => {
     const sc = scene();
-    if (sc.columns.length) download(`${String(name).replace(/[^\w-]+/g, '_')}_borehole_model.glb`, fenceGLB(sc, sc.columns, { colour: (l) => lithOf(l).fill, joinBy: state.joinBy, ve: Number($box.querySelector('[data-dm="ve"]').value) || 0, site: name }));
+    if (sc.columns.length) download(`${String(name).replace(/[^\w-]+/g, '_')}_${columns ? 'test_pit' : 'borehole'}_model.glb`, fenceGLB(sc, sc.columns, { colour: (l) => lithOf(l).fill, joinBy: state.joinBy, ve: Number($box.querySelector('[data-dm="ve"]').value) || 0, site: name }));
   };
   $box.querySelector('[data-dm-reset]').onclick = () => fence?.reset();
   $box.querySelector('[data-dm-plan]').onclick = () => fence?.plan();
@@ -911,8 +921,14 @@ export function depositModelPanel($box, { records, cache, open, download, name =
   const go = (e) => { const g = e.target.closest('.bh-col'); if (g) open(g.dataset.id); };
   $scroll.addEventListener('click', go);
   $scroll.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(e); });
+  $box.querySelectorAll('[data-dm="mode"] option').forEach((o) => { if (!modes.includes(o.value)) o.remove(); });
+  if (columns) { // test pits: join by deposit (topsoil, subsoil, natural…) or by the material
+    const j = $box.querySelector('[data-dm="joinBy"]');
+    j.options[0].textContent = 'Deposit'; j.options[1].textContent = 'Material (sand, clay…)';
+  }
   $box.querySelector('[data-dm="mode"]').value = state.mode;
   showMode();
+  if (depthOnly) $box.querySelectorAll('.dm-wl').forEach((el) => { el.remove(); });
   if (!transects.length && state.mode === 'section') startDraw(false); // nothing to show yet: start with drawing one
   else draw();
   let pw = 0; // keep the plan the width of the panel

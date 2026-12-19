@@ -998,7 +998,8 @@ async function showSummary() {
         ${latest ? `<dt>Last updated</dt><dd>${esc(whenText(latest))}</dd>` : ''}
       </dl>
       ${progress}
-      ${bh.transectsIn({ layers: S.layers }).length || S.records.some((x) => x.type === 'borehole' && !x.deleted) ? '<p class="row wrap"><button class="btn" id="dm-all">Borehole deposit models</button><button class="btn" id="dm-3d">3D model</button></p>' : ''}
+      ${S.records.some((x) => x.type === 'borehole' && !x.deleted) || (bh.transectsIn({ layers: S.layers }).length && !S.records.some((x) => x.type === 'testpit' && !x.deleted)) ? '<p class="row wrap"><button class="btn" id="dm-all">Borehole deposit models</button><button class="btn" id="dm-3d">3D model</button></p>' : ''}
+      ${S.records.some((x) => x.type === 'testpit' && !x.deleted) ? '<p class="row wrap"><button class="btn" id="tp-dm">Test pit sections</button><button class="btn" id="tp-fence">Test pit fence diagram</button></p>' : ''}
       ${S.me.team && !S.client ? '<p class="row wrap"><button class="btn" id="pg-open">▤ Project progress…</button></p>' : ''}
       <h3>Records</h3>
       ${recCounts.length ? countList(recCounts) : '<p class="muted">Nothing recorded yet.</p>'}
@@ -1015,6 +1016,8 @@ async function showSummary() {
   panel().querySelectorAll('[data-reg]').forEach((b) => (b.onclick = () => { showTab('records'); $('reg').value = b.dataset.reg; drawRegister(); }));
   if ($('dm-all')) $('dm-all').onclick = () => depositDialog();
   if ($('dm-3d')) $('dm-3d').onclick = () => depositDialog(null, 'viewer');
+  if ($('tp-dm')) $('tp-dm').onclick = () => depositDialog(null, 'section', true);
+  if ($('tp-fence')) $('tp-fence').onclick = () => depositDialog(null, 'fence', true);
   if ($('pg-open')) $('pg-open').onclick = () => progressDialog();
 }
 
@@ -1033,16 +1036,19 @@ async function saveTransect(action, { fid = null, transectNo = null, coords = nu
 
 /** The deposit model of a borehole transect (js/boreholes.js), in a dialog. transect: its fid or name.
  *  mode: what to show first (section | fence | surface | viewer, the 3D viewer). */
-function depositDialog(transect = null, mode = 'section') {
+function depositDialog(transect = null, mode = 'section', testPits = false) {
   const dlg = $('dlg');
+  const pits = testPits ? tp.columnsOf(S.records) : null; // test pits: their logs as columns, joined by deposit
   dlg.innerHTML = `<form method="dialog" class="dlg-body dm-dlg">
-      <h2>Deposit models: ${esc(S.project.name || S.project.siteCode)}</h2>
+      <h2>${testPits ? 'Test pit sections' : 'Deposit models'}: ${esc(S.project.name || S.project.siteCode)}</h2>
       <div class="dm-body"></div>
-      <p class="muted small">Positions and ground levels come from the <strong>boreholes</strong> survey layer (else the level typed on the log); the lines from <strong>borehole_transects</strong>.</p>
+      <p class="muted small">${testPits ? `Positions from each test pit's GPS or where it was placed on the site plan${pits.depthOnly ? '; no ground levels yet, so drawn in depth below ground' : '; ground levels as typed on the pit sheets'}. The lines are on the <strong>borehole_transects</strong> layer.`
+        : 'Positions and ground levels come from the <strong>boreholes</strong> survey layer (else the level typed on the log); the lines from <strong>borehole_transects</strong>.'}</p>
       <div class="actions"><button class="btn">Close</button></div>
     </form>`;
   const panel = bh.depositModelPanel(dlg.querySelector('.dm-body'), {
     records: S.records, cache: { layers: S.layers }, name: S.project.siteCode, transect, mode,
+    ...(pits ? { columns: pits.columns, depthOnly: pits.depthOnly, noun: tp.NOUN, modes: ['section', 'fence'] } : {}),
     saveTransect: S.client ? null : saveTransect,
     open: (id) => { dlg.close(); openRecord(id); },
     download: (name, svg) => download(name, svg, 'image/svg+xml'),

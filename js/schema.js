@@ -423,6 +423,7 @@ export const TYPES = {
       { key: 'length', label: 'Length (m)', type: 'number', hint: 'e.g. 1' },
       { key: 'width', label: 'Width (m)', type: 'number', hint: 'e.g. 1' },
       { key: 'orientation', label: 'Orientation', type: 'text', hint: 'e.g. N–S. Optional' },
+      { key: 'groundLevel', label: 'Ground level (m OD)', type: 'number', hint: 'Optional: from the surveyor or a level. With levels, the sections between pits are drawn in m OD' },
       { key: 'finalDepth', label: 'Final depth (cm below ground)', type: 'number' },
       { key: 'stopped', label: 'Why it stopped', type: 'select', options: TP_STOPS },
       { key: 'sieving', label: 'Sieving', type: 'select', options: TP_SIEVING },
