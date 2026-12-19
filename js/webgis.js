@@ -24,6 +24,7 @@ import { numericSort } from './db.js';
 import { openResearch } from './research-ui.js';
 import { openColours } from './colours-ui.js';
 import * as bh from './boreholes.js';
+import * as tp from './testpits.js';
 import { safetySummaryHTML } from './safety.js';
 import * as pg from './progress.js';
 import { setupEditing } from './webgis-edit.js';
@@ -1074,6 +1075,7 @@ function display(f, v, r) {
       for (const s of segs) { pts += s.length; for (let i = 1; i < s.length; i++) m += Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]); }
       return pts ? `${m >= 1000 ? (m / 1000).toFixed(2) + ' km' : Math.round(m) + ' m'} walked` : '';
     }
+    case 'testpitLog': return tp.logViewHTML({ ...(r || {}), log: v });
     case 'boreholeLog': {
       const us = Array.isArray(v) ? v : [];
       if (!us.length) return '';
@@ -1124,7 +1126,7 @@ function sheetHTML(r) {
     if (f.section && f.section !== sec) { flush(); sec = f.section; }
     const v = display(f, r[f.key], r);
     if (!v) continue;
-    rows += f.type === 'textarea' || /^borehole/.test(f.type) || f.wide ? `<dt class="wide">${esc(f.label)}</dt><dd class="wide">${v}</dd>` : `<dt>${esc(f.label)}</dt><dd>${v}</dd>`;
+    rows += f.type === 'textarea' || /^borehole|^testpit/.test(f.type) || f.wide ? `<dt class="wide">${esc(f.label)}</dt><dd class="wide">${v}</dd>` : `<dt>${esc(f.label)}</dt><dd>${v}</dd>`;
   }
   flush();
   if (r.type === 'context' && r.relationships?.length) {
@@ -1326,6 +1328,7 @@ function inputFor(f, v, rec = {}) {
   switch (f.type) {
     case 'textarea': return `<textarea ${common} rows="${f.rows || 4}">${esc(v ?? '')}</textarea>`;
     case 'boreholeLog': return bh.logFieldHTML(f, v);
+    case 'testpitLog': return tp.logFieldHTML(f, v);
     case 'boreholeSamples': return bh.samplesFieldHTML(f, v);
     case 'number': return `<input ${common} type="number" step="any" value="${esc(v ?? '')}">`;
     case 'date': return `<input ${common} type="date" value="${esc(v ?? '')}">`;
@@ -1373,7 +1376,7 @@ function editRecord(r, opts = {}) {
       const shown = !f.showIf || safeShow(f, draft);
       const head = f.section && f.section !== sec ? ((sec = f.section), `<h3 class="wide">${esc(sec)}</h3>`) : '';
       const ro = READ_ONLY.has(f.type);
-      return `${head}<div class="field${f.wide || f.type === 'textarea' || f.type === 'tags' || /^borehole/.test(f.type) ? ' wide' : ''}${mine.has(f.key) ? ' mine' : ''}" data-key="${esc(f.key)}" ${shown ? '' : 'hidden'}>
+      return `${head}<div class="field${f.wide || f.type === 'textarea' || f.type === 'tags' || /^borehole|^testpit/.test(f.type) ? ' wide' : ''}${mine.has(f.key) ? ' mine' : ''}" data-key="${esc(f.key)}" ${shown ? '' : 'hidden'}>
         <label for="f-${esc(f.key)}">${esc(f.label)}${f.required ? ' *' : ''}</label>
         ${ro ? `<div class="ro">${display(f, draft[f.key], draft) || '<span class="muted">—</span>'} <span class="muted small">(change this on the phone)</span></div>` : inputFor(f, draft[f.key], draft)}
         ${f.hint && !ro ? `<small>${esc(f.hint)}</small>` : ''}
@@ -1403,6 +1406,9 @@ function editRecord(r, opts = {}) {
       });
       bh.samplesEditor(form, { log: () => jsonOf(form.elements.log), taken: bh.sampleNumbersIn(S.records.filter((x) => x.type === r.type), r.id) });
     }
+    if (def.fields.some((f) => f.type === 'testpitLog')) {
+      tp.logEditor(form, { taken: tp.contextNumbersIn(S.records.filter((x) => x.type === r.type), r.id), pitNo: () => r.number, get: () => ({ finalDepth: form.elements.finalDepth?.value }) });
+    }
     S.dirty = !!opts.draft;
     form.oninput = form.onchange = () => {
       S.dirty = true;
@@ -1428,7 +1434,7 @@ function readInto(form, def, rec) {
     const el = box.querySelector(`[name="${CSS.escape(f.key)}"]`);
     if (!el) continue;
     if (f.type === 'checkbox') rec[f.key] = el.checked;
-    else if (f.type === 'boreholeLog' || f.type === 'boreholeSamples') { try { rec[f.key] = JSON.parse(el.value || '[]'); } catch { /* keep what was there */ } }
+    else if (f.type === 'boreholeLog' || f.type === 'boreholeSamples' || f.type === 'testpitLog') { try { rec[f.key] = JSON.parse(el.value || '[]'); } catch { /* keep what was there */ } }
     else if (f.type === 'number') rec[f.key] = el.value === '' ? '' : Number(el.value);
     else rec[f.key] = el.value.trim();
   }

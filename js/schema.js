@@ -22,6 +22,7 @@
 import { parseInclusions, parseMunsell, OBSERVATIONS, observationsFor } from './research.js';
 import { LISTS } from './fish-vocab.js';
 import { METHODS as BH_METHODS, TERMINATIONS as BH_TERMINATIONS, logIssues, logSummary } from './boreholes.js';
+import { TP_STOPS, TP_SIEVING, logIssues as tpIssues, logSummary as tpSummary } from './testpits.js';
 import { YES_NO, INCIDENT_KINDS, TREATMENT, TIME_OFF, RIDDOR, riddorReportable, riddorDeadline, DAILY_CHECKS, PLANT_CHECKS, TALK_TOPICS,
   EQUIPMENT_KINDS, HAZARDS, equipmentDue, attendeesOf, peopleOptions, noes, daysUntil,
   DRA_REASONS, DRA_TASKS, DRA_HAZARDS, DRA_CONTROLS, DRA_DECISIONS, RISK, draStopped,
@@ -394,6 +395,37 @@ export const TYPES = {
       { key: 'log', label: 'Borehole log', type: 'boreholeLog', section: 'Log', sectionOpen: true },
       { key: 'samples', label: 'Samples', type: 'boreholeSamples' },
       { key: 'notes', label: 'Notes', type: 'textarea', wide: true, section: 'Notes', hint: 'e.g. backfilled with arisings; turf replaced' },
+    ],
+  },
+  // Test pitting: one record per pit, with its log of layers (optionally dug in spits) and the
+  // finds counted and weighed on each row (js/testpits.js). Only shown when the project type is Test pitting.
+  testpit: {
+    label: 'Test pit',
+    plural: 'Test pits',
+    view: 'fw_test_pits',
+    prefix: 'TP',
+    startNumber: 1,
+    blockSize: 50,
+    projectTypes: ['Test pitting'],
+    hasImages: true,
+    imagesLabel: 'Photos (the pit before and after, its sections)',
+    placeable: true, // placed by hand on the site plan (＋TP) when there is no GPS
+    summary: (r) => tpSummary(r),
+    check: (r) => tpIssues(r),
+    fields: [
+      { key: 'date', label: 'Date', type: 'date', section: 'Test pit' },
+      { key: 'recorder', label: 'Dug and recorded by', type: 'text', hint: 'Initials', list: 'people-list', people: true },
+      { key: 'location', label: 'Position (GPS or placed by hand)', type: 'gps', hint: 'Stand at the middle of the pit. No GPS? Place it on the site plan' },
+      { key: 'length', label: 'Length (m)', type: 'number', hint: 'e.g. 1' },
+      { key: 'width', label: 'Width (m)', type: 'number', hint: 'e.g. 1' },
+      { key: 'orientation', label: 'Orientation', type: 'text', hint: 'e.g. N–S. Optional' },
+      { key: 'finalDepth', label: 'Final depth (cm below ground)', type: 'number' },
+      { key: 'stopped', label: 'Why it stopped', type: 'select', options: TP_STOPS },
+      { key: 'sieving', label: 'Sieving', type: 'select', options: TP_SIEVING },
+      { key: 'mesh', label: 'Sieve mesh (mm)', type: 'number', hint: 'e.g. 10', showIf: (r) => r.sieving && r.sieving !== 'Hand-sorted, not sieved' },
+      { key: 'log', label: 'Test pit log', type: 'testpitLog', section: 'Log', sectionOpen: true },
+      { key: 'backfilled', label: 'Backfilled and turf replaced', type: 'checkbox', section: 'Notes' },
+      { key: 'notes', label: 'Notes', type: 'textarea', wide: true, hint: 'e.g. garden of no. 12; services avoided; owner kept the finds bag' },
     ],
   },
   detect: {
@@ -1044,6 +1076,7 @@ export const PROJECT_REGISTERS = {
   Fieldwalking: ['fieldwalk', 'walk', 'conditions', 'diary', 'staff'],
   'Metal detecting': ['detect', 'walk', 'conditions', 'diary', 'staff'],
   'Geoarchaeological borehole survey': ['borehole', 'photo', 'note', 'diary', 'staff'],
+  'Test pitting': ['testpit', 'find', 'sample', 'photo', 'drawing', 'note', 'diary', 'staff'],
 };
 
 // Licences offered for a project's data. The URI goes into the deposit pack's metadata.
@@ -1072,11 +1105,11 @@ export const PROJECT_FIELDS = [
   { key: 'endDate', office: true, label: 'Planned finish date', type: 'date' },
   { key: 'budgetDays', office: true, label: 'Person-days budgeted', type: 'number', hint: 'From the quote, e.g. 60 (5 people × 12 days)' },
   { key: 'targetLinear', office: true, label: 'Target: % of each linear feature', type: 'number', hint: '10 if left empty (from the WSI)',
-    showIf: (p) => !WALKED_PROJECTS.includes(p.projectType) && p.projectType !== 'Geoarchaeological borehole survey' },
+    showIf: (p) => !WALKED_PROJECTS.includes(p.projectType) && !['Geoarchaeological borehole survey', 'Test pitting'].includes(p.projectType) },
   { key: 'targetDiscrete', office: true, label: 'Target: % of each discrete feature', type: 'number', hint: '50 if left empty (from the WSI)',
-    showIf: (p) => !WALKED_PROJECTS.includes(p.projectType) && p.projectType !== 'Geoarchaeological borehole survey' },
+    showIf: (p) => !WALKED_PROJECTS.includes(p.projectType) && !['Geoarchaeological borehole survey', 'Test pitting'].includes(p.projectType) },
   { key: 'targetCoverage', office: true, label: 'Target: % of the site trenched or dug', type: 'number', hint: 'From the brief, e.g. 3 (evaluations are often 2–5%). Measured inside the site boundary',
-    showIf: (p) => !WALKED_PROJECTS.includes(p.projectType) && p.projectType !== 'Geoarchaeological borehole survey' },
+    showIf: (p) => !WALKED_PROJECTS.includes(p.projectType) && !['Geoarchaeological borehole survey', 'Test pitting'].includes(p.projectType) },
   { key: 'lookWidth', label: 'Look / sweep width each side (m)', type: 'number', hint: '1 (metal detecting: half the width of a sweep)',
     showIf: (p) => WALKED_PROJECTS.includes(p.projectType) },
   // Archive and reuse (FAIR): carried into the ADS deposit pack and the ZIP exports

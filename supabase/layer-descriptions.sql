@@ -99,6 +99,8 @@ begin
     ('public', 'fw_plant_checks', 'Plant pre-use checks: one row per machine per day.'),
     ('public', 'fw_vehicle_checks', 'Vehicle walk-round checks before a vehicle is driven for work: one row per vehicle per day.'),
     ('public', 'fw_drive_log', 'The drive log: one row per journey for work, with time at the wheel, breaks, miles and whether the driver was fit to drive.'),
+    ('public', 'fw_test_pits', 'Test pits recorded in the app: one row per pit, with its depth, where the natural was reached, why it stopped, and the finds counted and weighed in it. Point layer.'),
+    ('public', 'fw_test_pit_layers', 'Test pit logs: one row per layer or spit, with depths in cm and the finds counted and weighed from it. Point layer (the pit''s position).'),
     ('public', 'fw_safety_equipment', 'The safety equipment register: what is on site and when each item is next checked.'),
     ('public', 'fw_hazards', 'Hazards marked on site, with their controls. Shown on the app''s site plan as warning markers.'),
     ('public', 'fw_health_safety', 'Health and safety figures for each project: incidents, RIDDOR, inductions, plant checks, equipment, hazards, vehicle checks and driving.'),

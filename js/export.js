@@ -1,5 +1,6 @@
 // OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 // Exports: CSV registers, photos ZIP and full JSON backups.
+import { logText as tpLogText } from './testpits.js';
 import { db } from './db.js';
 import { TYPES, RELATIONSHIPS, LICENCES, staffHours } from './schema.js';
 import { downloadFile } from './sync.js';
@@ -40,7 +41,7 @@ export function flatten(record, type, walks = {}) {
     } else if (f.type === 'boreholeLog') { // one unit per part: "0.00–0.30 m Topsoil (Topsoil): dark brown silty loam"
       const m = (v) => (v === '' || v == null || isNaN(Number(v)) ? '?' : Number(v).toFixed(2));
       row[f.key] = (Array.isArray(record[f.key]) ? record[f.key] : []).map((u) => `${String(u.ctx ?? '').trim() ? `(${String(u.ctx).trim().replace(/^\(|\)$/g, '')}) ` : ''}${m(u.top)}–${m(u.base)} m ${u.lith || ''}${u.unit ? ` (${u.unit})` : ''}${u.desc ? `: ${u.desc}` : ''}`.trim()).join('; ');
-    }
+    } else if (f.type === 'testpitLog') row[f.key] = tpLogText(record[f.key]); // "0–25 cm (301) Turf / topsoil: dark brown loam [3 pottery]; …"
     else row[f.key] = f.type === 'sketch' ? (record[f.key]?.s?.length ? 'drawn' : '') : f.type === 'tags' ? (record[f.key] || []).join('; ') : record[f.key];
   }
   if (type === 'context') row.relationships = relationshipText(record);

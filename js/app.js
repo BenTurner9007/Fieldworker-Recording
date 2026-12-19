@@ -23,6 +23,7 @@ import * as sync from './sync.js';
 import { startCombos } from './combo.js';
 import * as cforms from './custom-forms.js';
 import * as bh from './boreholes.js';
+import * as tp from './testpits.js';
 import { matchPanel } from './unitmatch.js';
 import { safetySummaryHTML, inductedNames, isInducted, setPeople, peopleOptions } from './safety.js';
 import { showWeather } from './weather.js';
@@ -110,6 +111,8 @@ function fieldHTML(f, value, record = {}) {
       return bh.logFieldHTML(f, value);
     case 'boreholeSamples': // the samples taken from it, with depths
       return bh.samplesFieldHTML(f, value);
+    case 'testpitLog': // a test pit's layers and spits, with finds counts: js/testpits.js
+      return tp.logFieldHTML(f, value);
     case 'staff': // list of people on site: drawn and kept in step by staffList()
       return `<fieldset class="field wide staff-field" data-key="${f.key}"><legend>${esc(f.label)}</legend>
         <input type="hidden" id="${id}" name="${f.key}" value="${esc(JSON.stringify(value || []))}">
@@ -230,7 +233,7 @@ function readForm(form, fields, target) {
   for (const f of fields) {
     const el = field(form, f.key);
     if (!el) continue;
-    if (f.type === 'staff' || f.type === 'boreholeLog' || f.type === 'boreholeSamples') { try { target[f.key] = JSON.parse(el.value || '[]'); } catch { target[f.key] = []; } }
+    if (f.type === 'staff' || f.type === 'boreholeLog' || f.type === 'boreholeSamples' || f.type === 'testpitLog') { try { target[f.key] = JSON.parse(el.value || '[]'); } catch { target[f.key] = []; } }
     else if (f.type === 'gps') { try { target[f.key] = el.value ? JSON.parse(el.value) : null; } catch { /* keep what was there */ } }
     else if (f.type === 'sketch') { try { target[f.key] = el.value ? JSON.parse(el.value) : null; } catch { /* keep what was there */ } }
     else if (f.type === 'tags') target[f.key] = [...form.querySelectorAll(`[name="${f.key}"]:checked`)].map((c) => c.value);
@@ -1089,6 +1092,22 @@ function renderList($el, project, type, records) {
   const $todo = document.getElementById('todo-only');
   if ($todo) $todo.onclick = () => { todoOnly = !todoOnly; $todo.setAttribute('aria-pressed', String(todoOnly)); filter(); };
   if (type === 'borehole' && records.length) depositModels($el, project, records).then(() => unitMatching($el, project, records));
+  if (type === 'testpit' && records.length) testPitSummary($el, project, records);
+}
+
+/** The Test pits register: every pit's depth, natural and finds counts, with the totals and a CSV of finds by layer. */
+function testPitSummary($el, project, records) {
+  const html = tp.summaryHTML(records);
+  if (!html) return;
+  const $p = document.createElement('div');
+  $p.innerHTML = html;
+  $el.querySelector('.row')?.after($p.firstElementChild);
+  const $s = $el.querySelector('.tp-summary');
+  $s.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-open]');
+    if (a) { e.preventDefault(); try { sessionStorage.setItem('fw:back', location.hash); } catch {} location.hash = `#/p/${project.id}/testpit/${a.dataset.open}`; }
+    if (e.target.closest('[data-tp-csv]')) download(`${project.siteCode || 'site'}-test-pit-finds.csv`, tp.layersCSV(records, project.siteCode || ''), 'text/csv');
+  });
 }
 
 /** The Boreholes register: a deposit model along each transect drawn in the borehole_transects layer. */
@@ -2092,6 +2111,14 @@ async function viewRecord(pid, type, rid) {
       get: () => ({ groundLevel: field(form, 'groundLevel')?.value, finalDepth: field(form, 'finalDepth')?.value, waterStrike: field(form, 'waterStrike')?.value, samples: jsonOf(field(form, 'samples')) }),
     });
     bh.samplesEditor(form, { log: () => jsonOf(field(form, 'log')), taken: bh.sampleNumbersIn(others, record?.id) });
+  }
+  if (def.fields.some((f) => f.type === 'testpitLog')) {
+    const others = await db.records(pid, type);
+    tp.logEditor(form, {
+      taken: tp.contextNumbersIn(others, record?.id),
+      pitNo: () => field(form, 'number')?.value || record?.number || '',
+      get: () => ({ finalDepth: field(form, 'finalDepth')?.value }),
+    });
   }
 
   // Relationships
