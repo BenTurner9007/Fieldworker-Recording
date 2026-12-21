@@ -203,6 +203,11 @@ export const TYPES = {
     derive: (r) => {
       const parts = isDeposit(r) ? parseInclusions(r.inclusions) : null;
       if (parts) r.inclusionParts = parts; else delete r.inclusionParts;
+      // Fill of / filled by: read from the relationships, so they stay right when the other context changes them
+      for (const [key, rel] of [['fillOf', 'fills'], ['filledBy', 'filledBy']]) {
+        const nos = (r.relationships || []).filter((x) => x.rel === rel).map((x) => x.target);
+        if (nos.length) r[key] = nos.join(', '); else delete r[key];
+      }
     },
     // Prompts, not rules: asked once per set of issues, then the recorder decides
     // Each: [when, what's missing, short name for the list, field to jump to]
@@ -231,6 +236,11 @@ export const TYPES = {
       // Filled in from the intervention; not on the form but kept for QGIS
       { key: 'feature', label: 'Feature no.', type: 'text', hidden: true },
       { key: 'intervention', label: 'Intervention no.', type: 'ref', refType: 'intervention', showIf: notTestPit('intervention') },
+      // Shortcuts for the commonest relationships: kept in step with the Stratigraphy list (js/app.js)
+      { key: 'fillOf', label: 'Fill of (cut no.)', type: 'text', list: 'context-list', hint: 'e.g. 1000. Added to the stratigraphy as FILLS',
+        showIf: (r) => ['Fill', 'Deposit'].includes(r.contextType) || !!r.fillOf },
+      { key: 'filledBy', label: 'Filled by (fill nos.)', type: 'text', list: 'context-list', hint: 'e.g. 1001, 1002. Added to the stratigraphy as is FILLED BY',
+        showIf: (r) => isCut(r) || !!r.filledBy },
 
       // Deposit description
       { key: 'colour', label: 'Colour', type: 'text', wide: true, hint: 'e.g. mid greyish brown', showIf: isDeposit, section: 'Description' },

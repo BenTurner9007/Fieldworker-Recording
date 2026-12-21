@@ -360,6 +360,9 @@ details.sect > summary::-webkit-details-marker { display: none; }
 details.sect > summary::after { content: '▾'; margin-left: auto; color: var(--muted); }
 details.sect:not([open]) > summary::after { content: '▸'; }
 details.sect > .grid { padding: 0 16px 16px; margin: 0; }
+/* Alternate grey shades so each collapsible box stands out from the next */
+.form > details.sect:nth-of-type(odd) { background: color-mix(in srgb, var(--text) 4%, var(--surface)); }
+.form > details.sect:nth-of-type(even) { background: color-mix(in srgb, var(--text) 11%, var(--surface)); }
 
 /* Phones: numbers three to a row (length · width · depth) */
 @media (max-width: 640px) {

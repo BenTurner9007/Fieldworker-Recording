@@ -2177,8 +2177,11 @@ async function viewRecord(pid, type, rid) {
   // Relationships
   if (type === 'context') {
     const $rels = document.getElementById('rels');
+    // "Fill of" and "Filled by" on the sheet are the FILLS / is FILLED BY entries in the list
+    const fillFields = [['fillOf', 'fills'], ['filledBy', 'filledBy']].map(([key, rel]) => [field(form, key), rel]).filter(([el]) => el);
     const draw = () => {
       form.dispatchEvent(new CustomEvent('rels-changed'));
+      for (const [el, rel] of fillFields) if (document.activeElement !== el) el.value = record.relationships.filter((r) => r.rel === rel).map((r) => r.target).join(', ');
       $rels.innerHTML = record.relationships.length
         ? record.relationships.map((r, i) => `<li>${esc(field(form, 'number').value.trim() || record.number)} ${esc(RELATIONSHIPS[r.rel] || r.rel)} <strong>${esc(r.target)}</strong>
             <button type="button" class="cert${r.certainty ? ' unsure' : ''}" data-i="${i}" title="How sure — tap to change">${esc(r.certainty || 'Certain')}</button>
@@ -2192,6 +2195,14 @@ async function viewRecord(pid, type, rid) {
         draw();
       }));
     };
+    for (const [el, rel] of fillFields) el.addEventListener('change', () => {
+      const me = String(field(form, 'number').value).trim();
+      const want = [...new Set(el.value.split(/[\s,;&/+]+|\band\b/i).map((x) => x.replace(/[()[\]]/g, '').trim()).filter((x) => x && x !== me))];
+      record.relationships = [...record.relationships.filter((r) => r.rel !== rel || want.includes(r.target)),
+        ...want.filter((t) => !record.relationships.some((r) => r.rel === rel && r.target === t)).map((target) => ({ rel, target }))];
+      el.value = want.join(', ');
+      draw();
+    });
     draw();
     const add = () => {
       const rel = document.getElementById('rel-type').value;
@@ -2872,7 +2883,7 @@ async function syncReciprocals(pid, before, after, contexts) {
       if (inv.certainty) have.certainty = inv.certainty; else delete have.certainty;
     }
   }
-  for (const c of changed.values()) await db.save('records', c);
+  for (const c of changed.values()) { TYPES.context.derive?.(c); await db.save('records', c); }
 }
 
 /** Resize photos to max 2000 px so a day's work doesn't fill the device. */
