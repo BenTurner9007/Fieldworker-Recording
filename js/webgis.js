@@ -1855,7 +1855,8 @@ async function archiveDialog() {
 // recording backlog, finds and samples after site, and the archive checklist, worked out from
 // the records and layers loaded for the project. Supervisors set the targets and budget here.
 const DIG_KINDS = new Set(['Evaluation', 'Excavation', 'Strip, map & sample', 'Watching brief', 'Test pitting', 'Other']);
-const OFFICE_FIELDS = PROJECT_FIELDS.filter((f) => f.office);
+// The start date is also on the phone's project form; the PM sets it here with the finish and allowance
+const OFFICE_FIELDS = PROJECT_FIELDS.filter((f) => f.office || f.key === 'startDate');
 
 /** Save some project details (supervisors): onto the latest copy, so nothing else is lost. */
 async function saveProjectData(patch) {
@@ -1952,7 +1953,7 @@ async function progressDialog(jump = null) {
       ${digs ? section('coverage', 'Coverage of the site', pg.coverageHTML(pg.coverage(S.layers, project), '#pg-settings')) : ''}
       ${digs ? section('targets', 'Excavation targets', `<div id="pg-targets-body">${drawTargets()}</div>`) : ''}
       ${section('activity', 'Records day by day', pg.activityHTML(pg.activity(recs), pg.toFinish(recs, canSee), unsurveyedCount(recs)))}
-      ${sup ? section('budget', 'Person-days against the budget', pg.budgetHTML(pg.budget(recs, project), '#pg-settings')) : ''}
+      ${sup ? section('budget', 'Person-days against the budget', pg.budgetHTML(pg.budget(recs, project), '#pg-settings', (d) => `#open:${d.id}`)) : ''}
       ${section('backlog', 'Recording backlog', pg.backlogHTML(pg.backlog(recs, project), href))}
       ${section('pipeline', 'Finds &amp; samples after site', pg.pipelineHTML(pg.pipeline(recs), href))}
       ${section('archive', 'Archive readiness', pg.archiveHTML(pg.archiveChecks(project, recs, {
@@ -1996,10 +1997,12 @@ async function progressDialog(jump = null) {
       const el = e.target.elements[f.key];
       if (el) patch[f.key] = f.type === 'number' ? (el.value === '' ? '' : Number(el.value)) : el.value.trim();
     }
+    if (patch.startDate && patch.endDate && patch.endDate < patch.startDate) { toast('The planned finish date is before the start date', 'err'); return; }
+    if (patch.budgetDays !== '' && patch.budgetDays != null && !(patch.budgetDays >= 0)) { toast('The person-days allowance must be a number, 0 or more', 'err'); return; }
     try {
       await saveProjectData(patch);
       toast('Targets & budget saved');
-      progressDialog();
+      progressDialog('budget');
     } catch (err) { toast(`Not saved: ${err.message}`, 'err'); }
   };
   if (!dlg.open) dlg.showModal();

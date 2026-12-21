@@ -1118,7 +1118,7 @@ export const PROJECT_FIELDS = [
   // Project progress (js/progress.js, on the web map only): the programme, the budget and the
   // excavation targets. office: true keeps them off the phone's project form
   { key: 'endDate', office: true, label: 'Planned finish date', type: 'date' },
-  { key: 'budgetDays', office: true, label: 'Person-days budgeted', type: 'number', hint: 'From the quote, e.g. 60 (5 people × 12 days)' },
+  { key: 'budgetDays', office: true, label: 'Person-days allowance', type: 'number', hint: 'From the quote, e.g. 60 (5 people × 12 days). Tracked against the staff log' },
   { key: 'targetLinear', office: true, label: 'Target: % of each linear feature', type: 'number', hint: '10 if left empty (from the WSI)',
     showIf: (p) => !WALKED_PROJECTS.includes(p.projectType) && !['Geoarchaeological borehole survey', 'Test pitting'].includes(p.projectType) },
   { key: 'targetDiscrete', office: true, label: 'Target: % of each discrete feature', type: 'number', hint: '50 if left empty (from the WSI)',

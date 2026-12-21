@@ -315,36 +315,110 @@ const workingDaysBetween = (a, b) => {
   return n;
 };
 
-/** The staff log against the person-days quoted: a person on site for a day is one person-day. */
+// Working days from a to b, counting both ends (Mondays to Fridays).
+const workingDaysIncl = (a, b) => {
+  if (!a || !b || b < a) return 0;
+  const d = new Date(a), e = new Date(b);
+  let n = 0;
+  while (d <= e) { if (d.getDay() % 6) n++; d.setDate(d.getDate() + 1); }
+  return n;
+};
+
+/**
+ * The staff log against the person-days allowance: a person on site for a day is one person-day.
+ * With a start and finish date the allowance is spread evenly over the programme's working days,
+ * so the used person-days can be checked against what the plan expects by today.
+ */
 export function budget(records, project) {
   const logs = live(records).filter((r) => r.type === 'staff' && /^\d{4}-\d{2}-\d{2}/.test(r.date || '')).sort((a, b) => a.date.localeCompare(b.date));
-  const days = logs.map((r) => ({ date: r.date.slice(0, 10), ...staffTotals(r) }));
-  const used = days.reduce((s, d) => s + d.people, 0), hours = days.reduce((s, d) => s + d.hours, 0);
+  const days = logs.map((r) => ({ id: r.id, date: r.date.slice(0, 10), ...staffTotals(r) }));
+  let run = 0;
+  for (const d of days) { run += d.people; d.cum = run; }
+  const used = run, hours = days.reduce((s, d) => s + d.hours, 0);
   const quoted = Number(project.budgetDays) || null;
+  for (const d of days) d.left = quoted != null ? quoted - d.cum : null;
   const recent = days.slice(-5), rate = recent.length ? recent.reduce((s, d) => s + d.people, 0) / recent.length : 0;
   const last = days.length ? days[days.length - 1].date : null;
   const left = quoted != null ? quoted - used : null;
   const siteDaysLeft = left != null && rate > 0 ? Math.max(0, Math.ceil(left / rate)) : null;
   const finish = siteDaysLeft != null && last ? (siteDaysLeft ? addWorkingDays(last, siteDaysLeft) : last) : null;
-  const end = /^\d{4}-\d{2}-\d{2}/.test(project.endDate || '') ? project.endDate.slice(0, 10) : null;
-  const start = /^\d{4}-\d{2}-\d{2}/.test(project.startDate || '') ? project.startDate.slice(0, 10) : (days[0]?.date || null);
+  const end = isoDay(project.endDate);
+  const setStart = isoDay(project.startDate);
+  const start = setStart || (days[0]?.date || null);
   const late = finish && end ? (finish > end ? workingDaysBetween(end, finish) : -workingDaysBetween(finish, end)) : null;
   const timeGone = start && end && end > start ? Math.min(100, Math.max(0, (workingDaysBetween(start, today()) / Math.max(1, workingDaysBetween(start, end))) * 100)) : null;
-  return { days, used, hours, quoted, left, rate, siteDaysLeft, finish, end, late, timeGone, spent: quoted ? (used / quoted) * 100 : null };
+  // The plan: the allowance spread evenly over the programme's working days
+  const progDays = start && end ? workingDaysIncl(start, end) : 0;
+  const crew = quoted && progDays ? quoted / progDays : null;
+  const planned = (date) => (crew ? Math.min(quoted, crew * workingDaysIncl(start, date < end ? date : end)) : null);
+  const plannedToDate = crew ? planned(today()) : null;
+  const ahead = plannedToDate != null ? used - plannedToDate : null; // + means more used than planned
+  const outside = days.filter((d) => (setStart && d.date < setStart) || (end && d.date > end));
+  return { days, used, hours, quoted, left, rate, siteDaysLeft, finish, start, setStart, end, late, timeGone,
+    spent: quoted ? (used / quoted) * 100 : null, progDays, crew, plannedToDate, ahead, outside, planned };
 }
-export function budgetHTML(b, editHref) {
-  if (!b.days.length) return `<p class="muted">No staff log yet. Each day's staff log counts one person-day for each person on site.</p>${b.quoted ? '' : `<p class="muted">Add the <strong>person-days budgeted</strong> to the <a href="${editHref}">Targets &amp; budget</a> to track against it.</p>`}`;
+
+/** Person-days used (from the staff log) against the plan, cumulative, as an SVG line chart. */
+function burnChart(b) {
+  if (!b.days.length && !b.crew) return '';
+  const first = [b.start, b.days[0]?.date].filter(Boolean).sort()[0];
+  const lastDay = [b.end, b.days[b.days.length - 1]?.date, b.finish].filter(Boolean).sort().pop();
+  if (!first || !lastDay || lastDay <= first) return '';
+  const span = Math.max(1, (new Date(lastDay) - new Date(first)) / 864e5);
+  const top = Math.max(1, b.quoted || 0, b.used) * 1.08;
+  const W = 640, H = 170, L = 40, R = 14, T = 10;
+  const x = (iso) => L + ((new Date(iso) - new Date(first)) / 864e5 / span) * (W - L - R);
+  const y = (v) => T + H - (v / top) * H;
+  const f1 = (n) => n.toFixed(1);
+  const ticks = [0, top / 1.08 / 2, top / 1.08].filter((v, i, a) => a.indexOf(v) === i);
+  const BLUE = '#1f56c4', GREY = '#6b7280';
+  const actual = b.days.length ? `<polyline fill="none" stroke="${BLUE}" stroke-width="2" stroke-linejoin="round" points="${
+    [[b.start && b.start < b.days[0].date ? b.start : b.days[0].date, 0], ...b.days.map((d) => [d.date, d.cum])].map(([d, v]) => `${f1(x(d))},${f1(y(v))}`).join(' ')}"/>
+    ${b.days.map((d) => `<g><title>${esc(niceDate(d.date))}: ${plural(d.people, 'person', 'people')} · ${Math.round(d.cum * 10) / 10} person-days used${b.planned(d.date) != null ? `, ${Math.round(b.planned(d.date) * 10) / 10} planned` : ''}</title>
+      <circle cx="${f1(x(d.date))}" cy="${f1(y(d.cum))}" r="9" fill="transparent"/><circle cx="${f1(x(d.date))}" cy="${f1(y(d.cum))}" r="3.5" fill="${BLUE}" stroke="var(--card, #fff)" stroke-width="2"/></g>`).join('')}` : '';
+  const plan = b.crew ? `<line x1="${f1(x(b.start))}" y1="${f1(y(0))}" x2="${f1(x(b.end))}" y2="${f1(y(b.quoted))}" stroke="${GREY}" stroke-width="2" stroke-dasharray="5 4"/>` : '';
+  const quota = b.quoted ? `<line x1="${L}" x2="${W - R}" y1="${f1(y(b.quoted))}" y2="${f1(y(b.quoted))}" stroke="#b91c1c" stroke-width="1" stroke-dasharray="2 3"/>
+    <text x="${W - R}" y="${f1(y(b.quoted) - 4)}" text-anchor="end" font-size="10">Allowance ${b.quoted}</text>` : '';
+  const t = today();
+  const now = t >= first && t <= lastDay ? `<line x1="${f1(x(t))}" x2="${f1(x(t))}" y1="${T}" y2="${T + H}" stroke="#bbb"/><text x="${f1(x(t) + 3)}" y="${T + 9}" font-size="9" fill="#666">Today</text>` : '';
+  const dl = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  return `<svg class="pg-chart" viewBox="0 0 ${W} ${H + T + 24}" role="img" aria-label="Person-days used against the plan">
+      ${ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${f1(y(v))}" y2="${f1(y(v))}" stroke="#e5e1da"/><text x="${L - 5}" y="${f1(y(v) + 3)}" text-anchor="end" font-size="9">${Math.round(v)}</text>`).join('')}
+      ${now}${quota}${plan}${actual}
+      <text x="${L}" y="${T + H + 16}" font-size="9">${dl(first)}</text><text x="${W - R}" y="${T + H + 16}" text-anchor="end" font-size="9">${dl(lastDay)}</text>
+    </svg>
+    <p class="pg-key"><span><i style="background:${BLUE}"></i>Person-days used (staff log)</span>${b.crew ? `<span><i style="background:${GREY}"></i>Planned (allowance spread over the programme)</span>` : ''}</p>`;
+}
+
+export function budgetHTML(b, editHref, href = null) {
   const r1 = (x) => (Math.round(x * 10) / 10).toString();
-  return `<div class="pg-stats">
-      <div><strong>${r1(b.used)}${b.quoted ? ` / ${b.quoted}` : ''}</strong><span>person-days used${b.quoted ? ' of the budget' : ''}</span></div>
-      ${b.left != null ? `<div class="${b.left < 0 ? 'bad' : ''}"><strong>${r1(Math.abs(b.left))}</strong><span>person-days ${b.left < 0 ? 'over budget' : 'left'}</span></div>` : ''}
+  const setUp = !b.quoted || !b.setStart || !b.end
+    ? `<p class="muted">Set the <strong>start date</strong>, <strong>planned finish date</strong> and <strong>person-days allowance</strong> under <a href="${editHref}">Targets &amp; budget</a> to track the staff log against the plan.</p>` : '';
+  const prog = b.crew ? `<p>Programme: <strong>${esc(niceDate(b.start))}</strong> to <strong>${esc(niceDate(b.end))}</strong>, ${plural(b.progDays, 'working day')} — an allowance of ${b.quoted} person-days is about <strong>${r1(b.crew)} ${b.crew === 1 ? 'person' : 'people'} a day</strong>.</p>` : '';
+  if (!b.days.length) return `${prog}<p class="muted">No staff log yet. Each day's staff log counts one person-day for each person on site.</p>${setUp}`;
+  const ahead = b.ahead != null && today() >= b.start
+    ? `<div class="${b.ahead > 0.05 ? 'bad' : 'ok'}"><strong>${r1(Math.abs(b.ahead))}</strong><span>person-days ${b.ahead > 0.05 ? 'over the plan to date' : b.ahead < -0.05 ? 'under the plan to date' : 'on plan'} (${r1(b.plannedToDate)} planned by today)</span></div>` : '';
+  const rows = b.days.slice().reverse().map((d) => `<tr${b.outside.includes(d) ? ' class="none"' : ''}><td>${href ? `<a href="${href(d)}">${esc(niceDate(d.date))}</a>` : esc(niceDate(d.date))}</td>
+      <td class="num">${d.people}</td><td class="num">${r1(d.hours)}</td><td class="num">${r1(d.cum)}</td>
+      ${b.crew ? `<td class="num">${r1(b.planned(d.date))}</td>` : ''}${b.quoted ? `<td class="num">${r1(d.left)}</td>` : ''}</tr>`).join('');
+  return `${prog}<div class="pg-stats">
+      <div><strong>${r1(b.used)}${b.quoted ? ` / ${b.quoted}` : ''}</strong><span>person-days used${b.quoted ? ' of the allowance' : ''}</span></div>
+      ${b.left != null ? `<div class="${b.left < 0 ? 'bad' : ''}"><strong>${r1(Math.abs(b.left))}</strong><span>person-days ${b.left < 0 ? 'over the allowance' : 'left'}</span></div>` : ''}
+      ${ahead}
       <div><strong>${r1(b.rate)}</strong><span>people a day (last ${Math.min(5, b.days.length)} logs)</span></div>
       <div><strong>${r1(b.hours)}</strong><span>person-hours on ${plural(b.days.length, 'site day')}</span></div>
     </div>
-    ${b.quoted ? `${bar(b.spent, null, `${pct(b.spent)} of the budget used`)}
-      <p>${pct(b.spent)} of the budget used${b.timeGone != null ? `, ${pct(b.timeGone)} of the programme gone` : ''}.${b.timeGone != null && b.spent != null && b.spent > b.timeGone + 10 ? ' <strong class="bh-warn">Spending faster than the programme.</strong>' : ''}</p>` : `<p class="muted">Add the <strong>person-days budgeted</strong> to the <a href="${editHref}">Targets &amp; budget</a> to see how much is left and when it runs out.</p>`}
-    ${b.finish ? `<p>At ${r1(b.rate)} people a day, the budget runs out after <strong>${plural(b.siteDaysLeft, 'more site day')}</strong>, on <strong>${esc(niceDate(b.finish))}</strong> (working days).${b.end ? ` Planned finish: ${esc(niceDate(b.end))}${b.late > 0 ? ` — <strong class="bh-warn">${plural(b.late, 'working day')} after it runs out</strong>` : b.late < 0 ? ` (${plural(-b.late, 'working day')} to spare)` : ''}.` : ''}</p>` : ''}
-    <p class="muted small">From the staff log: one person on site for a day is one person-day, whatever their hours.</p>`;
+    ${b.quoted ? `${bar(b.spent, null, `${pct(b.spent)} of the allowance used`)}
+      <p>${pct(b.spent)} of the allowance used${b.timeGone != null ? `, ${pct(b.timeGone)} of the programme gone` : ''}.${b.timeGone != null && b.spent != null && b.spent > b.timeGone + 10 ? ' <strong class="bh-warn">Spending faster than the programme.</strong>' : ''}</p>` : ''}
+    ${b.finish ? `<p>At ${r1(b.rate)} people a day, the allowance runs out after <strong>${plural(b.siteDaysLeft, 'more site day')}</strong>, on <strong>${esc(niceDate(b.finish))}</strong> (working days).${b.end ? ` Planned finish: ${esc(niceDate(b.end))}${b.late < 0 ? ` — <strong class="bh-warn">it runs out ${plural(-b.late, 'working day')} before then</strong>` : b.late > 0 ? ` (it lasts ${plural(b.late, 'working day')} beyond that)` : ''}.` : ''}</p>` : ''}
+    ${b.crew && b.left != null && b.left > 0 && b.end >= today() ? `<p>To finish on ${esc(niceDate(b.end))} within the allowance: at most <strong>${r1(b.left / Math.max(1, workingDaysIncl(b.days[b.days.length - 1].date >= today() ? addWorkingDays(today(), 1) : today(), b.end)))} people a day</strong> from here.</p>` : ''}
+    ${b.outside.length ? `<p class="bh-warn small">${plural(b.outside.length, 'staff log')} dated outside the programme (greyed below): still counted against the allowance.</p>` : ''}
+    ${setUp}
+    ${burnChart(b)}
+    <details class="pg-more"><summary>Staff log day by day (${plural(b.days.length, 'day')})</summary>
+      <div class="table-wrap"><table class="check-table pg-table"><thead><tr><th>Date</th><th class="num">People</th><th class="num">Hours</th><th class="num">Used to date</th>${b.crew ? '<th class="num">Planned to date</th>' : ''}${b.quoted ? '<th class="num">Left</th>' : ''}</tr></thead>
+      <tbody>${rows}</tbody></table></div></details>
+    <p class="muted small">From the staff log: one person on site for a day is one person-day, whatever their hours. The plan spreads the allowance evenly over the working days (Monday to Friday) from the start date to the planned finish.</p>`;
 }
 
 // ---- Forecast finish ---------------------------------------------------------------------------
