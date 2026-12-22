@@ -725,6 +725,7 @@ Other points:
 | `supabase/gis-edit.sql` | Edit stamps, `fw_gis_forms`, `fw_update_gis_feature` |
 | `supabase/gis-fid.sql` | `fid` autonumbering |
 | `supabase/site-boundary.sql` | Red-line boundary and site-code triggers |
+| `supabase/scheduled-monuments.sql` | Historic England scheduled monuments layer (read-only), fetched by the `fw-scheduled-monuments` Edge Function; the app alerts anyone whose GPS puts them inside one |
 | `supabase/linked-views.sql` | `_linked` views and style copying |
 | `supabase/qfield-login.sql` | `qfield_editor` role |
 | `supabase/gis-tidy.sql`, `gis-forms-dec26.sql` | One-off tidy of the survey layers, forms and labels |

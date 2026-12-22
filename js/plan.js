@@ -8,6 +8,7 @@ import { TYPES, recName, bulkMaterialFor, findGroup, hazardShape } from './schem
 import { wgs84ToBNG, toGridRef, fromGridRef } from './osgb.js';
 import * as sync from './sync.js';
 import * as walk from './walk.js';
+import * as monuments from './monuments.js';
 import { bngToWgs84, basemapOn, setBasemap, basemapSVG, drawBasemapOnCanvas, ATTRIBUTION, COPYRIGHT_URL } from './basemap.js';
 import { shapeFields, recordNo, bulkRecordKeys, bulkShapeKey } from './shape-fields.js';
 import { symbolFor, drawSymbol, styleColour, mainColour, evalLabel, drawLabel } from './qgis-style.js';
@@ -1323,6 +1324,7 @@ export async function renderPlan($el, ctx) {
     watch = navigator.geolocation.watchPosition((p) => {
       const { easting, northing } = wgs84ToBNG(p.coords.latitude, p.coords.longitude);
       state.me = { e: easting, n: northing, acc: p.coords.accuracy };
+      monuments.notePosition(project, state.me, 'plan');
       btn.innerHTML = `${icon('pin')} ± ${Math.round(p.coords.accuracy)} m`;
       if (first) {
         first = false;
@@ -1350,7 +1352,7 @@ export async function renderPlan($el, ctx) {
     if (state.walks.length !== n) drawLayerChips();
     if (state.view) requestDraw();
   });
-  const stop = () => { if (watch != null) navigator.geolocation.clearWatch(watch); offWalk(); window.removeEventListener('hashchange', stop); };
+  const stop = () => { if (watch != null) navigator.geolocation.clearWatch(watch); monuments.clearPosition('plan'); offWalk(); window.removeEventListener('hashchange', stop); };
   window.addEventListener('hashchange', stop);
 
   const planObserver = new ResizeObserver(() => (state.view ? requestDraw() : focusOn() || fit()));

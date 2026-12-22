@@ -10,6 +10,7 @@ import { attachMunsell } from './munsell.js';
 import { renderColours, headColour } from './theme.js';
 import { gpsFieldHTML, attachGPS } from './gps.js';
 import * as walk from './walk.js';
+import * as monuments from './monuments.js';
 import { wgs84ToBNG } from './osgb.js';
 import { registerCSV, projectBackup, importBackup, download, photosZip, sketchesZip, drawingScansZip, csvCell } from './export.js';
 import { checkMatrix } from './matrix.js';
@@ -668,6 +669,7 @@ function renderTiles($el, project, counts, records = []) {
       <a class="btn" href="#/project/${pid}">Edit</a>
     </div>
     ${canSee('walk') ? walkPanel(project) : ''}
+    ${monuments.applies(project) ? '<div id="sm-slot"></div>' : ''}
     ${carryOn()}
     ${tiles(Object.entries(TYPES).filter(([t, d]) => !d.group && canSee(t)))}
     ${Object.entries(TYPES).some(([t, d]) => d.group === 'custom' && canSee(t)) ? `<h2 class="sect-title">Custom forms</h2>
@@ -690,6 +692,14 @@ function renderTiles($el, project, counts, records = []) {
   }
   function tiles(list) { return tilesHTML(pid, counts, list); }
   attachWalkPanel($el, project);
+  if (monuments.applies(project)) {
+    monuments.panelHTML(project).then((html) => {
+      const slot = $el.querySelector('#sm-slot');
+      if (!slot) return;
+      slot.innerHTML = html;
+      monuments.attachPanel(slot, project, toast, () => route({ keepScroll: true }));
+    }).catch(() => {});
+  }
   if (nudge) {
     document.getElementById('nudge-backup').onclick = async () => { await saveBackup(project); document.getElementById('backup-nudge')?.remove(); };
     document.getElementById('nudge-later').onclick = () => {

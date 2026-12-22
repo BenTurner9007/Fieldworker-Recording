@@ -24,6 +24,7 @@ as $$
   select coalesce(jsonb_object_agg(g.f_table_name, jsonb_build_object('type', g.type, 'dims', g.coord_dimension)), '{}'::jsonb)
     from geometry_columns g
    where g.f_table_schema = 'gis'
+     and g.f_table_name <> 'scheduled_monuments' -- read-only: from Historic England (scheduled-monuments.sql)
      and (public.fw_is_member() or public.fw_is_client())
      and exists (select 1 from information_schema.columns c
                   where c.table_schema = 'gis' and c.table_name = g.f_table_name and c.column_name = 'site_code')

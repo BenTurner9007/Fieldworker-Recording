@@ -28,6 +28,7 @@ An offline-first app for recording archaeological fieldwork on a phone or tablet
   - **Walk conditions** add **detector interference** (power lines, fences, scrap).
   - **Fields / areas:** these come from the same `gis.fieldwalking_areas` layer.
   - **Export and QGIS:** finds export to CSV with easting, northing, grid reference and accuracy. They appear in QGIS / QField as **`gis.metal_detecting_finds`** (see [Metal detecting finds in QGIS](#metal-detecting-finds-in-qgis)).
+- **Scheduled monuments** (fieldwalking and metal detecting projects): the project page has a **Scheduled monuments** panel. **↻ Fetch scheduled monuments** (needs signal and a team login) asks Historic England for every scheduled monument within 1 km of what's recorded for the site (its shapes, finds and walks, or the project's central NGR if nothing is recorded yet) and saves the boundaries as the read-only polygon layer **`gis.scheduled_monuments`**: purple on the **Site plan** and the web GIS, and in QGIS / QField. The phone keeps a copy, so the check works offline. While your position is live (a walk being logged, or **Find me** on the Site plan), the app checks every GPS fix: **inside** a monument it shows a red alert, buzzes and beeps (detecting or collecting there needs Scheduled Monument Consent); within 25 m of one (plus the GPS error) it shows an amber warning. Fetch again before each visit: Historic England amends the list. Contains Historic England data © Historic England. Contains Ordnance Survey data © Crown copyright and database right. Set up by [`supabase/scheduled-monuments.sql`](supabase/scheduled-monuments.sql) and the `fw-scheduled-monuments` Edge Function.
 - **Geoarchaeological borehole survey** (only on projects whose **Project type** is *Geoarchaeological borehole survey*; those projects show **Boreholes**, **Photos**, **Notebook**, **Site diary** and **Staff log**):
   - **Demo project:** *DEMO: floodplain borehole survey* (site code DEMOBH, made-up data) shows everything working: 9 logged boreholes with samples, 8 survey points, a site boundary and two transects (T1 west–east, T2 north–south, crossing at BH4). BH9 is not surveyed (phone position and a typed ground level) and has no termination, so it shows the To finish prompts. [`supabase/demo-boreholes.sql`](supabase/demo-boreholes.sql) resets it (or says how to remove it).
   - **The borehole log sheet:** method (hand auger, gouge, Russian corer, window sampler…), transect, date, who logged it, diameter, final depth, why it stopped, groundwater strike and rest level, and a rough phone position. The **Log** is the traditional sheet: one row per unit from the top down, with top and base (m below ground), **lithology** (topsoil, peat, clay, sand, gravel…), **unit name**, description, Munsell and lower contact. A **strip log** is drawn beside it as you type. **＋ Add unit** starts the next unit where the last one ended.
@@ -530,6 +531,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `supabase/demo-excavation.sql` | The demo excavation project (made-up data): re-run to reset it. Built by `tools/make-demo-excavation.mjs` |
 | `supabase/qfield-login.sql` | Restricted `qfield_editor` login for QGIS / QField / QFieldCloud |
 | `supabase/site-boundary.sql` | `gis.site_boundary` red-line layer: shapes inside a boundary take its site code (re-run after adding a layer) |
+| `supabase/scheduled-monuments.sql` | `gis.scheduled_monuments`: Historic England scheduled monument boundaries near a site (read-only, fetched by the `fw-scheduled-monuments` Edge Function), its QGIS style, and the search-area and save functions |
 | `supabase/gis-fid.sql` | Auto-numbers `fid` on every `gis` layer so new shapes from QField / QFieldCloud save (re-run after adding a layer) |
 | `supabase/linked-views.sql` | Builds the QGIS `gis.*_linked` views: every app field joined onto each survey layer |
 | `js/shape-fields.js` | Which QGIS shape attributes fill which app record fields |
@@ -557,6 +559,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `docs/FAIR.md` | How OpenTrowel supports FAIR data, the deposit pack, thesaurus links and the CRM mapping |
 | `supabase/drawing-scans.sql` | Drawing sheet scans for QGIS: `fw_drawing_files` and the `gis.drawing_scans` layer |
 | `supabase/functions/fw-invite/` | Edge Function: a one-off login link for a project's client (web map → Clients… → Login link); supervisors and admins only |
+| `supabase/functions/fw-scheduled-monuments/` | Edge Function: fetches Historic England's scheduled monuments within 1 km of a site into `gis.scheduled_monuments`; team members only. Deploy with `--no-verify-jwt` (it checks the caller itself). It finds Historic England's service by searching ArcGIS Online; set the `SM_LAYER_URL` secret to pin the layer's address |
 | `supabase/bulk-finds-types.sql` | The bulk_finds survey layer's Finds type dropdown = the app's bulk find materials (old broad types kept at the end) |
 | `supabase/archive-sheets.sql` | `fw_archive_sheets()`: a project's paper-style context sheets and Harris matrices (one per intervention) for the web map's archive download; team only |
 | `supabase/security-dec26.sql` | December 2026 security check: admin-only photo replace/delete, images-only 25 MB photo store, fixed search_path on all functions, leftover public rights removed; second check (19 Dec): pictures on incident reports and the staff log hidden in storage from other team members (`fw_storage_visible`), trigger functions not callable through the API |
@@ -574,6 +577,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `js/munsell.js` | Optional Munsell chart picker on the context sheet, with approximate screen colours |
 | `js/gps.js` | GPS position field (fieldwalking finds): live position, accuracy and grid reference |
 | `js/walk.js` | Walked routes (fieldwalking): logs the GPS track, keeps the screen awake, the walking bar |
+| `js/monuments.js` | Scheduled monuments: the inside / nearby alert on live GPS positions, and the project page's fetch panel |
 | `sw.js` | Offline caching |
 
 ## Copyright and licence

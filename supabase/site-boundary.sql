@@ -79,7 +79,7 @@ begin
     select c.table_name from information_schema.columns c
     join information_schema.tables it using (table_schema, table_name)
     where c.table_schema = 'gis' and c.column_name = 'site_code' and it.table_type = 'BASE TABLE'
-      and c.table_name <> 'site_boundary'
+      and c.table_name not in ('site_boundary', 'scheduled_monuments')
       and exists (select 1 from information_schema.columns g where g.table_schema = 'gis'
                   and g.table_name = c.table_name and g.column_name = 'geom')
   loop
@@ -107,7 +107,7 @@ begin
     select c.table_name from information_schema.columns c
     join information_schema.tables it using (table_schema, table_name)
     where c.table_schema = 'gis' and c.column_name = 'site_code' and it.table_type = 'BASE TABLE'
-      and c.table_name <> 'site_boundary'
+      and c.table_name not in ('site_boundary', 'scheduled_monuments')
       and exists (select 1 from information_schema.columns g where g.table_schema = 'gis'
                   and g.table_name = c.table_name and g.column_name = 'geom')
   loop
