@@ -262,6 +262,14 @@ const me = () => cloud.member?.initials || pref.get('recorder') || '';
 // Who is editing, for the change history: the signed-in email, else the recorder's initials
 const editor = () => cloud.user?.email || me() || 'this phone';
 
+/** Records whose numbers are taken in a register. Sheet numbers already written on drawings count
+ *  too, so a new sheet never reuses one that hasn't been put in the sheet register yet. */
+async function takenIn(pid, type) {
+  const list = await db.records(pid, type);
+  if (type !== 'sheet') return list;
+  return [...list, ...(await db.records(pid, 'drawing')).filter((d) => bareNo(d.sheet)).map((d) => ({ number: d.sheet }))];
+}
+
 /** The next number for a new record: from this person's block if they have one. */
 async function nextNumber(project, type, run) {
   const def = TYPES[type];
@@ -280,7 +288,7 @@ async function nextNumber(project, type, run) {
     if (next.length > last.length && last.length === 4) next = '0001';
     return { n: next, last };
   }
-  return blocks.nextNumber(project, type, await db.records(project.id, type), me(), TYPES[type].startNumber);
+  return blocks.nextNumber(project, type, await takenIn(project.id, type), me(), TYPES[type].startNumber);
 }
 
 // A reference to a number inside a field: "1050", "C1050" or a list "1049, 1050"
@@ -896,7 +904,7 @@ async function renderSurveyCheck($el, project, records) {
 async function renderBlocks($el, project) {
   // Every numbered register except photos (the camera numbers those)
   const numbered = Object.entries(TYPES).filter(([, d]) => !d.noNumber && d.blockSize !== 0);
-  const records = Object.fromEntries(await Promise.all(numbered.map(async ([t]) => [t, await db.records(project.id, t)])));
+  const records = Object.fromEntries(await Promise.all(numbered.map(async ([t]) => [t, await takenIn(project.id, t)])));
   const team = cloud.enabled ? await sync.listTeam().catch(() => []) : [];
   const people = [...new Set([...team.map((m) => m.initials), me(), ...Object.values(records).flat().map((r) => r.recorder)]
     .map((x) => String(x || '').trim().toUpperCase()).filter(Boolean))].sort();
@@ -1102,7 +1110,20 @@ function renderList($el, project, type, records) {
   const $todo = document.getElementById('todo-only');
   if ($todo) $todo.onclick = () => { todoOnly = !todoOnly; $todo.setAttribute('aria-pressed', String(todoOnly)); filter(); };
   if (type === 'borehole' && records.length) depositModels($el, project, records).then(() => unitMatching($el, project, records));
+  if (type === 'sheet' && records.length) sheetDrawings($el, project, records);
   if (type === 'testpit' && records.length) { testPitSummary($el, project, records); testPitModels($el, project, records); }
+}
+
+/** The Drawing sheets register: the drawings on each sheet, under its line (and found by the search box). */
+async function sheetDrawings($el, project, records) {
+  const drawings = await db.records(project.id, 'drawing');
+  for (const r of records) {
+    const on = drawings.filter((d) => bareNo(d.sheet) === bareNo(r.number)).sort((a, b) => numericSort(a.number, b.number)).map((d) => recName('drawing', d));
+    const $li = $el.querySelector(`#list li[data-id="${CSS.escape(r.id)}"]`);
+    if (!$li) continue;
+    $li.querySelector('.sum').insertAdjacentHTML('beforeend', ` <small>· ${on.length ? esc(on.join(', ')) : 'no drawings yet'}</small>`);
+    $li.dataset.search += ` ${on.join(' ').toLowerCase()}`;
+  }
 }
 
 /** The Test pits register: sections between the pits along transects (a deposit model) and a 3D fence diagram (js/boreholes.js). */
@@ -1715,6 +1736,9 @@ async function viewRecord(pid, type, rid) {
             `<a class="ctx" href="#/p/${pid}/${t}/${r.id}">${esc(recName(t, r))}</a>`).join('')}</p>`).join('')}
         </fieldset>` : ''}
 
+      ${type === 'sheet' && !isNew ? `
+        <div class="row wrap"><button type="button" class="btn small" data-add="drawing">+ Drawing on this sheet</button></div>` : ''}
+
       ${BAG_TYPES.includes(type) ? `
         <fieldset class="panel"><legend>${type === 'sample' ? 'Label the buckets' : 'Label the bag'}</legend>
           <div class="${type === 'sample' ? 'tyveks' : 'bag'}" id="bag" aria-live="polite"></div>
@@ -2131,7 +2155,7 @@ async function viewRecord(pid, type, rid) {
   document.getElementById('rel-me') && field(form, 'number').addEventListener('input', (e) => { document.getElementById('rel-me').textContent = e.target.value; });
   // + Small find / Bulk find / Sample from a context sheet: filled in, and back here after saving
   for (const b of document.querySelectorAll('[data-add]')) b.onclick = () => {
-    const fields = b.dataset.add === 'photo' ? { contexts: String(record.number) } : { context: String(record.number) };
+    const fields = b.dataset.add === 'photo' ? { contexts: String(record.number) } : b.dataset.add === 'drawing' ? { sheet: String(record.number) } : { context: String(record.number) };
     if (b.dataset.add === 'bulk' && record.intervention) fields.intervention = record.intervention;
     try {
       sessionStorage.setItem('fw:prefill', JSON.stringify({ type: b.dataset.add, fields }));

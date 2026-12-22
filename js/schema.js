@@ -593,6 +593,24 @@ export const TYPES = {
     ],
   },
 
+  // Drawing sheets (the permatrace): numbered from their own register. A drawing gives the sheet
+  // it is on (Sheet no.), so several drawings can share one sheet.
+  sheet: {
+    label: 'Drawing sheet',
+    plural: 'Drawing sheets',
+    view: 'fw_drawing_sheets',
+    prefix: '',
+    startNumber: 1,
+    blockSize: 10,
+    summary: (r) => [r.sheetSize, r.description].filter(Boolean).join(' — '),
+    fields: [
+      { key: 'sheetSize', label: 'Size', type: 'select', options: ['A4', 'A3', 'A2', 'A1', 'A0', 'Other'] },
+      { key: 'material', label: 'Material', type: 'select', options: ['Permatrace / drafting film', 'Graph paper', 'Other'] },
+      { key: 'description', label: 'What’s on it', type: 'textarea', wide: true, hint: 'e.g. Sections, Trench 2' },
+      common.recorder, common.date, common.notes,
+    ],
+  },
+
   drawing: {
     label: 'Drawing',
     plural: 'Drawings',
@@ -608,7 +626,7 @@ export const TYPES = {
     fields: [
       { key: 'drawingType', label: 'Type', type: 'select', options: ['Plan', 'Section', 'Elevation', 'Profile', 'Other'] },
       { key: 'scale', label: 'Scale', type: 'select', options: ['1:5', '1:10', '1:20', '1:50', '1:100', 'Other'] },
-      { key: 'sheet', label: 'Sheet no.', type: 'text' },
+      { key: 'sheet', label: 'Sheet no.', type: 'ref', refType: 'sheet', hint: 'From the Drawing sheets register' },
       { key: 'contexts', label: 'Contexts shown', type: 'text', wide: true, hint: 'e.g. 1001, 1002 — or pick below' },
       { key: 'description', label: 'Description', type: 'textarea', wide: true },
       common.recorder, common.date,
@@ -1091,7 +1109,7 @@ export const PROJECT_REGISTERS = {
   Fieldwalking: ['fieldwalk', 'walk', 'conditions', 'diary', 'staff'],
   'Metal detecting': ['detect', 'walk', 'conditions', 'diary', 'staff'],
   'Geoarchaeological borehole survey': ['borehole', 'photo', 'note', 'diary', 'staff'],
-  'Test pitting': ['testpit', 'context', 'find', 'sample', 'photo', 'drawing', 'note', 'diary', 'staff'],
+  'Test pitting': ['testpit', 'context', 'find', 'sample', 'photo', 'sheet', 'drawing', 'note', 'diary', 'staff'],
 };
 
 // Licences offered for a project's data. The URI goes into the deposit pack's metadata.

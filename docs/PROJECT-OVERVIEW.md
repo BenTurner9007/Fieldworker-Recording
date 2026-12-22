@@ -150,6 +150,7 @@ Type-level options: `label`, `plural`, `prefix` (e.g. `SF`, `D`), `startNumber`,
 | **Bulk find** | None of its own | Bulk finds by context and finds type | Context, finds type/material, count, weight. Keyed as "Context 1001 · Pottery" |
 | **Sample** | Register (block 20) | Environmental and other samples | Type, context, tubs, volume, purpose… |
 | **Photo** | Camera's **JPEG number** (no blocks) | DSLR photo register | Camera, subject, contexts shown, facing (optional, not on the board), scales, recorder, date |
+| **Drawing sheet** | n (block 10) | Drawing sheet register | Size, material, what's on it, recorder, date, notes. Drawings point to it with their sheet number |
 | **Drawing** | `D` + n (block 20) | Drawing register | Type (plan/section/elevation/profile), scale, sheet, contexts shown, description; **drawing sheet scans** (camera or upload, kept full size up to 6000 px, for georeferencing in QGIS via `qgis/download-drawing-scans.py` and `gis.drawing_scans`) |
 | **Diary** | None | Site diary (several a day) | Name, date, time, area, notes, weather, ground conditions, visitors, H&S, delays, ⚑ follow-up for the PM |
 | **Staff log** | None, one per day | Supervisor/admin-only timesheet | Supervisor, site hours, unpaid break, staff present (name, role, in/out, notes), hours totalled. **Copy attendance** from the last log |

@@ -630,7 +630,7 @@ export function pipelineHTML(p, href) {
 
 // ---- Archive readiness ------------------------------------------------------------------------
 
-const NUMBERED = ['context', 'intervention', 'find', 'sample', 'drawing', 'trench'];
+const NUMBERED = ['context', 'intervention', 'find', 'sample', 'sheet', 'drawing', 'trench'];
 /** Numbers missing between the lowest and highest used in a register, and numbers used twice. */
 export function numberGaps(records, type) {
   const ns = live(records).filter((r) => r.type === type).map((r) => String(r.number ?? '').trim()).filter((n) => /^\d+$/.test(n)).map(Number);

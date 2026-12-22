@@ -3,7 +3,7 @@
 -- Site code DEMOEX: a Late Iron Age to Roman farmstead on a river terrace.
 --   3 trenches (1 and 2 evaluation trenches; 3 an open area in two areas), 20 interventions,
 --   50 contexts (1000–1049) with a full matrix, 8 small finds, 17 bulk finds,
---   8 samples, 12 photos, 7 drawings, a site diary and a note.
+--   8 samples, 12 photos, 7 drawings on 3 sheets, a site diary and a note.
 --   Shapes in every excavation survey layer: site boundary, trenches, limits of excavation, site plan,
 --   excavated slots, levels, small finds, bulk finds, samples, drawing points, context labels, ground
 --   control points, breaks of slope, plan and section digitising, and a watching brief area.
@@ -165,6 +165,9 @@ from (values
   ('demo-ex-photo-4510', 'demo-excavation', 'photo', '4510', '{"camera":"1","subject":"Pit [1023] cutting the ditch fill (1006)","contexts":"1023, 1024, 1006","facing":"E","scales":"1 m","recorder":"AB","date":"2026-12-08","relationships":[]}'::jsonb),
   ('demo-ex-photo-4511', 'demo-excavation', 'photo', '4511', '{"camera":"1","subject":"Trench 1 general view","facing":"W","scales":"2 × 2 m","recorder":"AB","date":"2026-12-09","relationships":[]}'::jsonb),
   ('demo-ex-photo-4512', 'demo-excavation', 'photo', '4512', '{"camera":"1","subject":"Ditch slot [1042] in Trench 2","contexts":"1042, 1043, 1044","facing":"E","scales":"1 m","recorder":"AB","date":"2026-12-10","relationships":[]}'::jsonb),
+  ('demo-ex-sheet-1', 'demo-excavation', 'sheet', '1', '{"sheetSize":"A3","material":"Permatrace / drafting film","description":"Sections, enclosure ditch slots 1 and 2","recorder":"CD","date":"2026-12-03","relationships":[]}'::jsonb),
+  ('demo-ex-sheet-2', 'demo-excavation', 'sheet', '2', '{"sheetSize":"A3","material":"Permatrace / drafting film","description":"Sections, terminus and storage pit","recorder":"CD","date":"2026-12-05","relationships":[]}'::jsonb),
+  ('demo-ex-sheet-3', 'demo-excavation', 'sheet', '3', '{"sheetSize":"A3","material":"Permatrace / drafting film","description":"Burial plan; sections of ditch 113 and the ring gully","recorder":"CD","date":"2026-12-07","relationships":[]}'::jsonb),
   ('demo-ex-drawing-1', 'demo-excavation', 'drawing', '1', '{"drawingType":"Section","scale":"1:10","sheet":"1","contexts":"1003, 1004, 1005, 1006","description":"S-facing section of slot 1","recorder":"CD","date":"2026-12-03","relationships":[]}'::jsonb),
   ('demo-ex-drawing-2', 'demo-excavation', 'drawing', '2', '{"drawingType":"Section","scale":"1:10","sheet":"1","contexts":"1007, 1008, 1009","description":"W-facing section of slot 2","recorder":"CD","date":"2026-12-04","relationships":[]}'::jsonb),
   ('demo-ex-drawing-3', 'demo-excavation', 'drawing', '3', '{"drawingType":"Section","scale":"1:10","sheet":"2","contexts":"1010, 1011, 1012","description":"Long section of the terminus","recorder":"CD","date":"2026-12-05","relationships":[]}'::jsonb),

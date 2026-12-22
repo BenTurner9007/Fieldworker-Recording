@@ -245,6 +245,8 @@ const DR = [[1, 'Section', '1:10', '1', '1003, 1004, 1005, 1006', 'S-facing sect
   [5, 'Plan', '1:10', '3', '1035, 1036, 1037', 'Plan of burial', [100, 92.6], [102, 93.4]],
   [6, 'Section', '1:10', '3', '1042, 1043, 1044', 'N-facing section of ditch 113', [31.2, 20.1], [33.4, 20.1]],
   [7, 'Section', '1:10', '3', '1013, 1014', 'N-facing section of the ring gully', [103.6, 81.6], [104.4, 81.6]]];
+const SH = [[1, 'Sections, enclosure ditch slots 1 and 2', 1], [2, 'Sections, terminus and storage pit', 3], [3, 'Burial plan; sections of ditch 113 and the ring gully', 5]];
+for (const [n, description, d] of SH) rec('sheet', n, { sheetSize: 'A3', material: 'Permatrace / drafting film', description, recorder: 'CD', date: day(2 + d) });
 for (const [n, t, scale, sheet, contexts, description] of DR) rec('drawing', n, { drawingType: t, scale, sheet, contexts, description, recorder: 'CD', date: day(2 + n) });
 rec('trench', 1, { trenchType: 'Evaluation trench', purpose: 'Linear anomaly on the geophysics', length: 30, width: 2, area: 60, depthMax: 1.4, orientation: 'E–W',
   topsoilDepth: 0.3, subsoilDepth: 0.25, levelTop: GL(35, 111), levelNatural: NAT(35, 111), natural: 'Yellowish orange sand and gravel', machine: '13 t 360°, 1.8 m ditching bucket',
@@ -280,7 +282,7 @@ sql.push(`-- OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identif
 -- Site code ${SITE}: a Late Iron Age to Roman farmstead on a river terrace.
 --   3 trenches (1 and 2 evaluation trenches; 3 an open area in two areas), ${nInt} interventions,
 --   ${nCtx} contexts (1000–1049) with a full matrix, ${SF.length} small finds, ${BULK.length} bulk finds,
---   ${SMP.length} samples, ${PH.length} photos, ${DR.length} drawings, a site diary and a note.
+--   ${SMP.length} samples, ${PH.length} photos, ${DR.length} drawings on ${SH.length} sheets, a site diary and a note.
 --   Shapes in every excavation survey layer: site boundary, trenches, limits of excavation, site plan,
 --   excavated slots, levels, small finds, bulk finds, samples, drawing points, context labels, ground
 --   control points, breaks of slope, plan and section digitising, and a watching brief area.
