@@ -249,7 +249,10 @@ export async function renderPlan($el, ctx) {
   // Site plan tab's own view, so coming back from a linked record returns to the same place.
   const focus = ctx.focus;
   const VIEW_KEY = 'fw:plan:' + project.id + (focus && !focus.fresh ? `:${focus.layer}:${focus.value}` : '');
-  const saved = focus?.fresh ? null : (() => { try { return JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null'); } catch { return null; } })();
+  // A plan inside a form (a trench's) always opens on its own shape, not on the last view
+  const inForm = !!focus && !focus.fresh;
+  let homeView = '';
+  const saved = focus ? null : (() => { try { return JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null'); } catch { return null; } })();
   const remember = () => { try { sessionStorage.setItem(VIEW_KEY, JSON.stringify({ view: state.view, selected: state.selected })); } catch {} };
   const setLayers = (rec) => {
     state.layerInfo = rec;
@@ -1342,7 +1345,8 @@ export async function renderPlan($el, ctx) {
     setLayers(rec);
     refreshBtn.disabled = false;
     refreshBtn.textContent = '↻ Update layers';
-    drawLayerChips(); drawStatus(); showInfo(); fit();
+    drawLayerChips(); drawStatus(); showInfo();
+    if (inForm) goHome(); else fit();
   };
 
   // Stop GPS when leaving the tab
@@ -1355,12 +1359,19 @@ export async function renderPlan($el, ctx) {
   const stop = () => { if (watch != null) navigator.geolocation.clearWatch(watch); monuments.clearPosition('plan'); offWalk(); window.removeEventListener('hashchange', stop); };
   window.addEventListener('hashchange', stop);
 
-  const planObserver = new ResizeObserver(() => (state.view ? requestDraw() : focusOn() || fit()));
+  const planObserver = new ResizeObserver(() => (state.view ? requestDraw() : goHome()));
   planObserver.observe($plan);
 
   drawLayerChips();
   drawStatus();
-  if (saved?.view) { state.view = saved.view; state.selected = saved.selected; draw(); showInfo(); } else if (!focusOn()) fit();
+  if (saved?.view) { state.view = saved.view; state.selected = saved.selected; draw(); showInfo(); } else goHome();
+
+  // Where the plan opens: on the record it was opened for, or else everything. In a form, homeView is kept
+  // to tell whether anyone has moved the map since.
+  function goHome() {
+    if (!focusOn()) fit();
+    homeView = JSON.stringify(state.view);
+  }
 
   // Opened from a record (e.g. a trench form): zoom to its shape, or else to
   // everything tagged with it (levels, slots… with that trench number)
@@ -1408,7 +1419,8 @@ export async function renderPlan($el, ctx) {
         const hadView = !!state.view && nFeats();
         setLayers(rec);
         drawLayerChips(); drawStatus(); showInfo();
-        hadView ? draw() : focusOn() || fit();
+        // New shapes: a form's plan goes to its trench, unless the map has been moved by hand
+        hadView && !(inForm && JSON.stringify(state.view) === homeView) ? draw() : goHome();
       }
     }).catch(() => {});
   }

@@ -384,7 +384,7 @@ The `gis` schema stays private. The phones can only read layers through that one
 The **Trenches** register holds a form per trench: type, purpose, dimensions (length, width, area, max depth, orientation), topsoil/subsoil depths, levels, natural geology, machine, date opened, archaeology present/recorded, backfilled, description, notes and photos.
 
 - **Linked to `gis.trench_location` by trench number.** Tap a trench outline on the Site plan → **＋ Create trench 9** (or **✏️ Trench 9** once it exists). Archaeology present/recorded, backfilled and notes are kept the same in both directions.
-- **Trench plan** at the bottom of each trench form: the site plan zoomed to that trench with every layer drawn (slots, levels, finds, sections…), what's inside it, and **📐 Fill dimensions from the outline** (length × width from the smallest rectangle round the outline, area, orientation). Tapping a feature there works as on the Site plan, and linked records come back to the trench form.
+- **Trench plan** at the bottom of each trench form: the site plan zoomed to that trench every time the form opens (and when its outline first arrives from the survey), with every layer drawn (slots, levels, finds, sections…), what's inside it, and **📐 Fill dimensions from the outline** (length × width from the smallest rectangle round the outline, area, orientation). Tapping a feature there works as on the Site plan, and linked records come back to the trench form.
 - **Linked records** lists contexts and interventions whose Trench is this trench.
 - **In QGIS:** add `gis.trench_location_linked` to see each outline with its whole trench form and the number of contexts recorded (see *App fields in QGIS* below).
 
