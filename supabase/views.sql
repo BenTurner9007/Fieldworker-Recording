@@ -41,16 +41,13 @@ select
   r.updated_by,
   r.updated_at,
   r.synced_at,
-  -- services and permit to dig (health-safety.sql), last so the view can be extended in place
+  -- underground services (health-safety.sql), last so the view can be extended in place
   nullif(r.data ->> 'servicePlans', '') as service_plans,
   nullif(r.data ->> 'catScan', '') as cat_scan,
   nullif(r.data ->> 'catBy', '') as cat_by,
   nullif(r.data ->> 'catDate', '')::date as cat_date,
   nullif(r.data ->> 'catKit', '') as cat_kit,
-  nullif(r.data ->> 'servicesFound', '') as services_found,
-  nullif(r.data ->> 'permit', '') as permit,
-  nullif(r.data ->> 'permitBy', '') as permit_by,
-  nullif(r.data ->> 'permitNo', '') as permit_no
+  nullif(r.data ->> 'servicesFound', '') as services_found
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
 where r.type = 'trench' and not r.deleted and not p.deleted;

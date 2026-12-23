@@ -1,7 +1,7 @@
 // OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 // Health and safety: the lists and rules behind the H&S records (incidents and near misses, toolbox
 // talks and inductions, dynamic risk assessments, plant checks, vehicle checks and the drive log, safety equipment, hazards), the daily safety
-// check on the staff log and the permit to dig on a trench, and the H&S summary for a project.
+// check on the staff log and the services check on a trench, and the H&S summary for a project.
 // The record types themselves are in js/schema.js. Nothing here is legal advice: the RIDDOR prompts
 // follow HSE's guidance (hse.gov.uk/riddor) as a reminder, and the company's own procedures come first.
 
@@ -237,7 +237,7 @@ export function safetyFigures(records) {
     equipOver: of('equipment').filter((r) => equipmentDue(r).level === 'over').length,
     equipSoon: of('equipment').filter((r) => equipmentDue(r).level === 'soon').length,
     hazards: of('hazard').filter((r) => (r.status || 'Active') !== 'Removed').length,
-    permitsMissing: of('trench').filter((r) => !(r.catScan && r.permit)).length,
+    scansMissing: of('trench').filter((r) => r.catScan !== 'Yes').length,
     seesStaff: staff.length > 0,
   };
 }
@@ -260,7 +260,7 @@ export function safetySummaryHTML(records, { href = () => null, staffHidden = fa
     f.longStints && `${f.longStints} journey${f.longStints === 1 ? '' : 's'} over ${DRIVE_LIMITS.stintMins / 60} hours at the wheel without a ${DRIVE_LIMITS.breakMins}-minute break`,
     f.longDays && `${f.longDays} working day${f.longDays === 1 ? '' : 's'} over ${DRIVE_LIMITS.dayMins / 60} hours, counting the drive`,
     f.unchecked && `${f.unchecked} journey${f.unchecked === 1 ? '' : 's'} in a vehicle with no vehicle check that day`,
-    f.permitsMissing && `${f.permitsMissing} trench${f.permitsMissing === 1 ? '' : 'es'} without a CAT scan and permit to dig recorded`,
+    f.scansMissing && `${f.scansMissing} trench${f.scansMissing === 1 ? '' : 'es'} without a CAT scan recorded`,
   ].filter(Boolean);
   return `<div class="hs-summary">
     <div class="hs-figs">

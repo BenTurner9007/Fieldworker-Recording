@@ -174,20 +174,16 @@ export const TYPES = {
       { key: 'backfilled', label: 'Backfilled', type: 'select', options: ['Yes', 'No'] },
       { key: 'description', label: 'Description', type: 'textarea', wide: true, section: 'Description', hint: 'Sequence, deposits, features seen, truncation, finds' },
       // Health and safety before digging (HSG47 Avoiding danger from underground services)
-      { key: 'servicePlans', label: 'Service plans checked', type: 'select', options: YES_NO, section: 'Services & permit to dig' },
+      { key: 'servicePlans', label: 'Service plans checked', type: 'select', options: YES_NO, section: 'Underground services' },
       { key: 'catScan', label: 'Cable avoidance scan (CAT) done', type: 'select', options: ['Yes', 'No'] },
       { key: 'catBy', label: 'Scanned by', type: 'text', showIf: (r) => r.catScan === 'Yes' },
       { key: 'catDate', label: 'Scan date', type: 'date', showIf: (r) => r.catScan === 'Yes' },
       { key: 'catKit', label: 'Locator and serial no.', type: 'text', hint: 'e.g. C.Scope CXL 12345, with Genny', showIf: (r) => r.catScan === 'Yes' },
       { key: 'servicesFound', label: 'Services found', type: 'textarea', wide: true, hint: 'What, where, how deep; marked on the ground how. Draw them on the buried services layer in QGIS or QField' },
-      { key: 'permit', label: 'Permit to dig issued', type: 'select', options: ['Yes', 'No', 'Not needed'] },
-      { key: 'permitBy', label: 'Issued by', type: 'text', showIf: (r) => r.permit === 'Yes' },
-      { key: 'permitNo', label: 'Permit no.', type: 'text', showIf: (r) => r.permit === 'Yes' },
       { ...common.notes, section: 'Notes & recorder' }, common.recorder, common.date,
     ],
     check: (r) => [
       [r.catScan !== 'Yes', 'No cable avoidance scan recorded before digging', 'CAT scan', 'catScan'],
-      [!r.permit, 'Permit to dig not recorded (choose “Not needed” if your procedures don’t need one)', 'permit to dig', 'permit'],
     ].filter(([when]) => when).map(([, text, short, key]) => ({ text, short, key })),
   },
 
