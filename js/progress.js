@@ -132,7 +132,8 @@ export function excavationTargets(cache, records, project, { classes = {} } = {}
   const typeFromRecords = new Map();
   for (const r of live(records)) {
     if (!['intervention', 'context'].includes(r.type) || !r.feature) continue;
-    const t = r.monumentType || (r.type === 'context' ? r.interpretation : '');
+    // an intervention can have several feature types ("Ditch; Pit"): the first is the main one
+    const t = String(r.monumentType || '').split(';')[0].trim() || (r.type === 'context' ? r.interpretation : '');
     const k = bareNo(r.feature);
     if (t && (!typeFromRecords.has(k) || r.type === 'intervention')) typeFromRecords.set(k, t);
   }

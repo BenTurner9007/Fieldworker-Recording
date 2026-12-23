@@ -18,6 +18,7 @@ import { symbolFor, colour, evalLabel } from './qgis-style.js';
 import { registerForms } from './custom-forms.js';
 import { recordNo, OWN_COLUMN, recordToShapes, bulkRecordKeys, bulkShapeKey, PLACED_BY_CONTEXT, surveyCheck } from './shape-fields.js';
 import { munsellHex } from './munsell.js';
+import { termsFieldHTML, termsOf } from './terms.js';
 import { depositPack, archiveTypes } from './archive.js';
 import { download } from './export.js';
 import { numericSort } from './db.js';
@@ -1102,6 +1103,7 @@ function display(f, v, r) {
       .map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(p.role)}</td><td>${esc(p.in)}</td><td>${esc(p.out)}</td></tr>`).join('')}</table>`;
     default: break;
   }
+  if (f.terms) return termsOf(v).map((t) => `<span class="tag">${esc(t)}</span>`).join(' ');
   if (f.key === 'munsell' || f.key === 'munsell2') {
     const hex = munsellHex(v);
     return `${hex ? `<span class="chipc" style="background:${hex}"></span>` : ''}${esc(v)}`;
@@ -1361,7 +1363,7 @@ function inputFor(f, v, rec = {}) {
       return `<input ${common} value="${esc(v ?? '')}" list="dl-ref-${esc(f.refType)}">
         <datalist id="dl-ref-${esc(f.refType)}">${opts.map((r) => `<option value="${esc(r.number)}">${esc(recName(f.refType, r))}</option>`).join('')}</datalist>`;
     }
-    default: return `<input ${common} value="${esc(v ?? '')}"${list}>`;
+    default: return f.terms ? termsFieldHTML(f, v, id, `dl-${f.list}`) : `<input ${common} value="${esc(v ?? '')}"${list}>`;
   }
 }
 const READ_ONLY = new Set(['gps', 'sketch', 'staff', 'track']);

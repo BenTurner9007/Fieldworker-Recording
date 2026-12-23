@@ -305,7 +305,8 @@ export const TYPES = {
     summary: (r) => [r.interventionType === 'Slot' ? 'Profile slot' : r.interventionType, r.feature && `feature ${r.feature}`].filter(Boolean).join(' — '),
     fields: [
       { key: 'feature', label: 'Feature no.', type: 'text', hint: 'From the site plan (QGIS feature_no)' },
-      { key: 'monumentType', label: 'Feature type (FISH)', type: 'text', list: 'monument-list', hint: 'e.g. Ditch, Pit, Posthole' },
+      { key: 'monumentType', label: 'Feature types (FISH)', type: 'text', list: 'monument-list', terms: true, wide: true, // "Ditch; Pit": js/terms.js
+        hint: 'Add as many as the intervention covers. The first is the main one, used for the excavation targets; tap another to make it the main one' },
       { key: 'interventionType', label: 'Type', type: 'select',
         options: ['Profile slot', 'Relationship slot', 'Profile and relationship slot', 'Box section', 'Segment', 'Terminus', 'Half-section', 'Quadrant', 'Full excavation', 'Sondage', 'Test pit', 'Other'],
         renamed: { Slot: 'Profile slot' }, // records saved before Dec 2026

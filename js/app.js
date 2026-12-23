@@ -22,6 +22,7 @@ import { logChanges, historyHTML, dbHistoryHTML, changeRows } from './history.js
 import { depositPack, archiveTypes } from './archive.js';
 import * as sync from './sync.js';
 import { startCombos } from './combo.js';
+import { termsFieldHTML } from './terms.js';
 import * as cforms from './custom-forms.js';
 import * as bh from './boreholes.js';
 import * as tp from './testpits.js';
@@ -148,7 +149,7 @@ function fieldHTML(f, value, record = {}) {
       input = `<input id="${id}" name="${f.key}" type="text" inputmode="numeric" list="${f.refType}-list" autocomplete="off" value="${esc(value)}"${hint}${req}>`;
       break;
     default:
-      input = `<input id="${id}" name="${f.key}" type="${f.type}" value="${esc(value)}"${f.list ? ` list="${f.list}" autocomplete="off"` : ''}${f.readonly ? ' readonly tabindex="-1" class="ro"' : ''}${hint}${req}>`;
+      input = f.terms ? termsFieldHTML(f, value, id) : `<input id="${id}" name="${f.key}" type="${f.type}" value="${esc(value)}"${f.list ? ` list="${f.list}" autocomplete="off"` : ''}${f.readonly ? ' readonly tabindex="-1" class="ro"' : ''}${hint}${req}>`;
   }
   return `<div class="field${f.wide ? ' wide' : ''}${f.type === 'number' ? ' num' : ''}" data-key="${f.key}"><label for="${id}">${esc(f.label)}${f.required ? ' *' : ''}</label>${input}${help}</div>`;
 }
@@ -1904,7 +1905,7 @@ async function viewRecord(pid, type, rid) {
 
   // Word lists (periods, objects …): say whether the value is a listed term, and offer the
   // thesaurus's own term for a synonym ("Posthole" → "Post hole")
-  for (const f of def.fields.filter((x) => VOCAB[x.list])) {
+  for (const f of def.fields.filter((x) => VOCAB[x.list] && !x.terms)) {
     const el = field(form, f.key);
     if (!el) continue;
     const terms = new Set(VOCAB[f.list].map(([v]) => v.toLowerCase()));

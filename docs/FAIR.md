@@ -48,7 +48,8 @@ The **period** fields (small finds, bulk finds) use the Historic England Periods
 fields (contexts, interventions) use the FISH Thesaurus of Monument Types, and the masonry **materials** box
 uses the FISH Building Materials Thesaurus. In the deposit pack, each of these columns has a `…_fish_uri`
 column beside it that holds the thesaurus concept, where the word is a thesaurus term or one of its synonyms
-(so *Posthole* gets the concept for *Post hole*).
+(so *Posthole* gets the concept for *Post hole*). An intervention can have several monument types, separated by `; `,
+and then its `_fish_uri` column holds their concepts the same way.
 
 The lists and their concept URIs come from Historic England's own thesaurus downloads
 (heritage-standards.org.uk/fish-vocabularies, Open Government Licence), never typed by hand.

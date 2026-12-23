@@ -3,6 +3,7 @@
 // pictures, a data dictionary, metadata (DataCite-style JSON and Dublin Core XML),
 // a licence, a file list with SHA-256 checksums and a CIDOC CRM / CRMarchaeo mapping.
 // Laid out for the Archaeology Data Service (ADS); check their current guidance.
+import { termsOf } from './terms.js';
 import { db } from './db.js';
 import { TYPES, RELATIONSHIPS, LICENCES } from './schema.js';
 import { changeRows } from './history.js';
@@ -77,7 +78,7 @@ function dictionaryRows(type, cols) {
       { column: `${c}_start_year`, label: `${f.label}: start`, datatype: 'whole number (year)', description: 'Start of the period (Historic England Periods List). BC negative, AD positive, no year 0: -800 = 800 BC' },
       { column: `${c}_end_year`, label: `${f.label}: end`, datatype: 'whole number (year)', description: 'End of the period, same convention' });
     if (list) out.push({ column: `${c}_fish_uri`, label: `${f.label}: thesaurus concept`, datatype: 'URI',
-      description: `The ${SCHEMES[list].name} concept for the value, where it matches a thesaurus term exactly`, vocabulary: SCHEMES[list].name, vocabulary_uri: SCHEMES[list].uri });
+      description: `The ${SCHEMES[list].name} concept for the value, where it matches a thesaurus term exactly${f.terms ? '. Several values and their concepts are separated by "; "' : ''}`, vocabulary: SCHEMES[list].name, vocabulary_uri: SCHEMES[list].uri });
   }
   return out;
 }
@@ -168,7 +169,7 @@ export async function depositPack(project, { types, onProgress = () => {}, appVe
       outCols.push(`${c}_fish_uri`);
       if (list === 'period-list') outCols.push(`${c}_start_year`, `${c}_end_year`);
       for (const row of rows) {
-        row[`${c}_fish_uri`] = conceptFor(list, row[c])?.uri || '';
+        row[`${c}_fish_uri`] = (f.terms ? termsOf(row[c]) : [row[c]]).map((t) => conceptFor(list, t)?.uri || '').filter(Boolean).join('; ');
         if (list === 'period-list' && row[c]) {
           periods.add(String(row[c]).trim());
           const r = periodRange(row[c]);

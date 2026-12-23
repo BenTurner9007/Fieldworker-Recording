@@ -443,3 +443,15 @@ main { --side: 290px; --panel: 420px; flex: 1; display: grid; grid-template-colu
 .tp-summary .tp-total th, .tp-summary .tp-total td { border-top: 2px solid var(--line); }
 .tp-summary .num { text-align: right; }
 @media (min-width: 760px) { .tp-log-body { grid-template-columns: minmax(0, 1fr) 330px; align-items: start; } .tp-section-wrap { position: sticky; top: 4rem; } }
+
+/* A box that takes several words from a list (js/terms.js) */
+.term-chips, .term-notes { list-style: none; margin: 0 0 .45rem; padding: 0; }
+.term-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.term { display: inline-flex; align-items: stretch; border: 1px solid #666; border-radius: 999px; overflow: hidden; font-size: .95rem; }
+.term.off { border-style: dashed; }
+.term-name, .term-x { display: inline-flex; align-items: center; gap: .4rem; min-height: 36px; border: 0; background: none; color: inherit; font: inherit; }
+.term-name { padding: 0 .2rem 0 .85rem; }
+.term-x { padding: 0 .8rem 0 .5rem; min-width: 40px; justify-content: center; cursor: pointer; }
+button.term-name { cursor: pointer; }
+.term-name small { opacity: .75; }
+.term-notes { font-size: .8rem; }
