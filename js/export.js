@@ -4,7 +4,7 @@ import { logText as tpLogText } from './testpits.js';
 import { db } from './db.js';
 import { TYPES, RELATIONSHIPS, LICENCES, staffHours } from './schema.js';
 import { downloadFile } from './sync.js';
-import { sketchData, sketchFileName, sketchPNGBlob } from './sketch.js';
+import { sketchData, sketchFileName, sketchPNGBlob, SKETCHED, SKETCH_KINDS } from './sketch.js';
 
 export function csvCell(v) {
   if (v === undefined || v === null) return '';
@@ -185,24 +185,26 @@ export async function drawingScansZip(project, onProgress = () => {}) {
   return { blob: makeZip(withLicence(project, entries)), count: items.length - missing, missing };
 }
 
-/** ZIP of every intervention sketch as a PNG (e.g. LEI26_I3_plan.png) plus sketch_files.csv.
+/** ZIP of every plan and section sketch as a PNG (e.g. LEI26_C1003_plan.png) plus sketch_files.csv.
  *  The names match the sketch_plan_file / sketch_section_file columns on the QGIS linked layers. */
 export async function sketchesZip(project, onProgress = () => {}) {
   const items = [];
-  for (const r of await db.records(project.id, 'intervention')) {
-    for (const [key, kind, label] of [['sketchPlan', 'plan', 'Plan sketch'], ['sketchSection', 'section', 'Section sketch']]) {
-      const data = sketchData(r[key]);
-      if (data) items.push({ r, kind, label, data, name: sketchFileName(project.siteCode, r.number, kind) });
+  for (const [type, letter] of SKETCHED) {
+    for (const r of await db.records(project.id, type)) {
+      for (const [key, kind] of SKETCH_KINDS) {
+        const data = sketchData(r[key]);
+        if (data) items.push({ r, type, kind, data, name: sketchFileName(project.siteCode, r.number, kind, letter) });
+      }
     }
   }
   const entries = [];
   for (const [i, it] of items.entries()) {
     onProgress(i + 1, items.length);
-    const blob = await sketchPNGBlob(it.data, `${project.siteCode} · Intervention ${it.r.number} · ${it.label}`);
+    const blob = await sketchPNGBlob(it.data, `${project.siteCode} · ${TYPES[it.type].label} ${it.r.number} · ${it.kind === 'plan' ? 'Plan' : 'Section'} sketch`);
     entries.push({ name: it.name, data: new Uint8Array(await blob.arrayBuffer()) });
   }
-  const list = ['file_name,intervention,sketch,feature', ...items.map((it) =>
-    [it.name, it.r.number, it.kind, it.r.feature].map(csvCell).join(','))];
+  const list = ['file_name,context,intervention,sketch,feature', ...items.map((it) =>
+    [it.name, it.type === 'context' ? it.r.number : '', it.type === 'context' ? it.r.intervention : it.r.number, it.kind, it.r.feature].map(csvCell).join(','))];
   entries.push({ name: 'sketch_files.csv', data: new TextEncoder().encode('\ufeff' + list.join('\r\n')) });
   return { blob: makeZip(withLicence(project, entries)), count: items.length };
 }

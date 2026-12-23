@@ -1,10 +1,10 @@
 -- OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
--- sketches.sql: show the hand-drawn intervention sketches in QGIS.
+-- sketches.sql: show the hand-drawn context sketches in QGIS.
 --
 -- The app keeps each sketch as drawn lines in the record (see js/sketch.js).
 -- fw_sketch_svg() turns those lines into an SVG picture; fw_sketch_image() wraps
 -- it as a data: URL that QGIS can show in a map tip or an HTML widget:
---     <img src="[% "intervention_sketch_plan_image" %]" width="400">
+--     <img src="[% "context_sketch_plan_image" %]" width="400">
 -- fw_sketch_file() gives the file name the app's "Download sketches" ZIP uses
 -- (e.g. LEI26_I3_plan.png), for an Attachment widget pointing at that folder.
 --
@@ -95,11 +95,23 @@ as $$
   where coalesce(jsonb_array_length(sk -> 's'), 0) > 0
 $$;
 
+-- The same with the letter before the number: C for a context (LEI26_C1003_plan.png), I for an intervention.
+create or replace function public.fw_sketch_file(site_code text, number text, kind text, sk jsonb, letter text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select regexp_replace(coalesce(site_code, ''), '[^A-Za-z0-9_-]+', '_', 'g') || '_' || letter
+      || regexp_replace(coalesce(number, ''), '[^A-Za-z0-9_-]+', '_', 'g') || '_' || kind || '.png'
+  where coalesce(jsonb_array_length(sk -> 's'), 0) > 0
+$$;
+
 grant execute on function public.fw_sketch_svg(jsonb, integer), public.fw_sketch_image(jsonb, integer),
-  public.fw_sketch_file(text, text, text, jsonb) to authenticated;
+  public.fw_sketch_file(text, text, text, jsonb), public.fw_sketch_file(text, text, text, jsonb, text) to authenticated;
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'qfield_editor') then
     grant execute on function public.fw_sketch_svg(jsonb, integer), public.fw_sketch_image(jsonb, integer),
-      public.fw_sketch_file(text, text, text, jsonb) to qfield_editor;
+      public.fw_sketch_file(text, text, text, jsonb), public.fw_sketch_file(text, text, text, jsonb, text) to qfield_editor;
   end if;
 end $$;

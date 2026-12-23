@@ -132,7 +132,14 @@ select
   nullif(r.data ->> 'skelCompleteness', '') as skel_completeness,
   nullif(r.data ->> 'skelPreservation', '') as skel_preservation,
   nullif(r.data ->> 'ageGroup', '') as age_group,
-  nullif(r.data ->> 'burialEvidence', '') as burial_evidence
+  nullif(r.data ->> 'burialEvidence', '') as burial_evidence,
+  -- hand-drawn sketches (supabase/sketches.sql): whether there is one, the picture for QGIS, and the ZIP file name
+  coalesce(jsonb_array_length(r.data -> 'sketchPlan' -> 's'), 0) > 0 as sketch_plan_drawn,
+  coalesce(jsonb_array_length(r.data -> 'sketchSection' -> 's'), 0) > 0 as sketch_section_drawn,
+  public.fw_sketch_image(r.data -> 'sketchPlan') as sketch_plan_image,
+  public.fw_sketch_image(r.data -> 'sketchSection') as sketch_section_image,
+  public.fw_sketch_file(p.site_code, r.number::text, 'plan', r.data -> 'sketchPlan', 'C') as sketch_plan_file,
+  public.fw_sketch_file(p.site_code, r.number::text, 'section', r.data -> 'sketchSection', 'C') as sketch_section_file
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
 where r.type = 'context' and not r.deleted and not p.deleted;
@@ -199,7 +206,7 @@ select
   r.updated_by,
   r.updated_at,
   r.synced_at,
-  -- hand-drawn sketches are kept in the record (drawn lines, not a picture): just say whether there is one
+  -- sketches drawn on the intervention before Dec 2026 (new ones are on the context): whether there is one
   coalesce(jsonb_array_length(r.data -> 'sketchPlan' -> 's'), 0) > 0 as sketch_plan_drawn,
   coalesce(jsonb_array_length(r.data -> 'sketchSection' -> 's'), 0) > 0 as sketch_section_drawn,
   -- the sketches as pictures for QGIS (supabase/sketches.sql): a map tip / HTML widget image, and the ZIP file name

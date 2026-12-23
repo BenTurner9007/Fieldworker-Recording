@@ -123,6 +123,8 @@ const BY_TYPE = {
     confidence: ['How sure you are of the interpretation.', 'Certain: clear evidence.', 'Probable: the best fit.', 'Possible: one idea among others.'],
     confidenceBasis: ['What you saw that makes you think so.', 'e.g. clear edge in section; sealed by 1003.'],
     reflection: ['What could prove you wrong, or settle it?', 'e.g. a dated find from the lower fill, or the next slot.'],
+    sketchPlan: ['The context from above. It doesn’t need to be to scale.', 'What is around it, with context numbers.', 'A north arrow.', 'A line where the section is.'],
+    sketchSection: ['The section face. It doesn’t need to be to scale.', 'The cut and every fill, with context numbers.', 'Which way it faces, and the compass point at each end.'],
     excavationMethod: ['How it was dug, and how much of it.', 'Hand — slot: part of a linear feature.', 'Unexcavated: only planned.'],
     datingEvidence: ['What might date it.', 'e.g. Roman pottery, a coin, a radiocarbon sample, or its place in the sequence.', 'Say if the finds could have been disturbed.'],
     recorder: ['The initials of the person who dug and recorded it.'],
@@ -136,8 +138,6 @@ const BY_TYPE = {
     trench: ['The trench or area it is in.', 'Leave it empty if it has been surveyed.'],
     percentExcavated: ['How much of the whole feature this slot dug, as a percentage.', 'e.g. a half-sectioned pit is 50.'],
     description: ['Where it is and what it showed.', 'Its size, and which way the section faces.', 'The contexts in it, from the top down.', 'Which feature cuts which, if you can tell.'],
-    sketchPlan: ['The slot from above. It doesn’t need to be to scale.', 'The features around it, with context numbers.', 'A north arrow.', 'A line where the section is.'],
-    sketchSection: ['The section face. It doesn’t need to be to scale.', 'The cut and every fill, with context numbers.', 'Which way it faces, and the compass point at each end.'],
   },
   find: {
     _number: ['One number for each small find.', 'The app gives you the next one. Write the same number on the bag.'],

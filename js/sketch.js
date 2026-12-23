@@ -1,5 +1,5 @@
 // OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
-// Hand-drawn sketches (intervention plan and section). Drawn with a finger or stylus
+// Hand-drawn sketches (context plan and section). Drawn with a finger or stylus
 // in a full-screen pad, kept as lines and labels (not a picture) in the record, so
 // they stay small, sync with everything else and can be added to later.
 //
@@ -101,11 +101,16 @@ export function attachSketches(form, fields, title = (f) => f.label) {
   }
 }
 
-/** File name used for a sketch in the "Download sketches" ZIP, e.g. LEI26_I3_plan.png.
+/** Records with a plan and a section sketch: [type, letter in the file name].
+ *  Contexts since Dec 2026; interventions drawn before then keep theirs. */
+export const SKETCHED = [['context', 'C'], ['intervention', 'I']];
+export const SKETCH_KINDS = [['sketchPlan', 'plan'], ['sketchSection', 'section']];
+
+/** File name used for a sketch in the "Download sketches" ZIP, e.g. LEI26_C1003_plan.png.
  *  Keep in step with public.fw_sketch_file() in supabase/sketches.sql, which QGIS uses to find the file. */
-export function sketchFileName(siteCode, number, kind) {
+export function sketchFileName(siteCode, number, kind, letter = 'C') {
   const safe = (v) => String(v ?? '').replace(/[^A-Za-z0-9_-]+/g, '_');
-  return `${safe(siteCode)}_I${safe(number)}_${kind}.png`;
+  return `${safe(siteCode)}_${letter}${safe(number)}_${kind}.png`;
 }
 
 /** A sketch's stored value (object or JSON text) as drawing data, or null when nothing is drawn. */

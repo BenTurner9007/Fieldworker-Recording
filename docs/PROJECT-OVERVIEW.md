@@ -280,10 +280,10 @@ Pictures show exactly how to label each container:
 
 ### Hand-drawn sketches (v51–v52, `js/sketch.js`, `supabase/sketches.sql`)
 
-- Interventions have a **plan sketch** and a **section sketch** (field type `sketch`). The pad is full-screen with pens, labels, eraser and undo.
+- Contexts have a **plan sketch** and a **section sketch** (field type `sketch`). They were on interventions until v148: the intervention fields remain but only show where something was already drawn. The pad is full-screen with pens, labels, eraser and undo.
 - Stored in the record as drawn lines, not pixels: `{v:1, w:1000, h:750|500, s:[{c, w, p:[x0,y0,…]} | {c, t, x, y, z}]}`. Typically 1–5 KB, so it syncs and backs up like any other field.
-- **⤓ Save as image** and **Export → Download sketches** render PNGs (1600 px wide, with a heading). The ZIP names are `SITE_I<number>_plan.png` / `_section.png`, plus `sketch_files.csv`.
-- In the database, `fw_sketch_svg()` / `fw_sketch_image()` draw the same lines as an SVG `data:` URL. `fw_sketch_file()` gives the matching ZIP file name. `fw_interventions` exposes `sketch_plan_drawn`, `sketch_plan_image`, `sketch_plan_file` (and the section equivalents). They reach every `gis.*_linked` view as `intervention_sketch_*`.
+- **⤓ Save as image** and **Export → Download sketches** render PNGs (1600 px wide, with a heading). The ZIP names are `SITE_C<number>_plan.png` / `_section.png` (`I` for older intervention sketches), plus `sketch_files.csv`.
+- In the database, `fw_sketch_svg()` / `fw_sketch_image()` draw the same lines as an SVG `data:` URL. `fw_sketch_file()` gives the matching ZIP file name. `fw_contexts` (and `fw_interventions`, for older ones) exposes `sketch_plan_drawn`, `sketch_plan_image`, `sketch_plan_file` (and the section equivalents). They reach every `gis.*_linked` view as `context_sketch_*` (and `intervention_sketch_*`).
 - **In QGIS:** use the image column in an HTML map tip or form widget (live; depends on the QGIS/QField build showing SVG data URLs). Or use the file column with an Attachment widget pointing at the unzipped folder (works in QField too).
 
 ### Site diary and staff log

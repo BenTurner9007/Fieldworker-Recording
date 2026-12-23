@@ -192,7 +192,7 @@ function enhanceSections(form) {
   const sects = [...form.querySelectorAll('details.sect')];
   if (sects.length < 3) return;
   const done = (d) => [...d.querySelectorAll('input, select, textarea')].some((el) =>
-    el.type === 'checkbox' ? el.checked : el.type !== 'hidden' && el.type !== 'file' && String(el.value).trim() !== '');
+    el.type === 'checkbox' ? el.checked : el.closest('.sketch-field') ? /"s":\[\{/.test(el.value) : el.type !== 'hidden' && el.type !== 'file' && String(el.value).trim() !== '');
   const mark = () => sects.forEach((d) => { d.querySelector('.sect-done').hidden = !done(d); });
   mark();
   form.addEventListener('input', mark);
@@ -1242,8 +1242,8 @@ function renderExport($el, project, counts, records = []) {
       </div>
       <div class="panel">
         <h3>Sketches (ZIP)</h3>
-        <p>Every plan and section sketch as a picture, named like <code>${esc(safe)}_I3_plan.png</code>. Unzip into a folder next to your QGIS project and the sketch shows when you click the slot (see the README).</p>
-        <button class="btn" id="sketches-zip" ${counts.intervention ? '' : 'disabled'}>Download sketches</button>
+        <p>Every plan and section sketch as a picture, named like <code>${esc(safe)}_C1003_plan.png</code>. Unzip into a folder next to your QGIS project and the sketch shows when you click the slot or context (see the README).</p>
+        <button class="btn" id="sketches-zip" ${counts.context || counts.intervention ? '' : 'disabled'}>Download sketches</button>
       </div>
       <div class="panel">
         <h3>Drawing sheet scans (ZIP)</h3>
@@ -1315,7 +1315,7 @@ function renderExport($el, project, counts, records = []) {
     btn.disabled = true;
     try {
       const { blob, count } = await sketchesZip(project, (i, n) => (btn.textContent = `Drawing ${i} of ${n}…`));
-      if (!count) { toast('No sketches drawn yet — add them on the intervention records', 'err'); return; }
+      if (!count) { toast('No sketches drawn yet — add them on the context sheets', 'err'); return; }
       download(`${safe}_sketches.zip`, blob);
       toast(`${count} sketch${count === 1 ? '' : 'es'} saved`, 'ok');
     } finally {
@@ -2062,7 +2062,7 @@ async function viewRecord(pid, type, rid) {
       }, () => {}, { enableHighAccuracy: true, maximumAge: 120000, timeout: 30000 });
     }
   }
-  // Hand-drawn plan and section sketches (interventions)
+  // Hand-drawn plan and section sketches (contexts), and the diary sketch
   if (def.fields.some((f) => f.type === 'sketch')) {
     const which = () => (def.noNumber ? [field(form, 'date')?.value && niceDate(field(form, 'date').value), field(form, 'time')?.value].filter(Boolean).join(' ')
       : field(form, 'number')?.value || record.number || '');

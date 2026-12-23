@@ -9,7 +9,7 @@ import { TYPES, RELATIONSHIPS, LICENCES } from './schema.js';
 import { changeRows } from './history.js';
 import { registerRows, csvCell, makeZip, photoFileName, drawingScanFileName, imageExt, licenceText } from './export.js';
 import { downloadFile } from './sync.js';
-import { sketchData, sketchFileName, sketchPNGBlob } from './sketch.js';
+import { sketchData, sketchFileName, sketchPNGBlob, SKETCHED, SKETCH_KINDS } from './sketch.js';
 import { SCHEMES, listFor, conceptFor } from './fish-terms.js';
 import { parseInclusions, parseMunsell, periodRange, OBSERVATIONS, INCL_FREQ, INCL_SIZE, INCL_SHAPE, INCL_STUFF } from './research.js';
 
@@ -111,7 +111,7 @@ export const CRM_MAPPING = [
   ['Sample', 'CRMsci S13 Sample', 'taken by S2 Sample Taking from the A2 context', 'check S2 properties'],
   ['Photo', 'E38 Image (carried by the digital file)', 'P138 represents / P62 depicts → the units shown; P2 has type → facing', ''],
   ['Drawing (and sheet scan)', 'E31 Document + E36 Visual Item', 'P70 documents → the units drawn; scan as E38 Image', ''],
-  ['Intervention sketch', 'E36 Visual Item', 'P138 represents → the A1 / units sketched', ''],
+  ['Context sketch (plan or section)', 'E36 Visual Item', 'P138 represents → the A1 / units sketched', ''],
   ['GPS position, survey shapes', 'E53 Place', 'P168 place is defined by → E94 Space Primitive (WKT, EPSG:27700)', ''],
   ['Recorded by', 'E21 Person', 'P14 carried out by (on the recording activity)', ''],
   ['Date / time recorded', 'E52 Time-Span', 'P4 has time-span', ''],
@@ -274,11 +274,11 @@ export async function depositPack(project, { types, onProgress = () => {}, appVe
     }
   }
   const sketches = [];
-  if (pictures && types.includes('intervention')) {
-    for (const r of await src.records(project.id, 'intervention')) {
-      for (const [key, kind] of [['sketchPlan', 'plan'], ['sketchSection', 'section']]) {
+  for (const [type, letter] of pictures ? SKETCHED.filter(([t]) => types.includes(t)) : []) {
+    for (const r of await src.records(project.id, type)) {
+      for (const [key, kind] of SKETCH_KINDS) {
         const data = sketchData(r[key]);
-        if (data) sketches.push({ r, kind, data, path: `files/sketches/${sketchFileName(project.siteCode, r.number, kind)}` });
+        if (data) sketches.push({ type, r, kind, data, path: `files/sketches/${sketchFileName(project.siteCode, r.number, kind, letter)}` });
       }
     }
   }
@@ -295,8 +295,8 @@ export async function depositPack(project, { types, onProgress = () => {}, appVe
   }
   for (const s of sketches) {
     onProgress(++done, total);
-    const blob = await sketchPNGBlob(s.data, `${project.siteCode} · Intervention ${s.r.number} · ${s.kind} sketch`);
-    await add(s.path, new Uint8Array(await blob.arrayBuffer()), { mime: 'image/png', record_type: 'Intervention', record: s.r.number, description: `${s.kind} sketch (not to scale)` });
+    const blob = await sketchPNGBlob(s.data, `${project.siteCode} · ${TYPES[s.type].label} ${s.r.number} · ${s.kind} sketch`);
+    await add(s.path, new Uint8Array(await blob.arrayBuffer()), { mime: 'image/png', record_type: TYPES[s.type].label, record: s.r.number, description: `${s.kind} sketch (not to scale)` });
   }
 
   for (const x of extras) await add(x.name, x.data, { mime: x.mime, description: x.description || '' });
