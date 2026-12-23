@@ -13,7 +13,8 @@
 -- For QGIS (owner's rights, like the other gis.*_linked views): add it from the gis schema and
 -- shade the features by pct_dug or target_met.
 -- Only profile slots count: a slot counts for the feature its intervention (app record) names, or
--- any feature it crosses if it names none; interventions of type "Relationship slot" don't count.
+-- any feature it crosses if it names none; interventions of type "Relationship slot" don't count
+-- ("Profile and relationship slot" does).
 -- A feature's kind: chosen on the Project progress page (data.featureClasses on the project),
 -- else from its plan type (ditches and gullies linear; pits, postholes and graves discrete; tree
 -- throws, natural and modern features not counted). The app also guesses from the shape when the
@@ -31,7 +32,8 @@ with f as (
   -- each slot with the feature its intervention was dug on, and whether it is a relationship slot
   select e.site_code, extensions.st_makevalid(extensions.st_force2d(e.geom)) as g,
          nullif(lower(regexp_replace(trim(i.data ->> 'feature'), '^[^0-9]*', '')), '') as feature_key,
-         coalesce(i.data ->> 'interventionType', '') ~* 'relationship' as rel
+         coalesce(i.data ->> 'interventionType', '') ~* 'relationship'
+           and coalesce(i.data ->> 'interventionType', '') !~* 'profile' as rel
   from gis.excavated_slots e
   left join p on p.site_code = e.site_code
   left join public.fw_records i on i.project_id = p.id and i.type = 'intervention' and not i.deleted

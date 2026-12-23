@@ -122,7 +122,9 @@ export function excavationTargets(cache, records, project, { classes = {} } = {}
   const ivnRec = new Map(live(records).filter((r) => r.type === 'intervention').map((r) => [bareNo(r.number), r]));
   const slots = slotsRaw.flatMap((f) => {
     const r = ivnRec.get(bareNo(f.props?.intervention_no));
-    const rel = /relationship/i.test(r?.interventionType || '') || /relationship/i.test(f.props?.slot_type || f.props?.purpose || '');
+    // "Profile and relationship slot" has a profile in it, so it counts
+    const relOnly = (t) => /relationship/i.test(t || '') && !/profile/i.test(t);
+    const rel = relOnly(r?.interventionType) || relOnly(f.props?.slot_type || f.props?.purpose);
     return polygons(f.geom).map((p) => ({ p, b: bboxOf([p]), no: f.props?.intervention_no, feature: r?.feature ? bareNo(r.feature) : null, rel }));
   });
   const relSlots = new Set(slots.filter((s) => s.rel).map((s) => String(s.no)));
@@ -231,7 +233,7 @@ export function targetsHTML(t, { planHref = null, canEdit = false } = {}) {
       <div class="table-wrap"><table class="check-table pg-table">
         <thead><tr><th scope="col">Feature</th><th scope="col">Counts as</th><th scope="col">Dug</th></tr></thead>
         <tbody>${[...short, ...t.features.filter((f) => !short.includes(f))].map(row).join('')}</tbody></table></div>
-      <p class="muted small">Dug = the area of the feature inside its profile slots, over the feature's area; for a linear feature that is also the share of its length. Only profile slots count: a slot counts for the feature its intervention names (or any feature it crosses, if it names none), and an intervention of type <em>Relationship slot</em> doesn't count. A feature's kind comes from its plan type or monument type (ditches and gullies are linear; pits, postholes and graves discrete; tree throws, natural and modern features aren't counted), else from its shape.${canEdit ? ' Change it in the list if it is wrong.' : ''} Targets are set under Targets &amp; budget.${planHref ? ` <a href="${planHref}">Open the Site plan ›</a>` : ''}</p>
+      <p class="muted small">Dug = the area of the feature inside its profile slots, over the feature's area; for a linear feature that is also the share of its length. Only profile slots count: a slot counts for the feature its intervention names (or any feature it crosses, if it names none), and an intervention of type <em>Relationship slot</em> doesn't count (a <em>Profile and relationship slot</em> does). A feature's kind comes from its plan type or monument type (ditches and gullies are linear; pits, postholes and graves discrete; tree throws, natural and modern features aren't counted), else from its shape.${canEdit ? ' Change it in the list if it is wrong.' : ''} Targets are set under Targets &amp; budget.${planHref ? ` <a href="${planHref}">Open the Site plan ›</a>` : ''}</p>
     </details>`;
 }
 

@@ -302,13 +302,14 @@ export const TYPES = {
     prefix: '',
     startNumber: 1,
     blockSize: 20,
-    summary: (r) => [r.interventionType, r.feature && `feature ${r.feature}`].filter(Boolean).join(' — '),
+    summary: (r) => [r.interventionType === 'Slot' ? 'Profile slot' : r.interventionType, r.feature && `feature ${r.feature}`].filter(Boolean).join(' — '),
     fields: [
       { key: 'feature', label: 'Feature no.', type: 'text', hint: 'From the site plan (QGIS feature_no)' },
       { key: 'monumentType', label: 'Feature type (FISH)', type: 'text', list: 'monument-list', hint: 'e.g. Ditch, Pit, Posthole' },
       { key: 'interventionType', label: 'Type', type: 'select',
-        options: ['Slot', 'Relationship slot', 'Box section', 'Segment', 'Terminus', 'Half-section', 'Quadrant', 'Full excavation', 'Sondage', 'Test pit', 'Other'],
-        hint: 'Relationship slot: dug to see how features relate; it doesn’t count towards the excavation targets' },
+        options: ['Profile slot', 'Relationship slot', 'Profile and relationship slot', 'Box section', 'Segment', 'Terminus', 'Half-section', 'Quadrant', 'Full excavation', 'Sondage', 'Test pit', 'Other'],
+        renamed: { Slot: 'Profile slot' }, // records saved before Dec 2026
+        hint: 'Relationship slot: only to see how features relate, so it doesn’t count towards the excavation targets. The other types do' },
       { key: 'trench', label: 'Trench / Area', type: 'text', hint: 'Trench filled in from the map if left empty' },
       { key: 'percentExcavated', label: '% of feature excavated', type: 'number' },
       { key: 'orientation', label: 'Orientation', type: 'text', hint: 'e.g. NE–SW' },

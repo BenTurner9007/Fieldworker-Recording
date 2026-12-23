@@ -110,6 +110,8 @@ function cellValue(f, raw, problems) {
     case 'select': {
       const opt = (f.options || []).find((o) => squash(o) === squash(v));
       if (opt) return opt;
+      const old = Object.keys(f.renamed || {}).find((o) => squash(o) === squash(v));
+      if (old) return f.renamed[old];
       problems.push(`${f.label}: “${v}” isn’t one of the choices (kept as typed)`); return v;
     }
     default: return v;

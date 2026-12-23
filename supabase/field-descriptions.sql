@@ -185,7 +185,7 @@ declare
 
     -- ── Features and interventions ───────────────────────────────────────────────
     ('feature_type', 'Type of feature (e.g. pit, ditch, posthole).'),
-    ('intervention_type', 'Type of intervention (e.g. slot, section, full excavation).'),
+    ('intervention_type', 'Type of intervention (e.g. profile slot, relationship slot, half-section).'),
     ('percent_excavated', 'How much of the feature has been dug, as a percentage.'),
     ('sketch_plan_drawn', 'Yes if a sketch plan was drawn in the app.'),
     ('sketch_section_drawn', 'Yes if a sketch section was drawn in the app.'),

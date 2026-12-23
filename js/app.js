@@ -1654,6 +1654,7 @@ async function viewRecord(pid, type, rid) {
     } catch {}
   }
   if (record.sondage && !record.intervention) record.intervention = record.sondage; // renamed field
+  for (const f of def.fields) if (f.renamed?.[record[f.key]]) record[f.key] = f.renamed[record[f.key]]; // renamed choice
   const original = isNew ? null : structuredClone(record);
 
   // Opened from the Site plan? Back and Save return there.
