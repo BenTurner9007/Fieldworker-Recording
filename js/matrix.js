@@ -175,5 +175,124 @@ export function checkMatrix(contexts) {
   }
   const uncertain = [...pairs.values()];
 
-  return { missing, cycles, conflicts, levels, lines, groups, isolated, uncertain };
+  return { missing, cycles, conflicts, levels, lines, groups, isolated, uncertain, graph, certain: certainEdge };
+}
+
+/**
+ * The matrix with each intervention in its own column. Rows are the same as the plain matrix, so
+ * latest is still at the top, right across the site. A deposit recorded under different numbers in
+ * several interventions ("same as") gets a box in each.
+ *   result: what checkMatrix() returned.   laneOf(number): its intervention, or ''.
+ * Returns { nodes: id → { id, lane, nums, others, row }, links: [{ from, to, uncertain, via }],
+ *   lanes: [intervention …], place(size) } where place() sets x and y on everything.
+ */
+export function groupByLane(result, contexts, laneOf) {
+  const { levels, lines, groups } = result;
+  const nodes = new Map(), idOf = new Map();
+  levels.forEach((row, r) => {
+    for (const root of row) {
+      if (root.startsWith('~')) continue;
+      const members = groups.get(root) || [root];
+      const home = members.map(laneOf).find(Boolean) || ''; // numbers with no intervention stay with one that has
+      for (const m of members) {
+        const lane = laneOf(m) || home, id = `${root}@${lane}`;
+        if (!nodes.has(id)) nodes.set(id, { id, lane, nums: [], row: r, others: [] });
+        nodes.get(id).nums.push(m);
+        idOf.set(m, id);
+      }
+      for (const id of new Set(members.map((m) => idOf.get(m)))) nodes.get(id).others = members.filter((m) => idOf.get(m) !== id);
+    }
+  });
+
+  // The direct links, between the boxes they were recorded on
+  const direct = new Set(lines.map((l) => `${l.from}|${l.to}`));
+  const links = new Map();
+  for (const c of contexts) for (const r of c.relationships || []) {
+    const me = String(c.number), t = String(r.target ?? '').trim();
+    const [later, earlier] = LATER_THAN.includes(r.rel) ? [me, t] : LATER_THAN.includes(RECIPROCAL[r.rel]) ? [t, me] : [];
+    const from = idOf.get(later), to = idOf.get(earlier);
+    if (!from || !to || !direct.has(`${from.split('@')[0]}|${to.split('@')[0]}`)) continue;
+    const l = links.get(`${from}|${to}`) || { from, to, uncertain: true, via: [] };
+    if (!r.certainty) l.uncertain = false;
+    links.set(`${from}|${to}`, l);
+  }
+
+  // Long links get a waypoint in each row they pass, in the column they are heading for
+  const all = [...links.values()];
+  const rows = levels.map(() => []);
+  for (const n of nodes.values()) rows[n.row].push(n);
+  const up = new Map(), down = new Map();
+  const join = (a, b) => { (down.get(a) || down.set(a, []).get(a)).push(b); (up.get(b) || up.set(b, []).get(b)).push(a); };
+  all.forEach((l, i) => {
+    const a = nodes.get(l.from), b = nodes.get(l.to);
+    let prev = a;
+    for (let r = a.row + 1; r < b.row; r++) {
+      const w = { id: `~${i}~${r}`, lane: b.lane || a.lane, row: r, pass: true, w: 4 };
+      rows[r].push(w); l.via.push(w); join(prev, w); prev = w;
+    }
+    join(prev, b);
+    l.path = [a, ...l.via, b];
+  });
+  const lanes = [...new Set([...nodes.values()].map((n) => n.lane).filter(Boolean))].sort(num);
+
+  /** Sizes: gapX, laneGap, pad (inside a frame), head (its title), minW(lane). Each node needs w and h first. */
+  const place = ({ x0, y0, gapX, laneGap, pad, head, minW }) => {
+    // A row with nothing but site-wide contexts (topsoil, natural) is centred over the lot
+    const wide = rows.map((row) => row.every((n) => !n.lane && !n.pass));
+    const rowW = (ns) => ns.reduce((t, n) => t + n.w, 0) + Math.max(0, ns.length - 1) * gapX;
+    const order = [...lanes];
+    if (rows.some((row, r) => !wide[r] && row.some((n) => !n.lane))) order.splice(Math.ceil(lanes.length / 2), 0, '');
+    let x = x0;
+    const cols = order.map((lane) => {
+      const w = Math.max(lane ? minW(lane) : 0, ...rows.map((row, r) => (wide[r] ? 0 : rowW(row.filter((n) => n.lane === lane)))));
+      const col = { lane, x: x + pad, w };
+      x += w + pad * 2 + laneGap;
+      return col;
+    });
+    const total = Math.max(x - laneGap, x0 + Math.max(...rows.map((row, r) => (wide[r] ? rowW(row) : 0))));
+    const set = (ns, left, w) => { let at = left + (w - rowW(ns)) / 2; for (const n of ns) { n.x = at; at += n.w + gapX; } };
+    const setRow = (r) => {
+      if (wide[r]) set(rows[r], x0, total - x0);
+      else for (const c of cols) set(rows[r].filter((n) => n.lane === c.lane), c.x, c.w);
+    };
+    const mid = (n) => n.x + n.w / 2;
+    rows.forEach((_, r) => setRow(r));
+    for (let pass = 0; pass < 8; pass++) {
+      const near = pass % 2 ? down : up;
+      const avg = new Map();
+      for (const r of pass % 2 ? rows.map((_, i) => i).reverse() : rows.keys()) {
+        for (const n of rows[r]) { const ns = near.get(n); avg.set(n, ns ? ns.reduce((t, m) => t + mid(m), 0) / ns.length : mid(n)); }
+        rows[r].sort((a, b) => avg.get(a) - avg.get(b) || num(a.id, b.id));
+        setRow(r);
+      }
+    }
+
+    // Between two rows, links that share neither end run at different heights, so they can't be read as joined
+    const top = new Map(lanes.map((l) => [l, Math.min(...[...nodes.values()].filter((n) => n.lane === l).map((n) => n.row))]));
+    const titles = (r) => ([...top.values()].includes(r) ? head : 0); // room for the titles of frames starting on this row
+    let y = y0 + titles(0);
+    rows.forEach((row, r) => {
+      const h = Math.max(30, ...row.filter((n) => !n.pass).map((n) => n.h));
+      for (const n of row) { n.y = y; if (n.pass) n.h = h; }
+      const runs = new Map();
+      for (const l of all) {
+        const i = l.path.findIndex((n) => n.row === r);
+        if (i < 0 || i === l.path.length - 1) continue;
+        const a = l.path[i], b = l.path[i + 1];
+        const key = up.get(b).length > down.get(a).length ? b : a;
+        const run = runs.get(key) || runs.set(key, { a: Infinity, b: -Infinity, links: [] }).get(key);
+        run.a = Math.min(run.a, mid(a), mid(b)); run.b = Math.max(run.b, mid(a), mid(b));
+        run.links.push([l, i]);
+      }
+      const tracks = [];
+      for (const run of [...runs.values()].sort((p, q) => p.a - q.a)) {
+        let t = tracks.findIndex((end) => end + 6 < run.a);
+        if (t < 0) t = tracks.push(0) - 1;
+        tracks[t] = run.b;
+        for (const [l, i] of run.links) (l.bend ||= [])[i] = y + h + pad + 6 + t * 8;
+      }
+      y += h + pad + 12 + Math.max(1, tracks.length) * 8 + titles(r + 1);
+    });
+  };
+  return { nodes, links: all, lanes, place };
 }

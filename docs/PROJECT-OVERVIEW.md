@@ -336,6 +336,8 @@ Pictures show exactly how to label each container:
    - **Draggable boxes** (v38). Lines follow a dragged box. The layout is saved on the project (`matrixLayout`) and syncs to the team. **Reset layout** returns to automatic.
 
      A saved drag can hold an old layout in place (this is what kept the 1003/1013 problem visible until reset).
+7. **Group by intervention** (`groupByLane`, v149). A column and frame per intervention, sharing the site-wide rows. "Same as" groups split into one box per intervention. Links that share neither end run at different heights between rows. Dragged positions are in `matrixLayoutGrouped`.
+8. **Spot dates** (`js/dating.js`, v149). A context's date is its latest find period. A find is flagged as likely redeposited when its period ends on or before the start of the spot date of a stratigraphically earlier deposit (or of its own context). Nothing is flagged while there are loops.
 
 ---
 
@@ -709,6 +711,7 @@ Other points:
 | `js/qgis-style.js` | QGIS style interpreter |
 | `js/shape-fields.js` | Shape ↔ record field mapping and geometry measures |
 | `js/matrix.js` | Stratigraphic checks and Harris matrix layout |
+| `js/dating.js` | Spot dates and likely redeposited finds for the matrix |
 | `js/numbers.js` | Number blocks |
 | `js/helpers.js` | Colour, inclusions and profile helpers; context picker; photo board |
 | `js/export.js` | CSV, ZIP and backup |
