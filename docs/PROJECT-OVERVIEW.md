@@ -534,6 +534,7 @@ New tables with a `site_code` column are picked up automatically by the app (`fw
 - **Trench plan.** The same renderer, embedded at the bottom of each trench form and zoomed to the trench.
   - It lists what's inside the trench.
   - **📐 Fill dimensions from the outline** uses the minimum rotated rectangle to give length, width, area and orientation.
+- **Timeline** (v151, `js/timeline.js`, shared with the web map). `shapeDater()` dates a shape from `excavated_date`, `survey_date` or `located_on`, else from the record its number points to; never from `edited_at`. `timelineSteps()` groups shapes and records into the days that added something, and `openTimeline()` is the player. The Site plan skips later shapes when drawing and hit-testing; the web map tags each Leaflet layer with `tlDay` and hides later ones with CSS, which keeps the drawing order. No database changes.
 - **Colour-vision palettes** (`CVD_LOOK`, Okabe–Ito) with marker shapes and dashed lines.
 
 ---

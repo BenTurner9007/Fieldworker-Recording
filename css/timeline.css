@@ -1,0 +1,43 @@
+/* OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
+/* The site timeline player (js/timeline.js), on the phone's Site plan and the web map */
+.tl-bar {
+  --tl-bg: var(--surface, #fff); --tl-ink: var(--text, #1d2327); --tl-mark: #c2410c;
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 1001; cursor: default;
+  padding: 8px 12px; background: var(--tl-bg); color: var(--tl-ink);
+  border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgb(0 0 0 / .18); font-size: .9rem; line-height: 1.35;
+}
+.tl-top { display: flex; align-items: center; gap: 6px; }
+.tl-btn {
+  flex: none; min-width: 44px; min-height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--tl-bg); color: var(--tl-ink); font: inherit; font-size: 1.15rem; font-weight: 700; cursor: pointer;
+}
+.tl-btn:disabled { opacity: .4; cursor: default; }
+.tl-play { background: var(--tl-ink); color: var(--tl-bg); }
+.tl-date { flex: 1 1 auto; min-width: 0; line-height: 1.2; }
+.tl-date strong { font-size: 1.1rem; white-space: nowrap; }
+.tl-date span { white-space: nowrap; opacity: .8; }
+.tl-speed { flex: none; width: auto; min-height: 44px; padding: 0 .4em; border: 1px solid var(--line); border-radius: 10px; background: var(--tl-bg); color: var(--tl-ink); font: inherit; }
+.tl-track { margin: 6px 0 2px; }
+.tl-bars { position: relative; height: 26px; margin: 0 8px; }
+.tl-bars i { position: absolute; bottom: 0; transform: translateX(-50%); border-radius: 2px 2px 0 0; background: var(--tl-ink); opacity: .22; }
+.tl-bars i.past { opacity: .6; }
+.tl-bars i.now { background: var(--tl-mark); opacity: 1; }
+.tl-range { display: block; width: 100%; height: 24px; min-height: 0; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--tl-mark); cursor: pointer; }
+.tl-bar p { margin: 0; }
+.tl-new { font-weight: 600; }
+.tl-total { opacity: .85; font-size: .85rem; }
+@media (max-width: 560px) { .tl-top { flex-wrap: wrap; } .tl-date { order: -1; flex-basis: 100%; } .tl-speed { margin-left: auto; } }
+
+/* The phone's Site plan: the map shrinks to sit above the player; adding things waits until it is closed */
+.plan-timeline-btn { position: absolute; right: 12px; top: 72px; z-index: 3; }
+.plan-wrap.empty .plan-timeline-btn, .plan-wrap.tl-on .plan-timeline-btn { display: none; }
+.plan-wrap.tl-on .plan { height: calc(100% - var(--tl-h, 0px)); }
+.plan-wrap.tl-on .plan-info, .plan-wrap.tl-on .plan-banner { bottom: calc(var(--tl-h, 0px) + 8px); }
+.plan-wrap.tl-on .plan-attrib { bottom: calc(var(--tl-h, 0px) + 4px); }
+.plan-wrap.tl-on .plan-fabs > :is(#plan-me, #plan-bh, #plan-tp, #plan-hazard, #plan-label) { display: none; }
+.plan .tl-hl { fill: none; stroke: #ffd400; stroke-width: 9; stroke-linejoin: round; stroke-linecap: round; opacity: .9; }
+
+/* The web map */
+.map.tl-on .leaflet-bottom { bottom: var(--tl-h, 0px); }
+.leaflet-container .tl-later { display: none !important; }
+.leaflet-container .tl-added { filter: drop-shadow(0 0 2px #ffd400) drop-shadow(0 0 5px #ffd400); }

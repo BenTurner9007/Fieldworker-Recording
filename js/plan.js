@@ -11,6 +11,7 @@ import * as walk from './walk.js';
 import * as monuments from './monuments.js';
 import { bngToWgs84, basemapOn, setBasemap, basemapSVG, drawBasemapOnCanvas, ATTRIBUTION, COPYRIGHT_URL } from './basemap.js';
 import { shapeFields, recordNo, bulkRecordKeys, bulkShapeKey } from './shape-fields.js';
+import { shapeDater, recordDay, timelineSteps, openTimeline, dayText } from './timeline.js';
 import { symbolFor, drawSymbol, styleColour, mainColour, evalLabel, drawLabel } from './qgis-style.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -255,6 +256,7 @@ export async function renderPlan($el, ctx) {
   const saved = focus ? null : (() => { try { return JSON.parse(sessionStorage.getItem(VIEW_KEY) || 'null'); } catch { return null; } })();
   const remember = () => { try { sessionStorage.setItem(VIEW_KEY, JSON.stringify({ view: state.view, selected: state.selected })); } catch {} };
   const setLayers = (rec) => {
+    tl?.player?.close(); // new shapes: the timeline would be out of date
     state.layerInfo = rec;
     state.layers = buildLayers(rec);
     state.forms = rec?.forms || {};
@@ -269,6 +271,11 @@ export async function renderPlan($el, ctx) {
   // QGIS-styled and shown? (null symbol = hidden by the QGIS categories)
   const styled = (l, f) => state.qgis && l.style && f.sym !== undefined;
   const hiddenByStyle = (l, f) => styled(l, f) && f.sym === null;
+  // The timeline (js/timeline.js), while it's open: { day, days: Map(shape → its day), player }
+  let tl = null;
+  const later = (day) => !!tl && !!day && day > tl.day;
+  const hidden = (l, f) => hiddenByStyle(l, f) || later(tl?.days.get(f));
+  const laterRec = (r) => !!tl && later(recordDay(r));
   setLayers(stored);
   const counts = {};
   const pointsFrom = () => {
@@ -298,6 +305,7 @@ export async function renderPlan($el, ctx) {
       <div class="plan" id="plan" tabindex="0" aria-label="Site plan. Drag to pan, pinch or scroll to zoom, tap a feature for details."></div>
       <button type="button" class="fab plan-layers-btn" id="plan-layers-btn" aria-expanded="false" aria-controls="plan-sheet">${icon('menu')} Layers &amp; find</button>
       <button type="button" class="fab plan-snap-btn" id="plan-snap" aria-label="Snapshot to the notebook" title="Snapshot this view to the notebook" ${ctx.snapshot && !ctx.snapFor ? '' : 'hidden'}>${icon('camera')}<span class="snap-word"> Snapshot</span></button>
+      <button type="button" class="fab plan-timeline-btn" id="plan-timeline" aria-label="Timeline" title="Timeline: play the site forward day by day" ${inForm || ctx.snapFor ? 'hidden' : ''}>${icon('timeline')}</button>
       <div class="plan-fabs">
         <button type="button" class="fab" id="plan-in" aria-label="Zoom in">＋</button>
         <button type="button" class="fab" id="plan-out" aria-label="Zoom out">－</button>
@@ -456,6 +464,7 @@ export async function renderPlan($el, ctx) {
       const wc = WALK_COLOUR();
       const groups = new Map(); // stroke width → path data
       for (const r of state.walks) {
+        if (laterRec(r)) continue;
         const tr = liveTrack(r);
         const d = (tr?.segs || []).filter((sg) => sg.length > 1).map(path).join('');
         if (!d) continue;
@@ -470,21 +479,24 @@ export async function renderPlan($el, ctx) {
       if (!state.show['gis:' + l.name]) continue;
       const showTag = l.tag && k > (l.tagZoom ?? (l.small ? 25 : 6));
       for (const f of l.feats) {
-        if (!onScreen(f.bbox, 30 / k) || hiddenByStyle(l, f)) continue;
+        if (!onScreen(f.bbox, 30 / k) || hidden(l, f)) continue;
         const isSel = sel?.kind === 'gis' && sel.layer === l.name && sel.i === f.i;
         const q = styled(l, f);
         const st = `style="--c:${(q && mainColour(f.sym)) || l.colour}"`;
+        const isNew = !!tl && tl.days.get(f) === tl.day; // added on the timeline's day
         // Too small to see at this zoom: draw a marker so far-away layers are easy to find
         if (!f.pts.length && pxSize(f) < 5) {
           const [sx, sy] = toScreen(...bboxMid(f));
+          if (isNew) hl += `<circle class="tl-hl" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="7"/>`;
           far += `<circle class="far${isSel ? ' sel' : ''}" ${st} cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${isSel ? 7 : 5}"/>`;
           continue;
         }
-        if (isSel) {
-          // highlight under the selected feature
-          if (f.polys.length) hl += `<path class="hl" d="${f.polys.map((p) => p.map((r) => path(r) + 'Z').join('')).join('')}"/>`;
-          if (f.lines.length) hl += `<path class="hl" d="${f.lines.map(path).join('')}"/>`;
-          for (const pt of f.pts) { const [sx, sy] = toScreen(...pt); hl += `<circle class="hl" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="11"/>`; }
+        if (isSel || isNew) {
+          // highlight under the selected feature, and what the timeline has just added
+          const cls = isSel ? 'hl' : 'tl-hl';
+          if (f.polys.length) hl += `<path class="${cls}" d="${f.polys.map((p) => p.map((r) => path(r) + 'Z').join('')).join('')}"/>`;
+          if (f.lines.length) hl += `<path class="${cls}" d="${f.lines.map(path).join('')}"/>`;
+          for (const pt of f.pts) { const [sx, sy] = toScreen(...pt); hl += `<circle class="${cls}" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${isSel ? 11 : 8}"/>`; }
         }
         if (q) {
           const svg = drawSymbol(f.sym, f, toScreen, k);
@@ -539,7 +551,7 @@ export async function renderPlan($el, ctx) {
     const pathOf = (coords, close) => coords.map(([x, y], i) => `${i ? 'L' : 'M'}${toScreen(x, y).map((v) => v.toFixed(1)).join(' ')}`).join('') + (close ? 'Z' : '');
     if (state.show['rec:hazard']) {
       for (const r of state.points) {
-        if (r.type !== 'hazard') continue;
+        if (r.type !== 'hazard' || laterRec(r)) continue;
         const sh = hazardShape(r), c = r.outline?.coords || [];
         const isSel = sel?.kind === 'rec' && sel.id === r.id;
         if (sh !== 'Point' && c.length >= (sh === 'Line' ? 2 : 3)) {
@@ -566,9 +578,10 @@ export async function renderPlan($el, ctx) {
     for (const [t, colour, shape] of POINT_LAYERS) {
       if (!state.show['rec:' + t]) continue;
       for (const r of state.points) {
-        if (r.type !== t) continue;
+        if (r.type !== t || laterRec(r)) continue;
         const [sx, sy] = toScreen(r.location.easting, r.location.northing);
         if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue;
+        if (tl && recordDay(r) === tl.day) hl += `<circle class="tl-hl" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="9"/>`;
         const isSel = sel?.kind === 'rec' && sel.id === r.id;
         if (t === 'fieldwalk' || t === 'detect') {
           const g = findGroup(t, r.findType);
@@ -612,14 +625,14 @@ export async function renderPlan($el, ctx) {
     const near = (d, cand) => { if (d < bestD) { bestD = d; best = cand; } };
     // points and far-away markers first, then lines, then the smallest polygon underneath
     for (const r of state.points) {
-      if (!state.show['rec:' + r.type]) continue;
+      if (!state.show['rec:' + r.type] || laterRec(r)) continue;
       const [px, py] = toScreen(r.location.easting, r.location.northing);
       near(Math.hypot(px - sx, py - sy), { kind: 'rec', id: r.id });
     }
     for (const l of state.layers) {
       if (!state.show['gis:' + l.name]) continue;
       for (const f of l.feats) {
-        if (hiddenByStyle(l, f)) continue;
+        if (hidden(l, f)) continue;
         const cand = { kind: 'gis', layer: l.name, i: f.i };
         if (!f.pts.length && pxSize(f) < 5) { const [px, py] = toScreen(...bboxMid(f)); near(Math.hypot(px - sx, py - sy), cand); }
         for (const pt of f.pts) { const [px, py] = toScreen(...pt); near(Math.hypot(px - sx, py - sy), cand); }
@@ -627,7 +640,7 @@ export async function renderPlan($el, ctx) {
     }
     if (!best && state.show['rec:walk']) {
       bestD = 10;
-      for (const r of state.walks) for (const sg of liveTrack(r)?.segs || []) for (let i = 1; i < sg.length; i++) {
+      for (const r of state.walks) if (!laterRec(r)) for (const sg of liveTrack(r)?.segs || []) for (let i = 1; i < sg.length; i++) {
         near(segDist(sx, sy, toScreen(sg[i - 1][0], sg[i - 1][1]), toScreen(sg[i][0], sg[i][1])), { kind: 'rec', id: r.id });
       }
     }
@@ -635,7 +648,7 @@ export async function renderPlan($el, ctx) {
       bestD = 10;
       for (const l of state.layers) {
         if (!state.show['gis:' + l.name]) continue;
-        for (const f of l.feats) if (!hiddenByStyle(l, f)) for (const line of f.lines) for (let i = 1; i < line.length; i++) {
+        for (const f of l.feats) if (!hidden(l, f)) for (const line of f.lines) for (let i = 1; i < line.length; i++) {
           near(segDist(sx, sy, toScreen(...line[i - 1]), toScreen(...line[i])), { kind: 'gis', layer: l.name, i: f.i });
         }
       }
@@ -645,7 +658,7 @@ export async function renderPlan($el, ctx) {
       for (const l of state.layers) {
         if (!state.show['gis:' + l.name]) continue;
         for (const f of l.feats) {
-          if (!hiddenByStyle(l, f) && f.area < smallest && f.polys.some((p) => insidePolygon([mx, my], p))) { smallest = f.area; best = { kind: 'gis', layer: l.name, i: f.i }; }
+          if (!hidden(l, f) && f.area < smallest && f.polys.some((p) => insidePolygon([mx, my], p))) { smallest = f.area; best = { kind: 'gis', layer: l.name, i: f.i }; }
         }
       }
     }
@@ -839,7 +852,7 @@ export async function renderPlan($el, ctx) {
       g.fillStyle = '#222222'; g.font = '600 13px system-ui, sans-serif'; g.textBaseline = 'middle';
       const [e0, n1] = toMap(0, 0), [e1, n0] = toMap(W, H);
       const when = new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-      g.fillText(`${project.siteCode || ''} site plan · ${when} · centre E ${Math.round((e0 + e1) / 2)} N ${Math.round((n0 + n1) / 2)}`, 10, H + foot / 2);
+      g.fillText(`${project.siteCode || ''} site plan${tl ? ` as at ${dayText(tl.day)}` : ''} · ${when} · centre E ${Math.round((e0 + e1) / 2)} N ${Math.round((n0 + n1) / 2)}`, 10, H + foot / 2);
       const blob = await new Promise((resolve) => cv.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('Could not capture the plan');
       // where it shows, in British National Grid (so it could be placed back on a map later)
@@ -1349,6 +1362,32 @@ export async function renderPlan($el, ctx) {
     if (inForm) goHome(); else fit();
   };
 
+  // ---------- timeline: the plan and records day by day (js/timeline.js) ----------
+  function timelineData() {
+    const dayOf = shapeDater(records);
+    const days = new Map();
+    for (const l of state.layers) for (const f of l.feats) if (!hiddenByStyle(l, f)) days.set(f, dayOf(f.props));
+    return { days, data: timelineSteps(records, days.values()) };
+  }
+  document.getElementById('plan-timeline').onclick = () => {
+    const { days, data } = timelineData();
+    if (!data.steps.length) { ctx.toast?.('Nothing on this project has a date yet, so there is no timeline to play'); return; }
+    if (state.placing) stopPlacing();
+    openSheet(false);
+    state.selected = null; state.editing = false; showInfo();
+    tl = { day: '', days, player: null };
+    const wrap = $plan.closest('.plan-wrap');
+    const player = openTimeline({ host: wrap, wrap, data, onDay: (day) => {
+      tl.day = day;
+      // A shape that isn't there yet can't stay selected
+      const s = state.selected, r = s?.kind === 'rec' && records.find((x) => x.id === s.id);
+      const f = s?.kind === 'gis' && state.layers.find((l) => l.name === s.layer)?.feats.find((x) => x.i === s.i);
+      if (!state.editing && ((r && laterRec(r)) || (f && later(days.get(f))))) { state.selected = null; showInfo(); }
+      draw();
+    }, onClose: () => { tl = null; if ($plan.isConnected) draw(); } });
+    if (tl) tl.player = player;
+  };
+
   // Stop GPS when leaving the tab
   const offWalk = walk.onWalk(() => {
     const n = state.walks.length;
@@ -1356,7 +1395,7 @@ export async function renderPlan($el, ctx) {
     if (state.walks.length !== n) drawLayerChips();
     if (state.view) requestDraw();
   });
-  const stop = () => { if (watch != null) navigator.geolocation.clearWatch(watch); monuments.clearPosition('plan'); offWalk(); window.removeEventListener('hashchange', stop); };
+  const stop = () => { if (watch != null) navigator.geolocation.clearWatch(watch); monuments.clearPosition('plan'); offWalk(); tl?.player?.close(); window.removeEventListener('hashchange', stop); };
   window.addEventListener('hashchange', stop);
 
   const planObserver = new ResizeObserver(() => (state.view ? requestDraw() : goHome()));

@@ -28,6 +28,7 @@ import * as bh from './boreholes.js';
 import * as tp from './testpits.js';
 import { safetySummaryHTML } from './safety.js';
 import * as pg from './progress.js';
+import { shapeDater, recordDay, timelineSteps, openTimeline } from './timeline.js';
 import { setupEditing } from './webgis-edit.js';
 import { buildReport, shrink } from './client-report.js';
 import { buildStory, storyScript, storyEntries, orderEntries, photosAllowed } from './story.js';
@@ -60,6 +61,7 @@ const S = {
   highlight: null,
   dirty: false,        // an edit form has changes that aren't saved yet
   measuring: null,     // the measure tool, while it's on
+  timeline: null,      // the timeline player (js/timeline.js), while it's open: { day, player }
 };
 
 // ---------- small UI helpers ----------
@@ -272,6 +274,7 @@ async function openProject(id, { refresh = false } = {}) {
   $('research-btn').hidden = !S.me.team || S.client; // team only: never clients, nor the client view
   if (S.editBtn) S.editBtn.hidden = !canEdit();
   S.ed?.stopTools();
+  if (!refresh) S.timeline?.player.close();
   document.body.classList.toggle('client-view', S.client);
   if (!refresh) busy(true, `Loading ${S.project.name || S.project.siteCode}…`);
   try {
@@ -366,11 +369,12 @@ function initMap() {
   S.map.on('layeradd', (e) => { if (e.layer.bufferMetres) sizeBuffers(); });
   setupPanels();
   setupMeasure();
+  setupTimeline();
   setupGridRef();
   // Editing the map: hazards (team), and QGIS shapes (supervisors and admins)
   S.ed = setupEditing({ S, $, esc, toast, ask, okToLeave, showPanel, panel, wirePanel, showSummary, openShape, editShape, openRecord, editRecord,
     drawMap, drawLayerList, layerTitle, featureLabel, fromRow, toLeaflet, isSupervisor });
-  S.editBtn = mapButton('topleft', 'edit-btn', () => S.ed.openEditPanel());
+  S.editBtn = mapButton('topleft', 'edit-btn', () => { S.timeline?.player.close(); S.ed.openEditPanel(); });
   S.editBtn.textContent = '✎';
   S.editBtn.title = 'Edit the map: draw hazards (and, for supervisors, site plan shapes)';
   S.editBtn.setAttribute('aria-label', S.editBtn.title);
@@ -497,6 +501,52 @@ function drawMeasure() {
   m.box.querySelector('[data-m=undo]').onclick = () => { m.pts.pop(); drawMeasure(); };
   m.box.querySelector('[data-m=clear]').onclick = () => { m.pts = []; m.hover = null; drawMeasure(); };
   m.box.querySelector('[data-m=done]').onclick = stopMeasure;
+}
+
+// ---------- timeline: the map and records day by day (js/timeline.js) ----------
+// Every map layer carries its day (tlDay, set in drawMap). Later ones are hidden with CSS rather than
+// taken off the map, so shapes keep their drawing order and the layer ticks still work.
+function setDay(layer, day) {
+  if (layer.eachLayer) layer.eachLayer((l) => setDay(l, day));
+  layer.tlDay = day;
+}
+function applyDay(layer) {
+  const el = layer.tlDay && layer.getElement?.();
+  if (!el) return;
+  const now = S.timeline?.day;
+  el.classList.toggle('tl-later', !!now && layer.tlDay > now);
+  el.classList.toggle('tl-added', !!now && layer.tlDay === now);
+}
+function timelineData() {
+  const dayOf = shapeDater(S.records), days = [];
+  for (const [name, feats] of Object.entries(S.layers)) {
+    for (const f of feats || []) if (symbolFor(S.styles[name], f.props) !== null) days.push(dayOf(f.props));
+  }
+  return timelineSteps(S.records, days);
+}
+function setupTimeline() {
+  const b = S.timelineBtn = mapButton('topleft', 'timeline-btn', () => {
+    if (S.timeline) { S.timeline.player.close(); return; }
+    const data = timelineData();
+    if (!data.steps.length) { toast('Nothing on this project has a date yet, so there is no timeline to play'); return; }
+    if (S.measuring) stopMeasure();
+    S.ed.stopTools();
+    if (S.highlight) { S.map.removeLayer(S.highlight); S.highlight = null; }
+    const wrap = S.map.getContainer();
+    S.timeline = { day: '', player: null };
+    b.classList.add('on');
+    S.timeline.player = openTimeline({ host: wrap, wrap, data,
+      onDay: (day) => { S.timeline.day = day; S.map.eachLayer(applyDay); },
+      onClose: () => { S.timeline = null; b.classList.remove('on'); S.map.eachLayer(applyDay); } });
+    const bar = wrap.querySelector('.tl-bar');
+    L.DomEvent.disableClickPropagation(bar);
+    L.DomEvent.disableScrollPropagation(bar);
+  });
+  b.innerHTML = icon('timeline');
+  b.title = 'Timeline: play the site forward day by day';
+  b.setAttribute('aria-label', b.title);
+  // A layer ticked on while the timeline is open
+  S.map.on('layeradd', (e) => { if (S.timeline) applyDay(e.layer); });
 }
 
 // ---------- keys: Esc closes, ↑ ↓ step through the records list ----------
@@ -626,6 +676,7 @@ function drawMap(fit) {
   S.groups.clear();
   const bounds = L.latLngBounds([]);
   let pi = 0;
+  const dayOf = shapeDater(S.records); // for the timeline
 
   // Site plan (QGIS) layers
   const names = Object.keys(S.layers).filter((n) => S.layers[n]?.length)
@@ -664,6 +715,7 @@ function drawMap(fit) {
       }
       if (label && name !== 'context_labels' && lyr.bindTooltip) lyr.bindTooltip(esc(label), { sticky: true, className: 'tip' });
       lyr.featureRef = { name, i };
+      setDay(lyr, dayOf(f.props));
       group.addLayer(lyr);
     });
     addGroup(`gis:${name}`, { title: layerTitle(name), group, count: S.layers[name].length, swatch: legend || { kind: 'poly', fill: fallback, stroke: fallback }, section: 'Site plan',
@@ -688,6 +740,8 @@ function drawMap(fit) {
         : L.polygon(g.ll, { color: c, weight: 2, fillColor: c, fillOpacity: st.fill });
       lyr.bindTooltip(esc(tip), { sticky: true, className: 'tip' }).on('click', () => mapBusy() || openShape(name, i));
       lyr.featureRef = { name, i };
+      // Its colour is today's status: on the timeline it shows from the day it got it
+      setDay(lyr, String(f.props.status_date || '').slice(0, 10) || dayOf(f.props));
       group.addLayer(lyr);
     }
     const used = new Set(feats.map((f) => statusOf(name, f.props)?.[0] || 'Other'));
@@ -711,6 +765,7 @@ function drawMap(fit) {
     const fallback = PALETTE[pi++ % PALETTE.length];
     const group = L.featureGroup();
     for (const r of list) {
+      const add = (l) => { setDay(l, recordDay(r)); group.addLayer(l); };
       const ll = toLatLng([Number(posOf(r).easting), Number(posOf(r).northing)]);
       if (type === 'hazard') { // a warning sign, as on the phones' site plan
         if (r.status === 'Removed') continue;
@@ -721,21 +776,21 @@ function drawMap(fit) {
             const buf = (sh === 'Line' ? L.polyline(lls, { fill: false }) : L.polygon(lls, { fillColor: '#f59e0b', fillOpacity: 0.1 }))
               .setStyle({ color: '#f59e0b', opacity: 0.25, lineJoin: 'round', lineCap: 'round', interactive: false });
             buf.bufferMetres = acc;
-            group.addLayer(buf);
+            add(buf);
           }
           const shp = sh === 'Line' ? L.polyline(lls, { color: '#b45309', weight: 3, dashArray: '9 4' })
             : L.polygon(lls, { color: '#b45309', weight: 2.5, dashArray: '9 4', fillColor: '#f59e0b', fillOpacity: 0.25 });
-          group.addLayer(shp.bindTooltip(tip + (acc ? ` · GPS ± ${Math.round(acc)} m` : ''), { sticky: true, className: 'tip' }).on('click', () => mapBusy() || openRecord(r.id)));
+          add(shp.bindTooltip(tip + (acc ? ` · GPS ± ${Math.round(acc)} m` : ''), { sticky: true, className: 'tip' }).on('click', () => mapBusy() || openRecord(r.id)));
         } else if (Number(posOf(r).accuracy) > 0) { // a point taken by GPS: a ring as wide as its accuracy
-          group.addLayer(L.circle(ll, { radius: Number(posOf(r).accuracy), color: '#f59e0b', weight: 1.2, dashArray: '4 3', fillColor: '#f59e0b', fillOpacity: 0.1, interactive: false }));
+          add(L.circle(ll, { radius: Number(posOf(r).accuracy), color: '#f59e0b', weight: 1.2, dashArray: '4 3', fillColor: '#f59e0b', fillOpacity: 0.1, interactive: false }));
         }
-        group.addLayer(L.marker(ll, { icon: L.divIcon({ className: 'hz-ico', html: '<span>⚠</span>', iconSize: [26, 24], iconAnchor: [13, 14] }) })
+        add(L.marker(ll, { icon: L.divIcon({ className: 'hz-ico', html: '<span>⚠</span>', iconSize: [26, 24], iconAnchor: [13, 14] }) })
           .bindTooltip(esc(recName(type, r) + (r.status ? ` · ${r.status}` : '')), { className: 'tip' })
           .on('click', () => mapBusy() || openRecord(r.id)));
         continue;
       }
       const c = findGroup(type, r.findType)?.colour || fallback;
-      group.addLayer(L.circleMarker(ll, { radius: 6, color: '#fff', weight: 1.5, fillColor: c, fillOpacity: 0.95 })
+      add(L.circleMarker(ll, { radius: 6, color: '#fff', weight: 1.5, fillColor: c, fillOpacity: 0.95 })
         .bindTooltip(esc(recName(type, r) + (r.findType ? ` · ${r.findType}` : '')), { className: 'tip' })
         .on('click', () => mapBusy() || openRecord(r.id)));
     }
@@ -748,15 +803,18 @@ function drawMap(fit) {
   if (walks.length) {
     const group = L.featureGroup();
     for (const r of walks) {
+      const add = (l) => { setDay(l, recordDay(r)); group.addLayer(l); };
       for (const seg of r.track.segs) {
         const pts = seg.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])).map((p) => toLatLng([p[0], p[1]]));
-        if (pts.length > 1) group.addLayer(L.polyline(pts, { color: '#7b3294', weight: 3, opacity: 0.75 })
+        if (pts.length > 1) add(L.polyline(pts, { color: '#7b3294', weight: 3, opacity: 0.75 })
           .bindTooltip(esc(recName('walk', r)), { sticky: true, className: 'tip' }).on('click', () => mapBusy() || openRecord(r.id)));
       }
     }
     addGroup('walks', { title: 'Walked routes', group, count: walks.length, swatch: { kind: 'line', stroke: '#7b3294', weight: 3 }, section: 'Recorded on the phones', on: !keepOff.has('walks') });
     try { bounds.extend(group.getBounds()); } catch { /* empty */ }
   }
+
+  S.timeline?.player.update(timelineData());
 
   if (fit) {
     if (bounds.isValid()) S.map.fitBounds(bounds.pad(0.1), { maxZoom: 19 });
