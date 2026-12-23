@@ -1669,6 +1669,9 @@ async function viewRecord(pid, type, rid) {
   const contexts = registers.context;
   const linked = (await linkedRecords(pid, type, record)).filter(([t]) => !(type === 'context' && ['find', 'bulk', 'sample'].includes(t)));
   const fromContext = type === 'context' && !isNew ? await contextFinds(pid, record) : null;
+  // A drawing sheet: every drawing, and the ones on it when the form opened
+  const allDrawings = type === 'sheet' ? await db.records(pid, 'drawing') : [];
+  const sheetHas = isNew ? [] : allDrawings.filter((d) => bareNo(d.sheet) && bareNo(d.sheet) === bareNo(record.number)).sort((a, b) => numericSort(a.number, b.number));
   const pendingImages = []; // images added before save
   const removedImages = [];
   const existingImages = isNew ? [] : await db.filesFor(record.id);
@@ -1734,6 +1737,13 @@ async function viewRecord(pid, type, rid) {
         <fieldset class="panel"><legend>Linked records</legend>
           ${linked.map(([t, list]) => `<p><span class="muted">${esc(TYPES[t].plural)}:</span> ${list.map((r) =>
             `<a class="ctx" href="#/p/${pid}/${t}/${r.id}">${esc(recName(t, r))}</a>`).join('')}</p>`).join('')}
+        </fieldset>` : ''}
+
+      ${type === 'sheet' ? `
+        <fieldset class="panel"><legend>Drawings on this sheet</legend>
+          <div class="field wide"><label for="f-sheetDrawings">Drawing numbers</label>
+            <input id="f-sheetDrawings" name="sheetDrawings" type="text" autocomplete="off" value="${esc(sheetHas.map((d) => d.number).join(', '))}" placeholder="e.g. 1, 2, or pick below"></div>
+          <p class="muted" id="sheet-note" aria-live="polite"></p>
         </fieldset>` : ''}
 
       ${type === 'sheet' && !isNew ? `
@@ -1975,6 +1985,26 @@ async function viewRecord(pid, type, rid) {
   if (type === 'context') { attachBuilders(form); attachMunsell(form); }
   // Photos and drawings: tick contexts off the register, shown as [cut] / (fill)
   if (type === 'photo' || type === 'drawing') contextPicker(form, contexts);
+  if (type === 'sheet') {
+    contextPicker(form, allDrawings, 'sheetDrawings', {
+      what: 'drawings', register: 'drawing', filter: 'Filter: number, type, context or description',
+      label: (n) => 'D' + (bareNo(n) || n), small: (d) => d.description || d.drawingType, title: (d) => TYPES.drawing.summary(d),
+      find: (d) => `D${d.number} ${d.drawingType || ''} ${d.contexts || ''} ${d.description || ''}`,
+    });
+    // What saving will do: make records for new numbers, and move drawings off other sheets
+    const note = () => {
+      const p = sheetPlan(field(form, 'sheetDrawings').value, allDrawings, sheetHas, record.number);
+      document.getElementById('sheet-note').textContent = [
+        p.bad.length && `Not a drawing number: ${p.bad.join(', ')}.`,
+        p.make.length && `Not registered yet, so saving adds ${p.make.length === 1 ? 'it' : 'them'} to the drawing register: ${p.make.map((n) => 'D' + n).join(', ')}.`,
+        p.move.length && `On another sheet now: ${p.move.map((d) => `D${d.number} (sheet ${d.sheet})`).join(', ')}.`,
+      ].filter(Boolean).join(' ') || 'Pick registered drawings, or type a new number to add it to the drawing register.';
+    };
+    field(form, 'sheetDrawings').addEventListener('input', note);
+    field(form, 'sheetDrawings').addEventListener('change', note);
+    form.addEventListener('click', () => setTimeout(note)); // the picker's buttons
+    note();
+  }
   // GPS position (fieldwalking finds): starts by itself on a new record
   if (def.fields.some((f) => f.type === 'gps')) attachGPS(form, def.fields, isNew);
   // Boreholes and hazards: put the point on the site plan by hand (no GPS, or GPS not good enough)
@@ -2512,6 +2542,15 @@ async function viewRecord(pid, type, rid) {
       checkOut.push([f.refType, n]);
     }
 
+    // The drawings listed on a sheet: check the numbers, and ask before taking any off another sheet
+    let onSheet = null;
+    if (type === 'sheet') {
+      onSheet = sheetPlan(field(form, 'sheetDrawings').value, await db.records(pid, 'drawing'), sheetHas, original?.number ?? number, number);
+      if (onSheet.bad.length) { toast(`Not a drawing number: ${onSheet.bad.join(', ')}`, 'err'); field(form, 'sheetDrawings').focus(); return false; }
+      if (onSheet.move.length && !(await ask(`Move to sheet ${number}?`, {
+        items: onSheet.move.map((d) => `D${d.number} is on sheet ${d.sheet}`), body: 'A drawing can only be on one sheet.', ok: 'Move' }))) return false;
+    }
+
     readForm(form, def.fields, record);
     // A changed interpretation keeps the earlier one, so the record shows how thinking developed
     if (def.history && original && def.history.some((k) => original[k])
@@ -2564,6 +2603,8 @@ async function viewRecord(pid, type, rid) {
     for (const id of removedImages) await db.removeFile(id);
     if (type === 'context') await syncReciprocals(pid, original, record, siblings);
 
+    const madeDrawings = onSheet ? await saveSheetDrawings(project, record, onSheet) : [];
+
     // Shapes on the site plan that are this record follow the edit (number, context, trench…)
     let shapeMsg = '';
     if (original && project.siteCode) {
@@ -2581,7 +2622,7 @@ async function viewRecord(pid, type, rid) {
     const fresh = await db.get('projects', pid);
     if (fresh) { fresh.updated = record.updated; await db.put('projects', fresh); }
     sync.syncSoon();
-    const issued = checkOut.map(([t, n]) => `${lowerLabel(TYPES[t].label)} ${n}`).join(', ');
+    const issued = [...checkOut.map(([t, n]) => `${lowerLabel(TYPES[t].label)} ${n}`), ...madeDrawings.map((n) => `D${n}`)].join(', ');
     const carried = moved.size ? ` · ${moved.size} linked record${moved.size === 1 ? '' : 's'} renumbered` : '';
     toast(`${def.noNumber || def.name ? def.label + ' ' + recName(type, record) : `${def.label} ${def.prefix}${record.number}`} saved${issued ? ` · issued ${issued}` : ''}${carried}${shapeMsg}`);
     return true;
@@ -2618,6 +2659,52 @@ async function viewRecord(pid, type, rid) {
 const BAG_TYPES = ['bulk', 'find', 'sample', 'fieldwalk', 'detect'];
 // "SF12", "12", "[1000]" and "(1001)" match 12, 1000 and 1001: brackets are the [cut] / (deposit) convention
 const bareNo = (v) => String(v ?? '').trim().replace(/^[[(]\s*|\s*[\])]$/g, '').replace(/^[A-Za-z]+\s*/, '').toLowerCase();
+
+/**
+ * What the "Drawings on this sheet" box asks for. text: the box; drawings: the project's drawings;
+ * had: those on the sheet when the form opened; from / to: the sheet's number before and after.
+ * { bad: not numbers, make: numbers with no record, add: records to put on it, move: those of them on
+ * another sheet now, remove: records to take off it }.
+ */
+function sheetPlan(text, drawings, had, from, to = from) {
+  const words = String(text || '').split(/[\s,;]+/).filter((w) => w && !/^d$/i.test(w)); // "D 5" is D5
+  const bad = words.filter((w) => !/^\d+[a-z]?$/.test(bareNo(w)));
+  const want = [...new Set(words.filter((w) => !bad.includes(w)).map((w) => bareNo(w).replace(/^0+(?=\d)/, '')))];
+  const no = (d) => bareNo(d.number).replace(/^0+(?=\d)/, '');
+  const hadIds = new Set(had.map((d) => d.id)), here = [from, to].map(bareNo);
+  const kept = new Set(had.map(no));
+  const add = [], make = [];
+  for (const n of want) {
+    if (kept.has(n)) continue;
+    const d = drawings.find((x) => no(x) === n);
+    if (d) add.push(d); else make.push(n);
+  }
+  return { bad, make, add, move: add.filter((d) => bareNo(d.sheet) && !here.includes(bareNo(d.sheet))),
+    remove: drawings.filter((d) => hadIds.has(d.id) && !want.includes(no(d)) && here.includes(bareNo(d.sheet))) };
+}
+
+/** Put the drawings on (or take them off) a saved sheet, and make records for new numbers. Returns the numbers made. */
+async function saveSheetDrawings(project, sheet, plan) {
+  const cache = project.siteCode ? await db.get('layers', project.siteCode) : null;
+  const edits = [];
+  for (const [list, to] of [[plan.add, String(sheet.number)], [plan.remove, '']]) for (const { id } of list) {
+    const d = await db.get('records', id); // as it is now (a renumbered sheet has already carried its drawings)
+    if (!d || d.deleted || String(d.sheet ?? '') === to) continue;
+    const before = { ...d };
+    d.sheet = to;
+    logChanges('drawing', before, d, editor());
+    await db.save('records', d);
+    edits.push(...recordToShapes('drawing', before, d, cache));
+  }
+  for (const n of plan.make) {
+    const id = uid();
+    surveyFresh.add(id);
+    await db.save('records', { id, projectId: project.id, type: 'drawing', number: /^\d+$/.test(n) ? Number(n) : n, sheet: String(sheet.number),
+      recorder: sheet.recorder || '', date: sheet.date || today(), relationships: [] });
+  }
+  if (edits.length) await sync.setGisValues(project.siteCode, edits);
+  return plan.make;
+}
 
 /** Records in other registers that point at this one (e.g. contexts in a feature). */
 async function linkedRecords(pid, type, record) {

@@ -594,7 +594,8 @@ export const TYPES = {
   },
 
   // Drawing sheets (the permatrace): numbered from their own register. A drawing gives the sheet
-  // it is on (Sheet no.), so several drawings can share one sheet.
+  // it is on (Sheet no.), so several drawings can share one sheet. The sheet's form lists its drawings
+  // (saveSheetDrawings in app.js), but the link is only kept on the drawings.
   sheet: {
     label: 'Drawing sheet',
     plural: 'Drawing sheets',
@@ -605,7 +606,6 @@ export const TYPES = {
     summary: (r) => [r.sheetSize, r.description].filter(Boolean).join(' — '),
     fields: [
       { key: 'sheetSize', label: 'Size', type: 'select', options: ['A4', 'A3', 'A2', 'A1', 'A0', 'Other'] },
-      { key: 'material', label: 'Material', type: 'select', options: ['Permatrace / drafting film', 'Graph paper', 'Other'] },
       { key: 'description', label: 'What’s on it', type: 'textarea', wide: true, hint: 'e.g. Sections, Trench 2' },
       common.recorder, common.date, common.notes,
     ],

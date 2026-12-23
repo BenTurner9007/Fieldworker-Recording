@@ -365,8 +365,13 @@ export const ctxLabel = (n, c) => (c?.contextType === 'Cut' ? `[${n}]` : `(${n})
  * Pick several contexts from the register for a "Contexts shown" box (photos,
  * drawings). The box keeps the plain list ("1003, 1004"); the picker shows them
  * in [cut] / (fill) brackets. Typing in the box still works.
+ * opts: the same picker for another register (the drawings on a sheet): what (its plural), label(number,
+ * record), small(record): the words under a number, find(record): the text the filter looks in.
  */
-export function contextPicker(form, contexts, key = 'contexts') {
+export function contextPicker(form, contexts, key = 'contexts', opts = {}) {
+  const { what = 'contexts', register = 'context', filter = 'Filter: number, type or interpretation', label = ctxLabel,
+    small = (c) => c.interpretation, title = (c) => [c.contextType, c.interpretation].filter(Boolean).join(' — '),
+    find = (c) => `${c.number} ${c.contextType || ''} ${c.interpretation || ''}` } = opts;
   const el = form.querySelector(`[name="${key}"]`);
   const wrap = el?.closest('.field');
   if (!wrap) return;
@@ -377,8 +382,8 @@ export function contextPicker(form, contexts, key = 'contexts') {
   const box = document.createElement('div');
   box.className = 'ctx-pick';
   box.innerHTML = `<div class="ctx-chosen" aria-live="polite"></div>
-    <details class="builder"><summary>Pick from the context register</summary><div class="builder-body">
-      <input type="search" class="ctx-filter" placeholder="Filter: number, type or interpretation" aria-label="Filter contexts">
+    <details class="builder"><summary>Pick from the ${register} register</summary><div class="builder-body">
+      <input type="search" class="ctx-filter" placeholder="${esc(filter)}" aria-label="Filter ${what}">
       <div class="picks ctx-all"></div></div></details>`;
   wrap.append(box);
   const $chosen = box.querySelector('.ctx-chosen'), $all = box.querySelector('.ctx-all'), $f = box.querySelector('.ctx-filter');
@@ -387,13 +392,13 @@ export function contextPicker(form, contexts, key = 'contexts') {
     const sel = list();
     const on = new Set(sel.map(bare));
     $chosen.innerHTML = sel.length
-      ? sel.map((n) => `<button type="button" class="pick on" data-x="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(ctxLabel(n, byNo.get(bare(n))))} <b aria-hidden="true">×</b></button>`).join('')
-      : '<span class="muted">No contexts chosen yet</span>';
+      ? sel.map((n) => `<button type="button" class="pick on" data-x="${esc(n)}" aria-label="Remove ${esc(n)}">${esc(label(n, byNo.get(bare(n))))} <b aria-hidden="true">×</b></button>`).join('')
+      : '<span class="muted">No ' + what + ' chosen yet</span>';
     const q = $f.value.trim().toLowerCase();
-    const shown = all.filter((c) => !q || `${c.number} ${c.contextType || ''} ${c.interpretation || ''}`.toLowerCase().includes(q));
+    const shown = all.filter((c) => !q || find(c).toLowerCase().includes(q));
     $all.innerHTML = shown.length ? shown.map((c) => `<button type="button" class="pick" data-n="${esc(c.number)}" aria-pressed="${on.has(bare(c.number))}"
-        title="${esc([c.contextType, c.interpretation].filter(Boolean).join(' — '))}">${esc(ctxLabel(c.number, c))}${c.interpretation ? `<small>${esc(String(c.interpretation).slice(0, 24))}</small>` : ''}</button>`).join('')
-      : `<span class="muted">${all.length ? 'No match' : 'No contexts recorded yet: type the numbers in the box'}</span>`;
+        title="${esc(title(c))}">${esc(label(c.number, c))}${small(c) ? `<small>${esc(String(small(c)).slice(0, 24))}</small>` : ''}</button>`).join('')
+      : `<span class="muted">${all.length ? 'No match' : `No ${what} recorded yet: type the numbers in the box`}</span>`;
   };
   const set = (arr) => { setValue(el, [...new Set(arr)].sort(sortNo).join(', ')); };
   box.addEventListener('click', (e) => {
