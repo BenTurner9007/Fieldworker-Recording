@@ -179,8 +179,8 @@ export async function drawingScansZip(project, onProgress = () => {}) {
     if (!blob) { missing++; continue; }
     entries.push({ name: it.name, data: new Uint8Array(await blob.arrayBuffer()) });
   }
-  const list = ['file_name,drawing,type,scale,sheet,contexts', ...items.map((it) =>
-    [it.name, 'D' + it.d.number, it.d.drawingType, it.d.scale, it.d.sheet, it.d.contexts].map(csvCell).join(','))];
+  const list = ['file_name,drawing,type,scale,sheet,intervention,contexts', ...items.map((it) =>
+    [it.name, 'D' + it.d.number, it.d.drawingType, it.d.scale, it.d.sheet, it.d.intervention, it.d.contexts].map(csvCell).join(','))];
   entries.push({ name: 'drawing_files.csv', data: new TextEncoder().encode('\ufeff' + list.join('\r\n')) });
   return { blob: makeZip(withLicence(project, entries)), count: items.length - missing, missing };
 }

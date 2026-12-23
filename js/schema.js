@@ -622,11 +622,12 @@ export const TYPES = {
     hasImages: true,
     imagesLabel: 'Drawing sheet scans',
     imageMax: 6000,
-    summary: (r) => [r.drawingType, r.scale, r.contexts].filter(Boolean).join(' — '),
+    summary: (r) => [r.drawingType, r.scale, r.intervention && `intervention ${r.intervention}`, r.contexts].filter(Boolean).join(' — '),
     fields: [
       { key: 'drawingType', label: 'Type', type: 'select', options: ['Plan', 'Section', 'Elevation', 'Profile', 'Other'] },
       { key: 'scale', label: 'Scale', type: 'select', options: ['1:5', '1:10', '1:20', '1:50', '1:100', 'Other'] },
       { key: 'sheet', label: 'Sheet no.', type: 'ref', refType: 'sheet', hint: 'From the Drawing sheets register' },
+      { key: 'intervention', label: 'Intervention no.', type: 'ref', refType: 'intervention', hint: 'Filled in from the contexts if left empty', showIf: notTestPit('intervention') },
       { key: 'contexts', label: 'Contexts shown', type: 'text', wide: true, hint: 'e.g. 1001, 1002 — or pick below' },
       { key: 'description', label: 'Description', type: 'textarea', wide: true },
       common.recorder, common.date,

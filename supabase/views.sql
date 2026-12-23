@@ -347,6 +347,7 @@ select
   nullif(r.data ->> 'drawingType', '') as drawing_type,
   nullif(r.data ->> 'scale', '') as scale,
   nullif(r.data ->> 'sheet', '') as sheet,
+  nullif(r.data ->> 'intervention', '') as intervention,
   nullif(r.data ->> 'contexts', '') as contexts,
   nullif(r.data ->> 'description', '') as description,
   nullif(r.data ->> 'recorder', '') as recorder,

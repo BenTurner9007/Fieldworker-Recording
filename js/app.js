@@ -2094,7 +2094,7 @@ async function viewRecord(pid, type, rid) {
       const ctxNos = n ? live(allCtx).filter((c) => bareNo(c.intervention) === n).map((c) => bareNo(c.number)) : [];
       const inInt = (r) => ctxNos.includes(bareNo(r.context));
       const byNo = (a, b) => numericSort(bareNo(a.number), bareNo(b.number));
-      const dwg = live(drawings).filter((d) => String(d.contexts ?? '').split(/[\s,;]+/).some((c) => c && ctxNos.includes(bareNo(c)))).sort(byNo);
+      const dwg = live(drawings).filter((d) => (n && bareNo(d.intervention) === n) || String(d.contexts ?? '').split(/[\s,;]+/).some((c) => c && ctxNos.includes(bareNo(c)))).sort(byNo);
       const sf = live(finds).filter(inInt).sort(byNo);
       const miss = (what) => `<span class="missing">${esc(what)}</span>`;
       const line = (label, items, none) => `<div class="tyvek-line"><span class="tyvek-key">${label}</span><span class="tyvek-items">${items.length ? items.join(' ') : miss(none)}</span></div>`;
@@ -2180,6 +2180,15 @@ async function viewRecord(pid, type, rid) {
     $ctx.addEventListener('change', () => {
       const c = registers.context.find((r) => String(r.number) === $ctx.value.trim());
       if (c?.intervention && !$int.value.trim()) $int.value = c.intervention;
+    });
+  }
+  // Drawings: filled in from the contexts shown, when they are all in the same intervention
+  if (type === 'drawing' && $int) {
+    field(form, 'contexts').addEventListener('change', () => {
+      if ($int.value.trim()) return;
+      const nos = field(form, 'contexts').value.split(/[\s,;]+/).map(bareNo).filter(Boolean);
+      const ints = new Set(contexts.filter((c) => nos.includes(bareNo(c.number)) && c.intervention).map((c) => String(c.intervention)));
+      if (ints.size === 1) $int.value = [...ints][0];
     });
   }
   document.getElementById('rel-me') && field(form, 'number').addEventListener('input', (e) => { document.getElementById('rel-me').textContent = e.target.value; });

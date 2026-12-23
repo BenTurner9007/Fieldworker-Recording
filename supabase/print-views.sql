@@ -127,7 +127,7 @@ begin
   drop view if exists gis.register_drawings;
   create view gis.register_drawings as
   select row_number() over (order by site_code, gis.fw_sort_no(number))::bigint as fid, site_code,
-    number as drawing_no, drawing_type, scale, sheet, contexts, description, recorder, record_date
+    number as drawing_no, drawing_type, scale, sheet, contexts, description, recorder, record_date, intervention
   from fw_private.fw_drawings;
 
   if to_regclass('fw_private.fw_photos') is not null then
