@@ -11,6 +11,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="js/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="css/webgis.css">
+  <link rel="stylesheet" href="css/matrix.css">
   <link rel="stylesheet" href="css/timeline.css">
   <script src="config.js"></script>
   <script src="js/vendor/supabase.js"></script>
@@ -28,6 +29,7 @@
     <div class="spacer"></div>
     <label id="preview-wrap" class="chip" hidden title="See the project the way a client sees it"><input type="checkbox" id="preview"> Client view</label>
     <button id="refresh-btn" class="btn" hidden title="Fetch the latest records and map layers"><span class="ico" aria-hidden="true">↻</span> Refresh</button>
+    <button id="matrix-btn" class="btn" hidden title="The site's Harris matrix, grouped by intervention, with spot dates">Matrix…</button>
     <button id="research-btn" class="btn" hidden title="Search contexts and finds across every project">⌕ Research…</button>
     <button id="progress-btn" class="btn" hidden>Progress…</button>
     <button id="story-btn" class="btn" hidden title="Make a public web page about the site from the diary: text, photos and a map that moves as you scroll">Story…</button>
@@ -73,6 +75,7 @@
   <div id="toast" class="toast" role="status" hidden></div>
   <dialog id="dlg" class="dlg"></dialog>
   <dialog id="col-dlg" class="dlg col-dlg" aria-label="Your colours"></dialog>
+  <dialog id="mx-dlg" class="dlg mx-dlg" aria-label="Harris matrix"></dialog>
   <dialog id="rq-dlg" class="dlg rq-dlg" aria-label="Search across projects"></dialog>
 </body>
 </html>

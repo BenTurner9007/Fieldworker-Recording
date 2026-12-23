@@ -76,6 +76,15 @@ probable or possible relationships). This sheet's context is the black box. Cont
 to that are outside the intervention have dashed boxes. With no intervention number, it shows the
 context and its direct neighbours. If the relationships loop, it says so instead.
 
+The intervention's contexts sit in a frame titled with its number and feature type; contexts from
+outside it stand outside the frame. Under a number is its **spot date**: the period of the latest
+dateable find from that context (**Period** on small finds and bulk finds). A warning sign marks
+finds that are likely to be redeposited: older than finds from an earlier context anywhere on the
+site, or than others from the same context.
+
+**The whole site's matrix in a layout:** on the web map, open **Matrix…** and save **⬇ Picture (SVG)**,
+then add it to the layout with *Add Item → Add Picture*. It is a snapshot, so save it again after changes.
+
 The plan shows the layers that are switched on in the project, so turn on what you want
 behind it: `excavated_slots`, `trench_location`, `limit_of_excavation`, a basemap. Keep
 `context_sheets` above them.

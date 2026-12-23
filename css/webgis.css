@@ -466,3 +466,19 @@ button.term-name { cursor: pointer; }
 .st-opts { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; }
 .dlg .st-opts label { display: flex; align-items: center; gap: .4rem; font-weight: 400; }
 .dlg .st-opts input { width: auto; }
+
+/* Harris matrix (css/matrix.css draws it, with the phone app's colour names) */
+.mx-dlg { --text: var(--ink); --surface: var(--card); --brand: #1f56c4; --warn: #8a5a00; --warn-bg: #fff4dc; width: 96vw; height: 94vh; max-width: none; max-height: none; overflow: hidden; }
+.mx-dlg[open] { display: flex; flex-direction: column; }
+.mx-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1.2rem; padding: 0.7rem 1.2rem; border-bottom: 1px solid var(--line); }
+.mx-head h2 { margin: 0; font-size: 1.15rem; }
+.dlg .mx-toggle { display: inline-flex; }
+.dlg .mx-toggle input { width: 1.1rem; height: 1.1rem; }
+.mx-body { flex: 1; min-height: 0; overflow: auto; padding: 0.4rem 1.2rem 1.2rem; }
+.mx-dlg .matrix-wrap { overflow: visible; }
+.mx-dlg .matrix.fit { width: 100%; height: auto; }
+.mx-note { background: var(--warn-bg); border-radius: 8px; padding: 0.5rem 0.9rem; margin: 0.4rem 0; }
+.mx-note summary { cursor: pointer; font-weight: 600; }
+.mx-note h3 { display: none; }
+.mx-note .panel { background: none; border: 0; padding: 0; overflow: visible; }
+.dlg .mx-toggle { gap: 0.5rem; }

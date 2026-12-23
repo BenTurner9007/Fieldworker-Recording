@@ -5,8 +5,11 @@
 --   gis.fw_context_sheet_rich(context)  the paper-style sheet as simple HTML
 --        (tables, no script) for a Text widget on the QGIS form: the
 --        context_sheet column of context_labels_linked and excavated_slots_linked
---   gis.fw_matrix_svg(contexts)         a Harris matrix as SVG, laid out with the
---        same rules as the app's matrix (js/matrix.js)
+--   gis.fw_matrix_svg(contexts, info)   a Harris matrix as SVG, laid out with the
+--        same rules as the app's matrix (js/matrix.js). info adds the intervention's
+--        frame and title, and the spot dates
+--   gis.fw_matrix_info(project)         those dates (as js/dating.js works them out),
+--        the context types and the intervention names of one site
 --   gis.fw_matrix_for(svg, context_no)  that matrix with one context's box in black,
 --        as a 'base64:' picture source: the context_matrix_svg column of gis.context_sheets
 -- Run before linked-views.sql and context-sheets.sql (both use these when present).
@@ -145,6 +148,13 @@ $$;
 -- ctxs = [[number, type, relationships], …], relationships as the app stores them
 -- ([{rel, target, certainty}]). Returns an SVG with {{F …}} {{T …}} {{O …}} colour
 -- tokens on each box, filled in by gis.fw_matrix_for() for the context being printed.
+-- A warning sign, drawn (not every machine has the character), its foot at y
+create or replace function gis.fw_matrix_warn(x numeric, y numeric, colour text) returns text
+language sql immutable set search_path = pg_catalog, public, gis, extensions as $$
+  select '<path d="M' || round(x + 5.5, 1) || ' ' || round(y - 9, 1) || 'L' || round(x + 11, 1) || ' ' || round(y + 0.5, 1) || 'H' || round(x, 1) || 'Z" fill="none" stroke="' || colour || '" stroke-width="1.2" stroke-linejoin="round"/>'
+    || '<path d="M' || round(x + 5.5, 1) || ' ' || round(y - 6, 1) || 'V' || round(y - 2.8, 1) || 'M' || round(x + 5.5, 1) || ' ' || round(y - 1.8, 1) || 'V' || round(y - 0.8, 1) || '" fill="none" stroke="' || colour || '" stroke-width="1.2"/>'
+$$;
+
 create or replace function gis.fw_matrix_note(msg text) returns text
 language sql immutable as $$
   select '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="260" viewBox="0 0 420 260">'
@@ -152,13 +162,18 @@ language sql immutable as $$
     || gis.fw_h(msg) || '</text></svg>'
 $$;
 
-create or replace function gis.fw_matrix_svg(ctxs jsonb) returns text
-language plpgsql immutable as $fn$
+-- info (or null): { lane, types: {no: type}, dates: {no: [[period, start, end] …]}, old: {no: [period …]},
+--   lanes: {bare intervention no: {t: title, s: feature type}} }. lane = the intervention these contexts
+--   are in: they get a titled frame, with contexts from outside it standing outside the frame.
+create or replace function gis.fw_matrix_svg(ctxs jsonb, info jsonb) returns text
+language plpgsql immutable set search_path = pg_catalog, public, gis, extensions as $fn$
 #variable_conflict use_column
 declare
   sep constant text := chr(31);
   ch constant numeric := 8.4; pad constant numeric := 9; bh constant numeric := 26;
-  gapx constant numeric := 14; gapy constant numeric := 18; m constant numeric := 6;
+  gapx constant numeric := 14; gapy numeric := 18; m constant numeric := 6;
+  bhs numeric := 26; framed boolean; lane jsonb; head numeric := 0; inw numeric := 0; outw numeric := 0; inx numeric; ow numeric; iw numeric; n_in int;
+  fr1 int; fr2 int; ftop numeric; fbot numeric; ty numeric; spot text; olds text[]; oldt text; flagged boolean := false; datew numeric; fx numeric; my numeric;
   known text[]; types jsonb; rep jsonb; groups jsonb;
   ea text[]; eb text[]; ecert boolean[];
   clos jsonb; has_loop boolean;
@@ -175,6 +190,9 @@ begin
     return gis.fw_matrix_note('No context to draw.');
   end if;
   select array_agg(e ->> 0), jsonb_object_agg(e ->> 0, coalesce(e ->> 1, '')) into known, types from jsonb_array_elements(ctxs) e;
+  types := coalesce(info -> 'types', '{}'::jsonb) || types; -- contexts from outside: [cut] or (deposit) too
+  lane := case when coalesce(info ->> 'lane', '') <> '' then coalesce(info -> 'lanes' -> (info ->> 'lane'), jsonb_build_object('t', 'Int. ' || (info ->> 'lane'))) end;
+  framed := lane is not null;
 
   -- "Same as": one box for the whole group, named by its lowest number
   with recursive rels as (
@@ -284,39 +302,88 @@ begin
         box := box || jsonb_build_object(x, jsonb_build_object('w', 4));
       else
         select array_agg(p) into parts from jsonb_array_elements_text(coalesce(groups -> x, jsonb_build_array(x))) p;
-        select pad * 2 + sum(length(case when types ->> p = 'Cut' then '[' || p || ']' else '(' || p || ')' end) * ch) + (count(*) - 1) * 3 * ch
+        select sum(length(case when types ->> p = 'Cut' then '[' || p || ']' else '(' || p || ')' end) * ch) + (count(*) - 1) * 3 * ch
           into cw from unnest(parts) p;
-        box := box || jsonb_build_object(x, jsonb_build_object('w', cw, 'parts', to_jsonb(parts)));
+        -- under the numbers: the spot date (latest find period), and the periods that look redeposited
+        select array_agg(l order by o) into olds from (select l, min(po * 100 + lo) as o from unnest(parts) with ordinality p(p, po), jsonb_array_elements_text(info -> 'old' -> p) with ordinality l(l, lo) group by l) q;
+        select l ->> 0 into spot from unnest(parts) p, jsonb_array_elements(info -> 'dates' -> p) l order by (l ->> 1)::int desc, (l ->> 2)::int limit 1;
+        if spot = any(olds) then spot := null; end if;
+        oldt := olds[1] || case when array_length(olds, 1) > 1 then ' +' || (array_length(olds, 1) - 1) else '' end;
+        datew := coalesce(length(spot) * 6.2, 0) + coalesce(length(oldt) * 6.2 + 14, 0) + case when spot is not null and oldt is not null then 7 else 0 end;
+        if datew > 0 then bhs := 41; end if;
+        if oldt is not null then flagged := true; end if;
+        box := box || jsonb_build_object(x, jsonb_strip_nulls(jsonb_build_object('w', pad * 2 + greatest(cw, datew), 'nw', cw, 'dw', datew,
+          'h', case when datew > 0 then 41 else bh end, 'parts', to_jsonb(parts), 'out', not (parts && known), 'spot', spot, 'old', oldt)));
       end if;
       bw := bw + (box -> x ->> 'w')::numeric + gapx;
     end loop;
     rw := rw || (bw - gapx);
     maxw := greatest(maxw, bw - gapx);
   end loop;
-  for r in 0 .. nrows - 1 loop
-    bx := m + (maxw - rw[r + 1]) / 2;
-    for x in select jsonb_array_elements_text(lv -> r) loop
-      box := jsonb_set(box, array[x], (box -> x) || jsonb_build_object('x', bx, 'y', m + r * (bh + gapy)));
-      bx := bx + (box -> x ->> 'w')::numeric + gapx;
+  if framed then
+    -- The intervention's own boxes (and the lines through them) in the frame; outside contexts that share
+    -- a row with it to the right of the frame; rows of nothing but outside contexts centred over it
+    for r in 0 .. nrows - 1 loop
+      select coalesce(sum(w1) filter (where not o), 0) + greatest(count(*) filter (where not o) - 1, 0) * gapx, coalesce(sum(w1) filter (where o), 0) + count(*) filter (where o) * gapx, count(*) filter (where not o)
+        into iw, ow, n_in
+        from (select (box -> v ->> 'w')::numeric as w1, coalesce((box -> v ->> 'out')::boolean, false) as o from jsonb_array_elements_text(lv -> r) v) q;
+      if n_in > 0 then inw := greatest(inw, iw); outw := greatest(outw, ow); else inw := greatest(inw, ow - gapx); end if;
+      if exists (select 1 from jsonb_array_elements_text(lv -> r) v where not (v like '~%') and not (box -> v ->> 'out')::boolean) then fr1 := coalesce(fr1, r); fr2 := r; end if;
     end loop;
+    head := 34; inw := greatest(inw, length(lane ->> 't') * 15, length(coalesce(lane ->> 's', '')) * 11.5); -- wide enough for the title to sit beside a line down the middle
+    inx := m + 8; maxw := inw + 16 + outw; gapy := 22;
+  end if;
+  ty := m;
+  for r in 0 .. nrows - 1 loop
+    my := ty - gapy / 2; -- lines into this row run across here (above the frame's title)
+    if framed then
+      if r = fr1 then ftop := ty; ty := ty + head; end if;
+      select coalesce(sum(w1) filter (where not o), 0) + greatest(count(*) filter (where not o) - 1, 0) * gapx, coalesce(sum(w1) filter (where o), 0) + greatest(count(*) filter (where o) - 1, 0) * gapx, count(*) filter (where not o)
+        into iw, ow, n_in
+        from (select (box -> v ->> 'w')::numeric as w1, coalesce((box -> v ->> 'out')::boolean, false) as o from jsonb_array_elements_text(lv -> r) v) q;
+      bx := inx + (inw - case when n_in > 0 then iw else ow end) / 2;
+      fx := case when n_in > 0 then inx + inw + 8 + gapx else bx end; -- where outside contexts start
+    else
+      bx := m + (maxw - rw[r + 1]) / 2;
+    end if;
+    for x in select jsonb_array_elements_text(lv -> r) loop
+      if framed and coalesce((box -> x ->> 'out')::boolean, false) then
+        box := jsonb_set(box, array[x], (box -> x) || jsonb_build_object('x', fx, 'y', ty, 'my', my));
+        fx := fx + (box -> x ->> 'w')::numeric + gapx;
+      else
+        box := jsonb_set(box, array[x], (box -> x) || jsonb_build_object('x', bx, 'y', ty, 'my', my));
+        bx := bx + (box -> x ->> 'w')::numeric + gapx;
+      end if;
+    end loop;
+    ty := ty + bhs;
+    if framed and r = fr2 then ty := ty + 8; fbot := ty; end if;
+    if r < nrows - 1 then ty := ty + gapy; end if;
   end loop;
-  cw := maxw + m * 2; chh := m * 2 + nrows * bh + (nrows - 1) * gapy;
+  cw := maxw + m * 2; chh := ty + m;
+  if framed then
+    svg := '<rect x="' || m || '" y="' || round(ftop, 1) || '" width="' || round(inw + 16, 1) || '" height="' || round(fbot - ftop, 1) || '" rx="6" fill="#f0f3f7" stroke="#8a97a8" stroke-width="1"/>';
+  end if;
 
   -- Lines: down from the later box, across, down into the earlier one (through each waypoint)
   for i in 1 .. array_length(la, 1) loop
-    y := (box -> la[i] ->> 'y')::numeric + bh;
+    y := (box -> la[i] ->> 'y')::numeric + (box -> la[i] ->> 'h')::numeric;
     d := 'M' || round((box -> la[i] ->> 'x')::numeric + (box -> la[i] ->> 'w')::numeric / 2, 1) || ' ' || round(y, 1);
-    for stp in select jsonb_build_object('x', (box -> v ->> 'x')::numeric + (box -> v ->> 'w')::numeric / 2, 'top', (box -> v ->> 'y')::numeric, 'bot', (box -> v ->> 'y')::numeric + bh) as s
+    for stp in select jsonb_build_object('my', box -> v -> 'my', 'x', (box -> v ->> 'x')::numeric + (box -> v ->> 'w')::numeric / 2, 'top', (box -> v ->> 'y')::numeric, 'bot', (box -> v ->> 'y')::numeric + bhs) as s
                from jsonb_array_elements_text(vias -> (i - 1)) with ordinality q(v, o) order by o loop
-      ym := (y + (stp ->> 'top')::numeric) / 2;
+      ym := (stp ->> 'my')::numeric;
       d := d || 'V' || round(ym, 1) || 'H' || round((stp ->> 'x')::numeric, 1) || 'V' || round((stp ->> 'top')::numeric, 1) || 'V' || round((stp ->> 'bot')::numeric, 1);
       y := (stp ->> 'bot')::numeric;
     end loop;
     sx := (box -> lb[i] ->> 'x')::numeric + (box -> lb[i] ->> 'w')::numeric / 2;
-    ym := (y + (box -> lb[i] ->> 'y')::numeric) / 2;
+    ym := (box -> lb[i] ->> 'my')::numeric;
     d := d || 'V' || round(ym, 1) || 'H' || round(sx, 1) || 'V' || round((box -> lb[i] ->> 'y')::numeric, 1);
     svg := svg || '<path d="' || d || '" fill="none" stroke="#111" stroke-width="1.4"' || case when lunsure[i] then ' stroke-dasharray="4 3"' else '' end || '/>';
   end loop;
+
+  if framed then -- the frame's title, over the lines
+    svg := svg || '<g font-family="Arial, Helvetica, sans-serif"><text x="' || (m + 7) || '" y="' || round(ftop + 14, 1) || '" font-size="12" font-weight="bold" fill="#111">' || gis.fw_h(lane ->> 't') || '</text>'
+      || '<text x="' || (m + 7) || '" y="' || round(ftop + 26, 1) || '" font-size="10.5" fill="#555">' || gis.fw_h(lane ->> 's') || '</text></g>';
+  end if;
 
   -- Boxes: [cuts] and (deposits), "=" between same-as numbers; dashed when outside this intervention
   for x in select key from jsonb_each(box) where left(key, 1) <> '~' order by key loop
@@ -324,10 +391,10 @@ begin
     outside := not (parts && known);
     mine_tok := ' ' || array_to_string(parts, ' ') || ' ';
     svg := svg || '<rect x="' || round((box -> x ->> 'x')::numeric, 1) || '" y="' || round((box -> x ->> 'y')::numeric, 1)
-         || '" width="' || round((box -> x ->> 'w')::numeric, 1) || '" height="' || bh || '" fill="{{F' || mine_tok || '}}" stroke="'
+         || '" width="' || round((box -> x ->> 'w')::numeric, 1) || '" height="' || (box -> x ->> 'h') || '" fill="{{F' || mine_tok || '}}" stroke="'
          || case when outside then '#888" stroke-dasharray="3 2"' else '#111"' end || ' stroke-width="1.2"/>'
          || '<g fill="{{' || case when outside then 'O' else 'T' end || mine_tok || '}}" font-family="Courier New, Courier, monospace" font-size="14" font-weight="bold">';
-    tx := (box -> x ->> 'x')::numeric + pad;
+    tx := (box -> x ->> 'x')::numeric + ((box -> x ->> 'w')::numeric - (box -> x ->> 'nw')::numeric) / 2;
     for j in 1 .. array_length(parts, 1) loop
       lab := case when types ->> parts[j] = 'Cut' then '[' || parts[j] || ']' else '(' || parts[j] || ')' end;
       if j > 1 then
@@ -338,6 +405,19 @@ begin
       tx := tx + length(lab) * ch;
     end loop;
     svg := svg || '</g>';
+    if (box -> x ->> 'dw')::numeric > 0 then
+      tx := (box -> x ->> 'x')::numeric + ((box -> x ->> 'w')::numeric - (box -> x ->> 'dw')::numeric) / 2;
+      y := (box -> x ->> 'y')::numeric + 34;
+      svg := svg || '<g fill="{{T' || mine_tok || '}}" font-family="Arial, Helvetica, sans-serif" font-size="10.5" font-weight="bold">';
+      if box -> x ? 'spot' then
+        svg := svg || case when box -> x ? 'old' then '<text x="' || round(tx, 1) || '"' else '<text x="' || round((box -> x ->> 'x')::numeric + (box -> x ->> 'w')::numeric / 2, 1) || '" text-anchor="middle"' end || ' y="' || round(y, 1) || '">' || gis.fw_h(box -> x ->> 'spot') || '</text>';
+        tx := tx + length(box -> x ->> 'spot') * 6.2 + 7;
+      end if;
+      if box -> x ? 'old' then
+        svg := svg || gis.fw_matrix_warn(tx, y, '{{T' || mine_tok || '}}') || '<text x="' || round(tx + 14, 1) || '" y="' || round(y, 1) || '">' || gis.fw_h(box -> x ->> 'old') || '</text>';
+      end if;
+      svg := svg || '</g>';
+    end if;
   end loop;
 
   -- Contexts with no order to anything yet, listed under the matrix
@@ -348,6 +428,13 @@ begin
     chh := chh + 22;
   end if;
 
+  -- What the warning sign means, when there is one
+  if flagged then
+    svg := svg || '<g fill="#555" font-family="Arial, Helvetica, sans-serif" font-size="10.5">' || gis.fw_matrix_warn(m, chh + 12, '#555')
+         || '<text x="' || (m + 14) || '" y="' || round(chh + 12, 1) || '">Finds likely to be redeposited</text></g>';
+    chh := chh + 20; cw := greatest(cw, 190);
+  end if;
+
   -- A small matrix is not blown up to fill the box: at least 420 × 260, centred
   ox := greatest(0, (420 - cw) / 2); oy := greatest(0, (260 - chh) / 2);
   cw := greatest(cw, 420); chh := greatest(chh, 260);
@@ -355,6 +442,10 @@ begin
     || '<g transform="translate(' || round(ox, 1) || ' ' || round(oy, 1) || ')">' || svg || '</g></svg>';
 end
 $fn$;
+
+-- Without the frame or dates
+create or replace function gis.fw_matrix_svg(ctxs jsonb) returns text
+language sql immutable set search_path = pg_catalog, public, gis, extensions as $$ select gis.fw_matrix_svg(ctxs, null::jsonb) $$;
 
 -- One context's copy of its matrix: its own box black, as a picture source for print layouts
 create or replace function gis.fw_matrix_for(svg text, me text) returns text
@@ -373,6 +464,74 @@ begin
 end
 $fn$;
 
+-- ---- Spot dates, context types and intervention names of one site ------------------------
+-- The same rules as the app (js/dating.js): a context's spot date is the period of its latest
+-- dateable find; a find is likely redeposited when its period ended before the spot date of a
+-- stratigraphically earlier context, or of its own. Contexts ticked "Possibly intrusive finds"
+-- date nothing above them, and nothing is marked while the site's relationships loop.
+create or replace function gis.fw_matrix_info(p_project text) returns jsonb
+language plpgsql stable security definer set search_path = pg_catalog, public, gis, extensions as $fn$
+declare dates jsonb; olds jsonb := '{}'; rep jsonb; ea text[]; eb text[]; ra text[]; rb text[]; n int;
+begin
+  with ctx as (select number::text as no, gis.fw_bare(number::text) as b from public.fw_records where project_id = p_project and type = 'context' and not deleted),
+  f as (select distinct c.no, coalesce(nullif(v.synonym_of, ''), v.term) as label, v.start_year as s, v.end_year as e
+        from public.fw_records r
+        join ctx c on c.b = gis.fw_bare(r.data ->> 'context')
+        join lateral (select * from public.fw_vocab_terms v where v.list = 'period-list' and v.start_year is not null
+          and lower(regexp_replace(v.term, '[^A-Za-z0-9]', '', 'g')) = lower(regexp_replace(r.data ->> 'period', '[^A-Za-z0-9]', '', 'g')) limit 1) v on true
+        where r.project_id = p_project and r.type in ('find', 'bulk') and not r.deleted and coalesce(trim(r.data ->> 'period'), '') <> '')
+  select jsonb_object_agg(no, l) into dates from (select no, jsonb_agg(jsonb_build_array(label, s, coalesce(e, 9999)) order by s desc, e) as l from f group by no) q;
+
+  if dates is not null then
+    -- "Same as" numbers are one deposit
+    with recursive rels as (
+      select r.number::text as me, trim(x ->> 'target') as t, x ->> 'rel' as rel
+      from public.fw_records r, jsonb_array_elements(case when jsonb_typeof(r.data -> 'relationships') = 'array' then r.data -> 'relationships' else '[]' end) x
+      where r.project_id = p_project and r.type = 'context' and not r.deleted and coalesce(trim(x ->> 'target'), '') <> ''),
+    und(a, b) as (select me, t from rels where rel = 'sameAs' union select t, me from rels where rel = 'sameAs'),
+    reach(n, o) as (select a, a from und union select reach.n, und.b from reach join und on und.a = reach.o),
+    reps as (select r.n, min(r.o) as rr from reach r group by r.n),
+    e as (select distinct coalesce(p.rr, later) as a, coalesce(q.rr, earlier) as b
+          from (select case when rel in ('above', 'cuts', 'fills') then me else t end as later, case when rel in ('above', 'cuts', 'fills') then t else me end as earlier
+                from rels where rel in ('above', 'cuts', 'fills', 'below', 'cutBy', 'filledBy')) z
+          left join reps p on p.n = later left join reps q on q.n = earlier)
+    select (select jsonb_object_agg(reps.n, reps.rr) from reps), (select array_agg(a) from e where a <> b), (select array_agg(b) from e where a <> b) into rep, ea, eb;
+    rep := coalesce(rep, '{}');
+
+    -- A loop: links are left once every box with nothing above it has been taken away, again and again
+    ra := ea; rb := eb;
+    loop
+      n := coalesce(array_length(ra, 1), 0);
+      exit when n = 0;
+      select array_agg(a), array_agg(b) into ra, rb from unnest(ra, rb) u(a, b) where a in (select unnest(rb));
+      exit when coalesce(array_length(ra, 1), 0) = n;
+    end loop;
+    if n = 0 then
+      with recursive own as (select key as no, coalesce(rep ->> key, key) as g, l ->> 0 as label, (l ->> 1)::int as s, (l ->> 2)::int as e from jsonb_each(dates), jsonb_array_elements(value) l),
+      spot as (select o.g, max(o.s) as s from own o
+               where not exists (select 1 from public.fw_records r where r.project_id = p_project and r.type = 'context' and not r.deleted and r.number::text = o.no
+                                 and jsonb_typeof(r.data -> 'observations') = 'array' and r.data -> 'observations' ? 'Possibly intrusive finds')
+               group by o.g),
+      -- every date found below (or in) each deposit, carried up the matrix
+      up(g, s) as (select g, s from spot union select u.a, up.s from up join unnest(ea, eb) u(a, b) on u.b = up.g),
+      below as (select g, max(s) as s from up group by g)
+      select coalesce(jsonb_object_agg(no, l), '{}') into olds
+      from (select o.no, jsonb_agg(o.label order by o.s desc, o.e) as l from own o join below b on b.g = o.g where b.s >= o.e group by o.no) q;
+    end if;
+  end if;
+
+  return jsonb_build_object('dates', coalesce(dates, '{}'::jsonb), 'old', olds,
+    'types', coalesce((select jsonb_object_agg(number::text, coalesce(data ->> 'contextType', '')) from public.fw_records where project_id = p_project and type = 'context' and not deleted), '{}'::jsonb),
+    'lanes', coalesce((select jsonb_object_agg(gis.fw_bare(number::text), jsonb_build_object('t', 'Int. ' || number, 's', left(trim(split_part(coalesce(data ->> 'monumentType', ''), ';', 1)), 24)))
+      from public.fw_records where project_id = p_project and type = 'intervention' and not deleted and gis.fw_bare(number::text) <> ''), '{}'::jsonb));
+end
+$fn$;
+-- It reads the records, so only the QGIS login (through gis.context_sheets) may run it
+revoke all on function gis.fw_matrix_info(text) from public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'qfield_editor') then grant execute on function gis.fw_matrix_info(text) to qfield_editor; end if;
+end $$;
+
 -- Pure functions of their arguments (they read no tables), so anyone who can see the
 -- views may run them, as views need: QGIS logs in as qfield_editor.
-grant execute on function gis.fw_context_sheet_rich(jsonb, text), gis.fw_matrix_svg(jsonb), gis.fw_matrix_for(text, text) to public;
+grant execute on function gis.fw_context_sheet_rich(jsonb, text), gis.fw_matrix_svg(jsonb), gis.fw_matrix_svg(jsonb, jsonb), gis.fw_matrix_warn(numeric, numeric, text), gis.fw_matrix_for(text, text) to public;

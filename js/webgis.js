@@ -28,6 +28,9 @@ import * as bh from './boreholes.js';
 import * as tp from './testpits.js';
 import { safetySummaryHTML } from './safety.js';
 import * as pg from './progress.js';
+import { checkMatrix } from './matrix.js';
+import { drawMatrix, laneOfContext, matrixFile, redepositedHTML } from './matrix-view.js';
+import { spotDates } from './dating.js';
 import { buildTimeline, openTimeline } from './timeline.js';
 import { setupEditing } from './webgis-edit.js';
 import { buildReport, shrink } from './client-report.js';
@@ -146,6 +149,7 @@ async function start() {
   $('archive-btn').onclick = archiveDialog;
   $('story-btn').onclick = storyDialog;
   $('progress-btn').onclick = () => progressDialog();
+  $('matrix-btn').onclick = () => matrixDialog();
   $('research-btn').onclick = () => openResearch({ sb: S.sb, toast, openRecordIn });
   $('colours-btn').onclick = openColours;
   // Colours chosen here go on the account too, so the phone app picks them up (as js/sync.js does)
@@ -308,6 +312,7 @@ async function openProject(id, { refresh = false } = {}) {
     return false;
   }
   S.byId = new Map(S.records.map((r) => [r.id, r]));
+  $('matrix-btn').hidden = !S.records.some((r) => r.type === 'context');
   S.loadedAt = new Date();
   $('refresh-btn').title = `Fetch the latest records and map layers (last fetched ${S.loadedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`;
   busy(false);
@@ -582,6 +587,7 @@ function setupHeader() {
   $('clients-btn').title = 'Clients who can see this project';
   set('clients-btn', icon('users'), 'Clients…');
   set('refresh-btn', '<span class="ico" aria-hidden="true">↻</span>', 'Refresh');
+  set('matrix-btn', '<span class="ico" aria-hidden="true">⋮⋮</span>', 'Matrix…');
   set('research-btn', '<span class="ico" aria-hidden="true">⌕</span>', 'Research…');
   set('colours-btn', '<span class="ico" aria-hidden="true">◐</span>', 'Colours…');
 }
@@ -1229,6 +1235,7 @@ async function openRecord(id, zoom = true) {
         <button class="link" id="back">← Project summary</button>
         <span class="spacer"></span>
         ${shapes.length || posOf(r) ? '<button class="btn" id="zoom">Show on map</button>' : ''}
+        ${r.type === 'context' ? '<button class="btn" id="mx-open">Matrix</button>' : ''}
         ${r.type === 'borehole' ? '<button class="btn" id="dm">Deposit model</button><button class="btn" id="dm-3d">3D model</button>' : ''}
         ${editable ? '<button class="btn primary" id="edit">Edit</button>' : ''}
       </div>
@@ -1251,6 +1258,7 @@ async function openRecord(id, zoom = true) {
   wirePanel();
   $('back').onclick = showSummary;
   if ($('zoom')) $('zoom').onclick = () => zoomToRecord(r, shapes);
+  if ($('mx-open')) $('mx-open').onclick = () => matrixDialog(r.number);
   if ($('dm')) $('dm').onclick = () => depositDialog(r.transect || null);
   if ($('dm-3d')) $('dm-3d').onclick = () => depositDialog(r.transect || null, 'viewer');
   for (const b of panel().querySelectorAll('[data-redraw]')) b.onclick = () => S.ed.redrawHazard(r, b.dataset.redraw);
@@ -1833,6 +1841,64 @@ async function sheetFiles(types, withContexts, withOthers) {
     }
   }
   return out;
+}
+
+// ---------- Harris matrix ----------
+// The whole site's matrix, as on the phone: look only (boxes are moved on the phone). A number
+// opens its record. Clients see the matrix and dates, not the team's checks.
+async function matrixDialog(current = '') {
+  const dlg = $('mx-dlg'), of = (...t) => S.records.filter((r) => t.includes(r.type));
+  const contexts = of('context'), matrix = checkMatrix(contexts);
+  const dating = spotDates(matrix, contexts, of('find', 'bulk'));
+  if (S.client) dating.flags = [];
+  const interventions = new Map(of('intervention').map((r) => [bare(r.number), r]));
+  const byNo = new Map(contexts.map((c) => [String(c.number), c]));
+  const link = (n) => (byNo.has(n) ? `<button class="link" data-open="${esc(byNo.get(n).id)}">${esc(n)}</button>` : esc(n));
+  const laneOf = laneOfContext(contexts), { cycles, conflicts, missing, isolated, levels } = matrix;
+  const canGroup = levels.some((row) => row.some((n) => (matrix.groups.get(n) || []).some(laneOf)));
+  const project = S.client ? S.project : await fullProject().catch(() => S.project); // boxes moved on a phone
+  const loops = cycles.length + conflicts.length;
+  const checks = S.client ? '' : `
+      ${loops ? `<div class="mx-note"><strong>Stratigraphic loops (${loops})</strong><ul>${cycles.map((c) => `<li>${c.map(link).join(' → ')}</li>`).join('')}${conflicts.map((x) => `<li>${link(x.from)} is the same as ${link(x.to)}, but also ${esc((RELATIONSHIPS[x.rel] || x.rel).toLowerCase())} it</li>`).join('')}</ul></div>` : ''}
+      ${dating.flags.length || dating.intrusive.length ? `<details class="mx-note"><summary>${dating.flags.length ? `⚠ Likely redeposited finds (${dating.flags.length})` : 'Contexts not used for dating'}</summary>${redepositedHTML(dating, link)}</details>` : ''}
+      ${missing.length ? `<p class="small">Referenced but not recorded: ${missing.map(esc).join(', ')}</p>` : ''}
+      ${dating.unknown.length ? `<p class="small warn-text">Periods not on the list, so not used: ${dating.unknown.map(esc).join(', ')}</p>` : ''}`;
+  dlg.innerHTML = `<div class="mx-head">
+      <h2>Harris matrix: ${esc(S.project.siteCode || S.project.name)}</h2>
+      ${canGroup ? `<label class="mx-toggle"><input type="checkbox" id="mxw-group"${localStorage.getItem('webgis:mxgroup') === 'off' ? '' : ' checked'}> Group by intervention</label>` : ''}
+      ${levels.length ? '<label class="mx-toggle"><input type="checkbox" id="mxw-fit"> Fit to window</label>' : ''}
+      <span class="spacer"></span>
+      ${levels.length ? '<button type="button" class="btn" id="mxw-save" title="For a report or a QGIS print layout">⬇ Picture (SVG)</button>' : ''}
+      <button type="button" class="btn" id="mxw-close">Close</button></div>
+    <div class="mx-body">
+      ${levels.length ? `<p class="muted small">Latest at the top. [Cuts] in square brackets, (deposits) in round; dashed lines are probable or possible. Under a number is its spot date: the period of the latest dateable find.${S.client ? '' : ' ⚠ marks finds that look redeposited.'} Click a number to open it.</p>`
+        : `<p>${cycles.length ? 'The relationships loop, so no matrix can be drawn yet.' : 'No relationships between contexts have been recorded yet.'}</p>`}
+      ${checks}
+      <div class="matrix-wrap" id="mxw"></div>
+      ${isolated.length ? `<p class="small">No relationships yet: ${isolated.map(link).join(' ')}</p>` : ''}
+    </div>`;
+  if (!dlg.open) dlg.showModal();
+  const draw = () => {
+    const grouped = !!$('mxw-group')?.checked;
+    const svg = drawMatrix($('mxw'), { matrix, dating, contexts, interventions, grouped, current,
+      saved: project[grouped ? 'matrixLayoutGrouped' : 'matrixLayout'], link: (type, rec) => `href="#" data-open="${esc(rec.id)}"` });
+    svg.classList.toggle('fit', $('mxw-fit').checked);
+    svg.querySelector('.mx-node.current')?.scrollIntoView({ block: 'center', inline: 'center' });
+  };
+  if (levels.length) {
+    draw();
+    if ($('mxw-group')) $('mxw-group').onchange = () => { localStorage.setItem('webgis:mxgroup', $('mxw-group').checked ? 'on' : 'off'); draw(); };
+    $('mxw-fit').onchange = draw;
+    $('mxw-save').onclick = () => download(`${safeName(S.project.siteCode)}_harris_matrix.svg`, new Blob([matrixFile($('mxw').querySelector('svg'))], { type: 'image/svg+xml' }));
+  }
+  $('mxw-close').onclick = () => dlg.close();
+  dlg.onclick = (e) => {
+    const b = e.target.closest('[data-open]');
+    if (!b) return;
+    e.preventDefault();
+    dlg.close();
+    openRecord(b.dataset.open);
+  };
 }
 
 async function fullProject() {

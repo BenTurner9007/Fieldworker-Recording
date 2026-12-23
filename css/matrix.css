@@ -1,0 +1,29 @@
+/* OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
+/* The Harris matrix (js/matrix-view.js): the app's Matrix tab and the web map */
+/* ---------- Harris matrix ---------- */
+.mx-toggle { display: inline-flex; align-items: center; gap: .6rem; min-height: var(--tap, 2rem); font-weight: 600; cursor: pointer; }
+.mx-toggle input { flex: none; width: 1.4rem; height: 1.4rem; min-height: 0; margin: 0; }
+.matrix-wrap { overflow: auto; max-width: 100%; -webkit-overflow-scrolling: touch; padding-bottom: .3rem; }
+.matrix { display: block; margin: 0 auto; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.matrix .mx-line { fill: none; stroke: var(--text); stroke-width: 1.6; }
+.matrix .mx-line.unsure { stroke-dasharray: 5 4; stroke: var(--warn); }
+.matrix .mx-box { fill: var(--surface); stroke: var(--brand); stroke-width: 2; }
+.matrix .mx-box.same { stroke-width: 3; }
+.matrix .mx-box.missing { stroke: var(--warn); stroke-dasharray: 4 3; }
+.matrix .mx-no { font: 600 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: var(--text); }
+.matrix a .mx-no { fill: var(--brand); }
+.matrix a:hover .mx-no, .matrix a:focus .mx-no { text-decoration: underline; }
+.matrix .mx-no.missing { fill: var(--warn); }
+.matrix .mx-eq { font: 700 14px ui-monospace, monospace; fill: var(--muted); }
+.matrix .mx-no.other, .matrix a .mx-no.other { fill: var(--muted); font-weight: 400; }
+.matrix .mx-date { font: 600 11.5px system-ui, sans-serif; fill: var(--text); }
+.matrix .mx-date .old { fill: var(--warn); font-weight: 700; }
+.matrix .mx-box.old { fill: var(--warn-bg); stroke: var(--warn); }
+.matrix .mx-lane { fill: color-mix(in srgb, var(--accent) 9%, transparent); stroke: color-mix(in srgb, var(--accent) 45%, transparent); }
+.matrix .mx-lane-t, .matrix .mx-lane-s { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.matrix .mx-lane-t { font: 700 13px system-ui, sans-serif; fill: var(--text); }
+.matrix .mx-lane-s { font: 11.5px system-ui, sans-serif; fill: var(--muted); }
+.matrix.moves .mx-node { cursor: grab; touch-action: none; }
+.matrix .mx-node.current .mx-box { stroke: var(--accent); stroke-width: 4; }
+.matrix .mx-node.dragging { cursor: grabbing; }
+.matrix .mx-node.dragging .mx-box { stroke: var(--accent); stroke-width: 3; filter: drop-shadow(0 3px 4px rgba(0,0,0,.25)); }

@@ -39,7 +39,7 @@ begin
   if not public.fw_is_member() then
     raise exception 'Not on the team' using errcode = '42501';
   end if;
-  if to_regprocedure('gis.fw_context_sheet_rich(jsonb,text)') is null then
+  if to_regprocedure('gis.fw_matrix_info(text)') is null then
     raise exception 'The database needs updating: run supabase/context-sheet-render.sql';
   end if;
 
@@ -50,10 +50,12 @@ begin
       join public.fw_records r on r.id = c.id
      where r.project_id::text = p_project and not r.deleted
   ),
+  info as materialized (select gis.fw_matrix_info(p_project) as i), -- spot dates and intervention names
   mx as (
     select grp, count(*) as n,
            gis.fw_matrix_svg(jsonb_agg(jsonb_build_array(number::text, context_type, rels)
-                             order by length(number::text), number::text)) as svg
+                             order by length(number::text), number::text),
+                             jsonb_build_object('lane', grp) || (select i from info)) as svg
       from ctx group by grp
   )
   select jsonb_build_object(
