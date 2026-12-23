@@ -4,7 +4,7 @@
 // Sync sends it to the database's latitude / longitude / easting / northing
 // columns, which give the record its point in QGIS (EPSG:27700).
 //
-// On a new record the position is taken straight away and keeps updating while
+// On a new record (unless the field is `manual`) the position is taken straight away and keeps updating while
 // the form is open, so it settles as the fix improves; tap "Hold this position"
 // to stop it. Saved records keep their position unless "Take again" is tapped.
 // Works offline: GPS doesn't need signal.
@@ -54,7 +54,7 @@ export function attachGPS(form, fields, isNew) {
           : `Held · ${new Date(pos.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
       } else {
         $main.textContent = watch != null ? 'Finding your position…' : 'No position';
-        $sub.textContent = status || (watch != null ? 'Stand still at the find' : 'Tap “Take position” at the find');
+        $sub.textContent = status || (watch != null ? (f.manual ? 'Stand still' : 'Stand still at the find') : `Tap “Take position” ${f.manual ? 'where this happened' : 'at the find'}`);
       }
       $hold.innerHTML = watch != null ? (pos ? '✓ Hold this position' : 'Stop') : `${icon('pin')} ${pos ? 'Take again' : 'Take position'}`;
     };
@@ -90,6 +90,6 @@ export function attachGPS(form, fields, isNew) {
     window.addEventListener('hashchange', leave);
     form.addEventListener('submit', stop, { capture: true });
 
-    if (isNew && !pos) start(); else show();
+    if (isNew && !pos && !f.manual) start(); else show();
   }
 }

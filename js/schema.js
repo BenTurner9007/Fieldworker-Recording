@@ -6,6 +6,7 @@
 //   key, label, type (text|textarea|number|select|date|time|checkbox|ref)
 //   refType (for ref: which register the number must come from, e.g. 'intervention')
 //   options (for select; groups: [[heading, options]…] shows them in headed groups), hint, required, wide (span full width), showIf(record)
+//   manual (gps: only taken when the button is tapped, not by itself on a new record)
 //   hidden (kept on the record and in the database/QGIS, but not shown on the form)
 //   list (text: suggestions from a datalist the form builds, e.g. 'area-list';
 //         a VOCAB list also shows whether the value is a listed term)
@@ -72,6 +73,17 @@ const interpretive = [
   { key: 'reflection', label: 'What would change this interpretation?', type: 'textarea', wide: true,
     hint: 'e.g. finds from the lower fill; seeing the base in the next slot' },
 ];
+// The site story fields on a diary entry
+export const STORY_CHAPTERS = ['Setting the scene', 'The dig', 'Discovery', 'How we work', 'People and visits', 'What we learned'];
+export const STORY_PEOPLE = ['Yes: nobody in them', 'Yes: everyone in them agreed', 'No, or not asked yet'];
+const inStory = (r) => !!r.story;
+// A field that points at a register the project type doesn't use only shows if already filled in
+const usesRegister = (p, type, value) => !!value || !PROJECT_REGISTERS[p?.projectType] || PROJECT_REGISTERS[p.projectType].includes(type);
+const storyIssues = (r) => (!r.story ? [] : [
+  [!String(r.storyTitle || '').trim(), 'No story heading', 'story heading', 'storyTitle'],
+  [!String(r.storyText || '').trim(), 'No story text for the public', 'story text', 'storyText'],
+].filter(([when]) => when).map(([, text, short, key]) => ({ text, short, key })));
+
 const HISTORY = ['interpretation', 'confidence', 'confidenceBasis'];
 
 const common = {
@@ -675,7 +687,10 @@ export const TYPES = {
     blockSize: 0,
     name: (r) => `${niceDate(r.date)}${r.time ? ` ${r.time}` : ''} · ${r.recorder || '?'}`,
     sort: (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.time || '').localeCompare(String(a.time || '')),
-    summary: (r) => [r.weather, r.followUp && '⚑ follow-up', r.sketch?.s?.length && '✎ sketch', clip(r.notes, 90)].filter(Boolean).join(' — '),
+    hasImages: true,
+    imagesLabel: 'Photos (not kept in the archive: log those in the Photos register)',
+    check: storyIssues,
+    summary: (r) => [r.weather, r.followUp && '⚑ follow-up', r.sketch?.s?.length && '✎ sketch', r.story && '★ story', clip(r.notes, 90)].filter(Boolean).join(' — '),
     fields: [
       { key: 'recorder', label: 'Name', type: 'text', required: true, hint: 'Your name' },
       { key: 'date', label: 'Date', type: 'date', required: true },
@@ -691,6 +706,19 @@ export const TYPES = {
       { key: 'healthSafety', label: 'Health & safety', type: 'textarea', wide: true, hint: 'Incidents, near misses, new hazards' },
       { key: 'delays', label: 'Delays or downtime', type: 'text', wide: true, hint: 'e.g. 2 h lost to rain, plant broke down' },
       { key: 'followUp', label: '⚑ Needs follow-up by the project manager', type: 'checkbox', wide: true },
+      // The site story: a public web page made on the web map (js/story.js). Only these boxes and the
+      // photos go on it, never the notes, names, visitors or H&S above.
+      { key: 'story', label: '★ Use this entry in the site story (a public web page)', type: 'checkbox', wide: true, section: 'Site story' },
+      { key: 'storyTitle', label: 'Story heading', type: 'text', wide: true, hint: 'e.g. A Roman ditch comes to light', showIf: inStory },
+      { key: 'storyText', label: 'Story text (for the public)', type: 'textarea', wide: true, rows: 6, showIf: inStory,
+        hint: 'What you would tell a visitor: what was found, what it might mean, why it matters. Only this text is published, not the notes above.' },
+      { key: 'storyChapter', label: 'Part of the story', type: 'select', options: STORY_CHAPTERS, showIf: inStory },
+      { key: 'storyTrench', label: 'Show on the map: trench', type: 'ref', refType: 'trench', hint: 'Trench number', showIf: (r, p) => inStory(r) && usesRegister(p, 'trench', r.storyTrench) },
+      { key: 'storyContext', label: 'Show on the map: context', type: 'ref', refType: 'context', hint: 'Context number', showIf: (r, p) => inStory(r) && usesRegister(p, 'context', r.storyContext) },
+      { key: 'location', label: 'Or a position (GPS)', type: 'gps', manual: true, hint: 'Optional: used if no trench or context is given', showIf: inStory },
+      { key: 'storyCaption', label: 'Photo caption', type: 'text', wide: true, hint: 'What the photos show. Add them under Photos, below', showIf: inStory },
+      { key: 'storyPeople', label: 'Can the photos be published?', type: 'select', options: STORY_PEOPLE, wide: true, showIf: inStory },
+      { key: 'storyHold', label: 'Don’t publish before', type: 'date', hint: 'Optional: e.g. until a sensitive find is off site', showIf: inStory },
     ],
   },
 

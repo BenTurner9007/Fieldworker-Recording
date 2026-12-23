@@ -289,6 +289,7 @@ Pictures show exactly how to label each container:
 ### Site diary and staff log
 
 - **Diary.** Open to everyone, several entries a day. The **⚑ follow-up** flag is for the project manager.
+- **Site story.** `story*` fields on `diary` (shown once `story` is ticked) hold the public version of an entry; `location` is a `manual` gps field, so the GPS doesn't start by itself. The web map's `storyDialog()` keeps its title, intro, order and unticked entries in `fw_projects.data.story`, and `js/story.js` builds one self-contained page. `storyMap()` draws in metres from the site's own corner, so no coordinates are published. `storyScript()` is written into the page, and run from the web map for the preview, where the content security policy blocks inline scripts.
 - **Staff log.** Supervisors and admins only, enforced in the database (`fw_is_supervisor()` in the RLS policy on `fw_records`). Exported as `fw_staff_log`, `fw_staff_attendance` (one row per person per day) and a Staff log CSV.
 
 ---

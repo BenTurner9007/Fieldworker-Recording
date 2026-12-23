@@ -30,6 +30,7 @@ import { safetySummaryHTML } from './safety.js';
 import * as pg from './progress.js';
 import { setupEditing } from './webgis-edit.js';
 import { buildReport, shrink } from './client-report.js';
+import { buildStory, storyScript, storyEntries, orderEntries, photosAllowed } from './story.js';
 
 const CFG = window.FIELDWORKER_CONFIG || {};
 const BUCKET = 'fieldwork-photos';
@@ -141,6 +142,7 @@ async function start() {
   $('refresh-btn').onclick = refreshProject;
   $('clients-btn').onclick = clientsDialog;
   $('archive-btn').onclick = archiveDialog;
+  $('story-btn').onclick = storyDialog;
   $('progress-btn').onclick = () => progressDialog();
   $('research-btn').onclick = () => openResearch({ sb: S.sb, toast, openRecordIn });
   $('colours-btn').onclick = openColours;
@@ -265,6 +267,7 @@ async function openProject(id, { refresh = false } = {}) {
   S.client = !S.me.team || $('preview').checked;
   $('clients-btn').hidden = !(S.me.team && isSupervisor());
   $('archive-btn').hidden = !S.me.team || S.client;
+  $('story-btn').hidden = !(S.me.team && isSupervisor()) || S.client; // what gets published is the PM's decision
   $('progress-btn').hidden = !S.me.team || S.client; // project management: team only, never clients
   $('research-btn').hidden = !S.me.team || S.client; // team only: never clients, nor the client view
   if (S.editBtn) S.editBtn.hidden = !canEdit();
@@ -526,6 +529,7 @@ function setupHeader() {
   const set = (id, ico, text) => { const b = $(id); b.innerHTML = `${ico}<span class="lbl"> ${text}</span>`; b.setAttribute('aria-label', b.title || text); };
   $('archive-btn').title ||= 'Download the project archive';
   set('archive-btn', '<span class="ico" aria-hidden="true">⬇</span>', 'Archive…');
+  set('story-btn', '<span class="ico" aria-hidden="true">★</span>', 'Story…');
   $('progress-btn').title = 'Project progress: excavation targets, budget, backlog, finds & samples, archive checklist';
   set('progress-btn', '<span class="ico" aria-hidden="true">▤</span>', 'Progress…');
   $('clients-btn').title = 'Clients who can see this project';
@@ -1922,6 +1926,119 @@ function reportDialog(project, digs) {
     w.document.querySelector('.print')?.addEventListener('click', () => w.print());
   };
   $('rep-dl').onclick = async () => { const html = await make(); if (html) download(fname(), html, 'text/html'); };
+}
+
+// ---------- site story ----------
+/** Where a diary entry's story is, as BNG shapes: its context, else its trench, else its position. */
+function storyPlace(r) {
+  for (const [type, v] of [['context', r.storyContext], ['trench', r.storyTrench]]) {
+    if (isEmpty(v)) continue;
+    const geoms = shapesForRecord(refRecord(type, v) || { type, number: v }).map((s) => s.f.geom).filter(Boolean);
+    if (geoms.length) return geoms;
+  }
+  const p = posOf(r);
+  return p && Number.isFinite(Number(p.easting)) ? [{ type: 'Point', coordinates: [Number(p.easting), Number(p.northing)] }] : [];
+}
+
+/** The site story: pick and order the diary entries marked for it, then preview or download the page. */
+async function storyDialog() {
+  if (!(await okToLeave())) return;
+  const dlg = $('dlg');
+  let project;
+  busy(true);
+  try { project = await fullProject(); } finally { busy(false); }
+  const saved = project.story || {};
+  const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const picsOf = (r) => S.files.filter((f) => f.record_id === r.id && /^image\//.test(f.mime || 'image/'));
+  const entries = storyEntries(S.records, today);
+  let list = orderEntries(entries, saved.order);
+  const off = new Set(saved.off || []);
+  dlg.innerHTML = `
+    <form class="dlg-body" id="st-form">
+      <h2>Site story</h2>
+      <p class="muted">A web page for the public: text and photos that scroll beside a map of the site, like an ArcGIS StoryMap. It is made from diary entries with <strong>Use this entry in the site story</strong> ticked. Only the story boxes and cleared photos go in: never the diary notes, staff names, visitors or grid references.</p>
+      ${entries.length ? `<div class="grid">
+        <div class="field wide"><label for="st-title">Title</label><input id="st-title" value="${esc(saved.title ?? project.name ?? '')}" required></div>
+        <div class="field wide"><label for="st-intro">Introduction</label><textarea id="st-intro" rows="3" placeholder="e.g. This summer our team is digging a Roman farm before new homes are built…">${esc(saved.intro || '')}</textarea></div>
+        <div class="field wide"><label for="st-end">Closing words</label><textarea id="st-end" rows="2" placeholder="e.g. What happens next, and where the finds will go">${esc(saved.closing || '')}</textarea></div>
+        <div class="field wide"><label for="st-credits">Credits</label><input id="st-credits" value="${esc(saved.credits || '')}" placeholder="e.g. Your company, the client, the museum"></div>
+      </div>
+      <h3>Entries</h3>
+      <ol class="st-list" id="st-list"></ol>
+      <div class="st-opts"><label><input type="checkbox" id="st-map" ${saved.map === false ? '' : 'checked'}> Site map beside the text</label>
+        <label><input type="checkbox" id="st-dates" ${saved.dates === false ? '' : 'checked'}> Show dates</label></div>
+      <p class="muted small">The map shows the shape of the site and its trenches without coordinates, but local people may still recognise it. Get the client’s agreement before you publish.</p>
+      <div class="actions"><button class="btn primary">Preview</button> <button type="button" class="btn" id="st-dl">⬇ Download web page (.html)</button> <button type="button" class="btn" id="st-save">Save for later</button> <button type="button" class="btn" id="st-close">Close</button></div>`
+    : `<p>No diary entries are marked for the story yet. On the phone, open a <strong>Site diary</strong> entry, go to <strong>Site story</strong> and tick the box. You can also edit an entry here, from the Records list.</p>
+      <div class="actions"><button type="button" class="btn" id="st-close">Close</button></div>`}
+    </form>`;
+  dlg.classList.add('st-dlg');
+  dlg.addEventListener('close', () => dlg.classList.remove('st-dlg'), { once: true });
+  if (!dlg.open) dlg.showModal();
+  $('st-close').onclick = () => dlg.close();
+  if (!entries.length) return;
+
+  const draw = () => {
+    $('st-list').innerHTML = list.map(({ r, held, noText }, i) => {
+      const n = picsOf(r).length;
+      const notes = [
+        held && `Held until ${niceDate(r.storyHold)}`, noText && 'No story text yet',
+        n && !photosAllowed(r) && `${n} photo${n === 1 ? '' : 's'} left out: not cleared to publish`,
+        !storyPlace(r).length && 'No place on the map',
+      ].filter(Boolean);
+      const blocked = held || noText;
+      return `<li><input type="checkbox" data-use="${esc(r.id)}" aria-label="Use ${esc(r.storyTitle || 'this entry')}" ${!blocked && !off.has(r.id) ? 'checked' : ''} ${blocked ? 'disabled' : ''}>
+        <div><button type="button" class="link" data-entry="${esc(r.id)}">${esc(r.storyTitle || '(no heading)')}</button>
+          <span class="muted small">${esc([niceDate(r.date), r.storyChapter, n && photosAllowed(r) && `${n} photo${n === 1 ? '' : 's'}`].filter(Boolean).join(' · '))}</span>
+          ${notes.length ? `<span class="st-note small">${esc(notes.join('. '))}</span>` : ''}</div>
+        <button type="button" class="btn small" data-move="-1" data-i="${i}" aria-label="Move up" ${i ? '' : 'disabled'}>↑</button>
+        <button type="button" class="btn small" data-move="1" data-i="${i}" aria-label="Move down" ${i < list.length - 1 ? '' : 'disabled'}>↓</button></li>`;
+    }).join('');
+    $('st-list').querySelectorAll('[data-use]').forEach((c) => (c.onchange = () => { if (c.checked) off.delete(c.dataset.use); else off.add(c.dataset.use); }));
+    $('st-list').querySelectorAll('[data-entry]').forEach((b) => (b.onclick = () => { dlg.close(); openRecord(b.dataset.entry); }));
+    $('st-list').querySelectorAll('[data-move]').forEach((b) => (b.onclick = () => {
+      const i = Number(b.dataset.i), j = i + Number(b.dataset.move);
+      list = [...list];
+      [list[i], list[j]] = [list[j], list[i]];
+      moved = true;
+      draw();
+      const again = $('st-list').querySelector(`[data-i="${j}"][data-move="${b.dataset.move}"]`);
+      (again?.disabled ? $('st-list').querySelector(`[data-i="${j}"]:not([disabled])`) : again)?.focus();
+    }));
+  };
+  let moved = !!saved.order; // until something is moved, new entries simply fall in by date
+  draw();
+  const settings = () => ({ title: $('st-title').value.trim(), intro: $('st-intro').value.trim(), closing: $('st-end').value.trim(), credits: $('st-credits').value.trim(),
+    map: $('st-map').checked, dates: $('st-dates').checked, off: [...off], ...(moved ? { order: list.map((x) => x.r.id) } : {}) });
+  const keep = async () => {
+    try { await saveProjectData({ story: settings() }); return true; } catch (err) { toast(`Couldn’t save the story settings: ${err.message}`, 'err'); return false; }
+  };
+  const make = async () => {
+    const use = list.filter((x) => !x.held && !x.noText && !off.has(x.r.id)).map((x) => x.r);
+    if (!$('st-title').value.trim()) { toast('Give the story a title', 'err'); return null; }
+    if (!use.length) { toast('Tick at least one entry with story text', 'err'); return null; }
+    await keep();
+    busy(true, 'Making the story…');
+    try {
+      const { html, missing } = await buildStory({ ...settings(), entries: use, layers: S.layers, picsOf, placeOf: storyPlace,
+        image: async (file) => { const { data, error } = await S.sb.storage.from(BUCKET).download(file.path); return error || !data ? null : shrink(data, 1600); } });
+      if (missing) toast(`${missing} photo${missing === 1 ? '' : 's'} couldn’t be fetched and ${missing === 1 ? 'is' : 'are'} not in the page`, 'err');
+      return html;
+    } catch (err) { toast(`Couldn’t make the story: ${err.message}`, 'err'); return null; } finally { busy(false); }
+  };
+  const fname = `${safeName(S.project.siteCode)}-story.html`;
+  $('st-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const w = window.open('', '_blank');
+    const html = await make();
+    if (!html) { w?.close(); return; }
+    if (!w) { download(fname, html, 'text/html'); return; } // pop-ups blocked: download instead
+    w.document.open(); w.document.write(html); w.document.close();
+    // The preview shares the web map's security policy, so its own script can't run: run it from here
+    storyScript(w);
+  };
+  $('st-dl').onclick = async () => { const html = await make(); if (html) download(fname, html, 'text/html'); };
+  $('st-save').onclick = async () => { if (await keep()) toast('Story saved'); };
 }
 
 async function progressDialog(jump = null) {

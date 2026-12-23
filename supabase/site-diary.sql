@@ -46,7 +46,19 @@ select
   r.updated_at,
   -- The diary sketch (sketches.sql): drawn or not, and as a picture
   coalesce(jsonb_array_length(r.data -> 'sketch' -> 's'), 0) > 0 as sketch_drawn,
-  public.fw_sketch_image(r.data -> 'sketch') as sketch_image
+  public.fw_sketch_image(r.data -> 'sketch') as sketch_image,
+  -- The site story (the public web page made on the web map): what may be published, and where it is
+  coalesce((r.data ->> 'story')::boolean, false) as in_story,
+  nullif(r.data ->> 'storyTitle', '') as story_title,
+  nullif(r.data ->> 'storyText', '') as story_text,
+  nullif(r.data ->> 'storyChapter', '') as story_chapter,
+  nullif(r.data ->> 'storyTrench', '') as story_trench,
+  nullif(r.data ->> 'storyContext', '') as story_context,
+  nullif(r.data ->> 'storyCaption', '') as story_caption,
+  nullif(r.data ->> 'storyPeople', '') as story_photo_permission,
+  nullif(r.data ->> 'storyHold', '')::date as story_not_before,
+  nullif(r.data -> 'location' ->> 'easting', '')::float8 as story_easting,
+  nullif(r.data -> 'location' ->> 'northing', '')::float8 as story_northing
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
 where r.type = 'diary' and not r.deleted and not p.deleted;

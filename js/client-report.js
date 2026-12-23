@@ -18,7 +18,7 @@ const STATUS = {
 const statusColour = (layer, v) => STATUS[layer]?.find(([k]) => k.toLowerCase() === String(v ?? '').trim().toLowerCase())?.[1] || null;
 
 // ---- A plan of the site (SVG, in BNG) ----------------------------------------------------------
-function rings(geom) {
+export function rings(geom) {
   if (!geom) return [];
   if (geom.type === 'Polygon') return [geom.coordinates];
   if (geom.type === 'MultiPolygon') return geom.coordinates;
@@ -107,11 +107,13 @@ export async function buildReport(o) {
     hazards: recs.filter((r) => r.type === 'hazard' && (r.status || 'Active') === 'Active').length,
   };
 
-  // Photos from the week: photo records first, then anything else with a picture
+  // Photos from the week: photo records first, then anything else with a picture. Not from the site
+  // diary (its name is the recorder's) or the H&S records (incidents and so on).
+  const reportable = (r) => r.type !== 'diary' && TYPES[r.type].group !== 'safety';
   let photos = [];
   if (o.include?.photos && o.image) {
     const byId = new Map(recs.map((r) => [r.id, r]));
-    const pics = (o.files || []).filter((x) => /^image\//.test(x.mime || 'image/') && byId.has(x.record_id) && inWeek(byId.get(x.record_id)))
+    const pics = (o.files || []).filter((x) => /^image\//.test(x.mime || 'image/') && byId.has(x.record_id) && reportable(byId.get(x.record_id)) && inWeek(byId.get(x.record_id)))
       .sort((a, b) => (byId.get(a.record_id).type === 'photo' ? 0 : 1) - (byId.get(b.record_id).type === 'photo' ? 0 : 1));
     for (const x of pics.slice(0, o.maxPhotos || 6)) {
       const src = await o.image(x).catch(() => null);
