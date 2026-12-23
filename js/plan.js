@@ -11,7 +11,7 @@ import * as walk from './walk.js';
 import * as monuments from './monuments.js';
 import { bngToWgs84, basemapOn, setBasemap, basemapSVG, drawBasemapOnCanvas, ATTRIBUTION, COPYRIGHT_URL } from './basemap.js';
 import { shapeFields, recordNo, bulkRecordKeys, bulkShapeKey } from './shape-fields.js';
-import { shapeDater, recordDay, timelineSteps, openTimeline, dayText } from './timeline.js';
+import { recordDay, buildTimeline, openTimeline, dayText } from './timeline.js';
 import { symbolFor, drawSymbol, styleColour, mainColour, evalLabel, drawLabel } from './qgis-style.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -271,11 +271,12 @@ export async function renderPlan($el, ctx) {
   // QGIS-styled and shown? (null symbol = hidden by the QGIS categories)
   const styled = (l, f) => state.qgis && l.style && f.sym !== undefined;
   const hiddenByStyle = (l, f) => styled(l, f) && f.sym === null;
-  // The timeline (js/timeline.js), while it's open: { day, days: Map(shape → its day), player }
+  // The timeline (js/timeline.js), while it's open: { day, days: Map(shape → its day), recs: Map(record id → its day), player }
   let tl = null;
   const later = (day) => !!tl && !!day && day > tl.day;
   const hidden = (l, f) => hiddenByStyle(l, f) || later(tl?.days.get(f));
-  const laterRec = (r) => !!tl && later(recordDay(r));
+  const recDay = (r) => tl?.recs.get(r.id) || recordDay(r);
+  const laterRec = (r) => !!tl && later(recDay(r));
   setLayers(stored);
   const counts = {};
   const pointsFrom = () => {
@@ -581,7 +582,7 @@ export async function renderPlan($el, ctx) {
         if (r.type !== t || laterRec(r)) continue;
         const [sx, sy] = toScreen(r.location.easting, r.location.northing);
         if (sx < -20 || sy < -20 || sx > W + 20 || sy > H + 20) continue;
-        if (tl && recordDay(r) === tl.day) hl += `<circle class="tl-hl" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="9"/>`;
+        if (tl && recDay(r) === tl.day) hl += `<circle class="tl-hl" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="9"/>`;
         const isSel = sel?.kind === 'rec' && sel.id === r.id;
         if (t === 'fieldwalk' || t === 'detect') {
           const g = findGroup(t, r.findType);
@@ -1364,18 +1365,15 @@ export async function renderPlan($el, ctx) {
 
   // ---------- timeline: the plan and records day by day (js/timeline.js) ----------
   function timelineData() {
-    const dayOf = shapeDater(records);
-    const days = new Map();
-    for (const l of state.layers) for (const f of l.feats) if (!hiddenByStyle(l, f)) days.set(f, dayOf(f.props));
-    return { days, data: timelineSteps(records, days.values()) };
+    return buildTimeline(records, state.layers.flatMap((l) => l.feats.filter((f) => !hiddenByStyle(l, f)).map((f) => ({ key: f, layer: l.name, props: f.props }))));
   }
   document.getElementById('plan-timeline').onclick = () => {
-    const { days, data } = timelineData();
+    const data = timelineData(), days = data.shapeDay;
     if (!data.steps.length) { ctx.toast?.('Nothing on this project has a date yet, so there is no timeline to play'); return; }
     if (state.placing) stopPlacing();
     openSheet(false);
     state.selected = null; state.editing = false; showInfo();
-    tl = { day: '', days, player: null };
+    tl = { day: '', days, recs: data.recDay, player: null };
     const wrap = $plan.closest('.plan-wrap');
     const player = openTimeline({ host: wrap, wrap, data, onDay: (day) => {
       tl.day = day;

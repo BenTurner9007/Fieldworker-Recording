@@ -36,6 +36,7 @@ declare
     ('period', 'Date or period (e.g. Roman, Medieval).'),
     ('edited_by', 'Who last changed this shape in QGIS or QField. Filled in for you.'),
     ('edited_at', 'When this shape was last changed in QGIS or QField. Filled in for you.'),
+    ('date_added', 'The day this shape joined the site plan, for the timeline. Filled in for you; correct it if it is wrong. Shapes drawn before 23 December 2026 with no survey or excavated date have an estimate.'),
     ('updated_by', 'Who last saved the record in the app.'),
     ('updated_at', 'When the record was last saved in the app.'),
     ('synced_by', 'Who sent this version up from their phone.'),

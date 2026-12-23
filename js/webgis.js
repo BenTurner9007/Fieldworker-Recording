@@ -28,7 +28,7 @@ import * as bh from './boreholes.js';
 import * as tp from './testpits.js';
 import { safetySummaryHTML } from './safety.js';
 import * as pg from './progress.js';
-import { shapeDater, recordDay, timelineSteps, openTimeline } from './timeline.js';
+import { buildTimeline, openTimeline } from './timeline.js';
 import { setupEditing } from './webgis-edit.js';
 import { buildReport, shrink } from './client-report.js';
 import { buildStory, storyScript, storyEntries, orderEntries, photosAllowed } from './story.js';
@@ -518,11 +518,8 @@ function applyDay(layer) {
   el.classList.toggle('tl-added', !!now && layer.tlDay === now);
 }
 function timelineData() {
-  const dayOf = shapeDater(S.records), days = [];
-  for (const [name, feats] of Object.entries(S.layers)) {
-    for (const f of feats || []) if (symbolFor(S.styles[name], f.props) !== null) days.push(dayOf(f.props));
-  }
-  return timelineSteps(S.records, days);
+  return buildTimeline(S.records, Object.entries(S.layers).flatMap(([layer, feats]) => (feats || [])
+    .filter((f) => symbolFor(S.styles[layer], f.props) !== null).map((f) => ({ key: f, layer, props: f.props }))));
 }
 function setupTimeline() {
   const b = S.timelineBtn = mapButton('topleft', 'timeline-btn', () => {
@@ -676,7 +673,7 @@ function drawMap(fit) {
   S.groups.clear();
   const bounds = L.latLngBounds([]);
   let pi = 0;
-  const dayOf = shapeDater(S.records); // for the timeline
+  const time = timelineData(); // the day each shape and record appears on the timeline
 
   // Site plan (QGIS) layers
   const names = Object.keys(S.layers).filter((n) => S.layers[n]?.length)
@@ -715,7 +712,7 @@ function drawMap(fit) {
       }
       if (label && name !== 'context_labels' && lyr.bindTooltip) lyr.bindTooltip(esc(label), { sticky: true, className: 'tip' });
       lyr.featureRef = { name, i };
-      setDay(lyr, dayOf(f.props));
+      setDay(lyr, time.shapeDay.get(f));
       group.addLayer(lyr);
     });
     addGroup(`gis:${name}`, { title: layerTitle(name), group, count: S.layers[name].length, swatch: legend || { kind: 'poly', fill: fallback, stroke: fallback }, section: 'Site plan',
@@ -741,7 +738,7 @@ function drawMap(fit) {
       lyr.bindTooltip(esc(tip), { sticky: true, className: 'tip' }).on('click', () => mapBusy() || openShape(name, i));
       lyr.featureRef = { name, i };
       // Its colour is today's status: on the timeline it shows from the day it got it
-      setDay(lyr, String(f.props.status_date || '').slice(0, 10) || dayOf(f.props));
+      setDay(lyr, String(f.props.status_date || '').slice(0, 10) || time.shapeDay.get(f));
       group.addLayer(lyr);
     }
     const used = new Set(feats.map((f) => statusOf(name, f.props)?.[0] || 'Other'));
@@ -765,7 +762,7 @@ function drawMap(fit) {
     const fallback = PALETTE[pi++ % PALETTE.length];
     const group = L.featureGroup();
     for (const r of list) {
-      const add = (l) => { setDay(l, recordDay(r)); group.addLayer(l); };
+      const add = (l) => { setDay(l, time.recDay.get(r.id)); group.addLayer(l); };
       const ll = toLatLng([Number(posOf(r).easting), Number(posOf(r).northing)]);
       if (type === 'hazard') { // a warning sign, as on the phones' site plan
         if (r.status === 'Removed') continue;
@@ -803,7 +800,7 @@ function drawMap(fit) {
   if (walks.length) {
     const group = L.featureGroup();
     for (const r of walks) {
-      const add = (l) => { setDay(l, recordDay(r)); group.addLayer(l); };
+      const add = (l) => { setDay(l, time.recDay.get(r.id)); group.addLayer(l); };
       for (const seg of r.track.segs) {
         const pts = seg.filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1])).map((p) => toLatLng([p[0], p[1]]));
         if (pts.length > 1) add(L.polyline(pts, { color: '#7b3294', weight: 3, opacity: 0.75 })
@@ -814,7 +811,7 @@ function drawMap(fit) {
     try { bounds.extend(group.getBounds()); } catch { /* empty */ }
   }
 
-  S.timeline?.player.update(timelineData());
+  S.timeline?.player.update(time);
 
   if (fit) {
     if (bounds.isValid()) S.map.fitBounds(bounds.pad(0.1), { maxZoom: 19 });

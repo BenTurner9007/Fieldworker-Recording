@@ -3,16 +3,18 @@
 // Shared by the phone's Site plan (js/plan.js) and the web map (js/webgis.js). This file works out the
 // day each shape and record belongs to and draws the player; each map does its own showing and hiding.
 //
-// The day of a shape: its own survey or excavation date, or else the date on the record it carries the
-// number of (a slot's intervention, a label's context). edited_at is never used: it is the last edit,
-// often made in the office long after. Anything with no date is shown throughout, and the player says so.
+// The day of a shape: date_added, which the database gives every shape (supabase/date-added.sql). A phone's
+// older copy of the layers may not have it yet: then its own survey or excavation date, or else the date on the record it carries the
+// number of (a slot's intervention, a label's context). Nothing is shown before its day. Anything with no
+// date waits until the day it was last edited, or the last day, and the player says how many there are.
 
 import { OWN_COLUMN, recordNo } from './shape-fields.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const isoDay = (v) => (/^\d{4}-\d{2}-\d{2}/.test(String(v ?? '')) ? String(v).slice(0, 10) : '');
 
-const SHAPE_DATES = ['excavated_date', 'survey_date', 'located_on'];
+const FRAME = new Set(['site_boundary', 'scheduled_monuments']); // the setting, there from the start
+const SHAPE_DATES = ['date_added', 'excavated_date', 'survey_date', 'located_on'];
 // Which record dates a shape that has no date: the most particular number on it first
 const LINK_ORDER = ['find', 'sample', 'drawing', 'borehole', 'intervention', 'context', 'trench'];
 
@@ -29,7 +31,7 @@ const COUNTED_TYPES = new Set(COUNTED.map(([t]) => t));
 export const recordDay = (r) => isoDay(r.date) || isoDay(r.dateOpened) || isoDay((r.changeLog || []).find((e) => e.created)?.at);
 
 /** Returns (props) → the day a shape first belongs on the plan, or '' if nothing dates it. */
-export function shapeDater(records) {
+function shapeDater(records) {
   const byNo = new Map();
   for (const r of records) {
     if (r.deleted || !LINK_ORDER.includes(r.type)) continue;
@@ -47,24 +49,38 @@ export function shapeDater(records) {
   };
 }
 
-/** The days on which something was added, oldest first: [{ day, added: {type: n}, total: {type: n}, n }]. */
-export function timelineSteps(records, shapeDays) {
-  const days = new Map();
+/**
+ * Work out the whole timeline. shapes: [{ key, layer, props }], key being whatever the map looks a shape up by.
+ * Returns { steps: [{ day, added: {type: n}, total: {type: n}, n }] (the days something was added, oldest first),
+ *   undated: how many had no date, shapeDay: Map(key → day), recDay: Map(record id → day) }.
+ */
+export function buildTimeline(records, shapes) {
+  const dayOf = shapeDater(records);
+  const items = [
+    ...shapes.map((s) => ({ map: 'shape', key: s.key, type: 'shape', day: dayOf(s.props), by: isoDay(s.props?.edited_at), frame: FRAME.has(s.layer) })),
+    ...records.filter((r) => !r.deleted).map((r) => ({ map: 'rec', key: r.id, type: r.type, day: recordDay(r), by: isoDay(r.updated) })),
+  ];
+  const known = [...new Set(items.filter((x) => !x.frame && x.day && COUNTED_TYPES.has(x.type)).map((x) => x.day))].sort();
+  const maps = { shape: new Map(), rec: new Map() }, days = new Map(known.map((d) => [d, {}]));
   let undated = 0;
-  const add = (day, type) => {
-    if (!day) { undated++; return; }
-    if (!days.has(day)) days.set(day, {});
-    days.get(day)[type] = (days.get(day)[type] || 0) + 1;
-  };
-  for (const r of records) if (!r.deleted && COUNTED_TYPES.has(r.type)) add(recordDay(r), r.type);
-  for (const d of shapeDays) add(d, 'shape');
+  for (const x of items) {
+    let day = x.frame ? known[0] || '' : x.day;
+    if (!day && known.length) {
+      // No date: it was there by the day it was last edited, so the first timeline day on or after that,
+      // or else the last day. Never earlier, so nothing shows before its time. The setting is there first.
+      day = (x.by && known.find((d) => d >= x.by)) || known[known.length - 1];
+      if (COUNTED_TYPES.has(x.type)) undated++;
+    }
+    maps[x.map].set(x.key, day);
+    if (day && COUNTED_TYPES.has(x.type)) { const d = days.get(day); d[x.type] = (d[x.type] || 0) + 1; }
+  }
   const total = {};
-  const steps = [...days.keys()].sort().map((day) => {
+  const steps = known.map((day) => {
     const added = days.get(day);
     for (const [t, n] of Object.entries(added)) total[t] = (total[t] || 0) + n;
-    return { day, added, total: { ...total }, n: Object.values(added).reduce((a, b) => a + b, 0) };
+    return { day, added, total: { ...total }, n: Object.values(added).reduce((p, n) => p + n, 0) };
   });
-  return { steps, undated };
+  return { steps, undated, shapeDay: maps.shape, recDay: maps.rec };
 }
 
 const utc = (day) => Date.parse(`${day}T00:00:00Z`);
@@ -75,7 +91,7 @@ const SPEEDS = [['2000', 'Slow'], ['1000', 'Normal'], ['400', 'Fast']];
 
 /**
  * The player. o = { host: element it goes in, wrap: element that gets .tl-on and --tl-h (its height),
- *   data: from timelineSteps(), onDay(day): show the map as it was at the end of that day,
+ *   data: from buildTimeline(), onDay(day): show the map as it was at the end of that day,
  *   onClose(): show everything again }
  * Returns { close(), update(data) }.
  */
@@ -124,7 +140,7 @@ export function openTimeline(o) {
     const gap = i ? Math.round((utc(s.day) - utc(steps[i - 1].day)) / 86400000) : 0;
     q('.tl-date span').textContent = `day ${i + 1} of ${steps.length}${gap > 7 ? ` · ${gap} days later` : ''}`;
     q('.tl-new').textContent = `New: ${listText(s.added, ', ', '+')}`;
-    q('.tl-total').textContent = `So far: ${listText(s.total, ' · ')}${undated ? `. ${undated} with no date ${undated === 1 ? 'is' : 'are'} always shown` : ''}`;
+    q('.tl-total').textContent = `So far: ${listText(s.total, ' · ')}${undated ? `. ${undated} on this project ${undated === 1 ? 'has' : 'have'} no date: shown by last edit, or on the last day` : ''}`;
     bar.querySelectorAll('.tl-bars i').forEach((b, n) => { b.classList.toggle('past', n < i); b.classList.toggle('now', n === i); });
     q('.tl-prev').disabled = i === 0;
     q('.tl-next').disabled = i === steps.length - 1;

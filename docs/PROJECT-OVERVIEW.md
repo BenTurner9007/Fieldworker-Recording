@@ -534,7 +534,7 @@ New tables with a `site_code` column are picked up automatically by the app (`fw
 - **Trench plan.** The same renderer, embedded at the bottom of each trench form and zoomed to the trench.
   - It lists what's inside the trench.
   - **📐 Fill dimensions from the outline** uses the minimum rotated rectangle to give length, width, area and orientation.
-- **Timeline** (v151, `js/timeline.js`, shared with the web map). `shapeDater()` dates a shape from `excavated_date`, `survey_date` or `located_on`, else from the record its number points to; never from `edited_at`. `timelineSteps()` groups shapes and records into the days that added something, and `openTimeline()` is the player. The Site plan skips later shapes when drawing and hit-testing; the web map tags each Leaflet layer with `tlDay` and hides later ones with CSS, which keeps the drawing order. No database changes.
+- **Timeline** (v151–152, `js/timeline.js`, shared with the web map). `shapeDater()` dates a shape from `date_added`, which `supabase/date-added.sql` fills on every gis layer (trigger `fw_zz_date_added`; records get theirs from `fw_records_a_date`). A phone's older cached layers fall back to `excavated_date`, `survey_date` or `located_on`, then the linked record, then the first step on or after `edited_at`, or the last step. `site_boundary` and `scheduled_monuments` are on the first step. `buildTimeline()` groups shapes and records into the days that added something, and `openTimeline()` is the player. The Site plan skips later shapes when drawing and hit-testing; the web map tags each Leaflet layer with `tlDay` and hides later ones with CSS, which keeps the drawing order.
 - **Colour-vision palettes** (`CVD_LOOK`, Okabe–Ito) with marker shapes and dashed lines.
 
 ---

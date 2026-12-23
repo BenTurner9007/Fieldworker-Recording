@@ -82,7 +82,7 @@ export const OWN_COLUMN = { trench: 'trench_no', context: 'context_no', interven
 // context record that merely touches that shape must never renumber it.
 const IDENTITY = ['find_no', 'sample_no', 'drawing_no', 'intervention_no', 'feature_no'];
 // Survey-derived or bookkeeping columns the app never writes
-const NEVER = ['fid', 'id', 'site_code', 'edited_by', 'edited_at', 'easting', 'northing', 'source_layer', 'import_note', 'last_user', 'area_m2', 'survey_date'];
+const NEVER = ['fid', 'id', 'site_code', 'edited_by', 'edited_at', 'easting', 'northing', 'source_layer', 'import_note', 'last_user', 'area_m2', 'survey_date', 'date_added'];
 
 const same = (a, b) => String(a ?? '').trim() === String(b ?? '').trim();
 const prefixOf = (v) => (String(v ?? '').trim().replace(/^[[(]\s*|\s*[\])]$/g, '').match(/^[A-Za-z]+\s*/) || [''])[0];
