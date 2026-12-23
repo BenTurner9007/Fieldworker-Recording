@@ -23,6 +23,7 @@ import { depositPack, archiveTypes } from './archive.js';
 import * as sync from './sync.js';
 import { startCombos } from './combo.js';
 import { termsFieldHTML } from './terms.js';
+import { attachFieldHelp } from './field-help.js';
 import * as cforms from './custom-forms.js';
 import * as bh from './boreholes.js';
 import * as tp from './testpits.js';
@@ -381,6 +382,7 @@ async function viewProjectEdit(id) {
       </div>
     </form>`;
   const form = document.getElementById('form');
+  attachFieldHelp(form, 'project', PROJECT_FIELDS);
   // Fields for some project types only (e.g. the fieldwalking look width)
   const applyShowIf = () => {
     const current = readForm(form, PROJECT_FIELDS, { ...project });
@@ -1721,7 +1723,7 @@ async function viewRecord(pid, type, rid) {
           <small class="num-note" id="num-note"></small></div>`)}
 
       ${type === 'context' ? `
-        <fieldset class="panel"><legend>Stratigraphy</legend>
+        <fieldset class="panel" id="strat"><legend>Stratigraphy</legend>
           <ul class="rels" id="rels"></ul>
           <div class="row wrap rel-row">
             <span class="rel-me">Context <strong id="rel-me">${esc(record.number)}</strong></span>
@@ -1816,6 +1818,7 @@ async function viewRecord(pid, type, rid) {
 
   const form = document.getElementById('form');
   enhanceSections(form);
+  attachFieldHelp(form, type, [...def.fields, { key: 'sheetDrawings', label: 'Drawing numbers' }], { custom: !!def.custom });
   form.querySelectorAll('[data-survey]').forEach((b) => (b.onclick = () => {
     const hide = b.dataset.survey === 'close';
     surveyHidden.set(record.id, hide);

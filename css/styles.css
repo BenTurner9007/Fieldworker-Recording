@@ -164,6 +164,21 @@ main { max-width: 900px; margin: 0 auto; padding: 16px; }
 .field label { font-weight: 600; font-size: .92rem; }
 .field.check { display: flex; align-items: center; gap: .6rem; min-height: var(--tap); font-weight: 600; }
 .field.check input { width: 24px; height: 24px; }
+/* ⓘ on each field: prompts on how to fill it in (js/field-help.js) */
+.has-tip { position: relative; }
+.has-tip:not(.check) > label, .has-tip > .label { padding-right: 34px; }
+.tip-btn { position: absolute; top: -13px; right: -8px; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--brand); display: grid; place-items: center; cursor: pointer; }
+.tip-btn span { display: grid; place-items: center; width: 22px; height: 22px; border: 2px solid currentColor; border-radius: 50%; font: italic 700 .9rem/1 Georgia, serif; }
+.tip-btn[aria-expanded="true"] span { background: var(--brand); color: var(--brand-text); }
+legend > .tip-btn { position: static; display: inline-grid; vertical-align: middle; margin: -13px -11px -11px -4px; }
+.field.check input { flex: none; }
+.check > .tip-btn { position: static; flex: none; margin-left: auto; margin-right: -8px; }
+.field-tip { grid-column: 1 / -1; margin: .15rem 0 .35rem; padding: .6rem .8rem; border-left: 4px solid var(--brand); border-radius: 8px; background: color-mix(in srgb, var(--brand) 9%, var(--surface)); color: var(--text); font-size: .92rem; font-weight: 400; line-height: 1.4; }
+.field-tip[hidden], .field[hidden] + .field-tip { display: none; }
+.grid > .field:has(> .field-tip:not([hidden])) { grid-column: 1 / -1; } /* room to read, even for the small number boxes */
+.field-tip p { margin: 0; font-weight: 600; }
+.field-tip ul { margin: .35rem 0 0; padding-left: 1.15em; }
+.field-tip li { margin: .15rem 0; }
 /* Tick-any lists (key observations): big tappable chips */
 .field.tags { border: 0; padding: 0; margin: 0; }
 .field.tags legend { font-weight: 600; margin-bottom: .35rem; padding: 0; }

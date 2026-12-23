@@ -128,6 +128,10 @@ An offline-first app for recording archaeological fieldwork on a phone or tablet
 3. Create a project, then record contexts, finds and so on.
 4. **More → Backup → Full backup at the end of every day.** Browser storage can be cleared by the device, so the backup file is your safety net: copy it off the phone (email, OneDrive, Google Drive). The app reminds you: **More → Export** shows when this phone last backed up and how many records have changed since, and the Records screen shows a **Time for a backup** banner once the last backup is over a day old and something has changed (**Later** hides it until the app is next opened).
 
+### Help with each field (ⓘ)
+
+Every field on the phone forms has an **ⓘ** button. Tap it for a few short prompts on how to fill that field in; tap it again to close them. On the context sheet the prompts follow the context type (a cut asks about sides and base, a fill about how it formed). They work offline. Fields on custom forms show the hint their designer gave them. To change the wording, edit `js/field-help.js`.
+
 ### The context sheet
 
 - **Trench no.** links to the Trenches register (evaluations: the trench it lies in). A new number asks to check it out of the register. **Area** is for strip, map & sample projects: it suggests the open areas in the Trenches register.
@@ -576,6 +580,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `qgis/reload-styles.py` | QGIS script: reloads every database layer's style (form, dropdowns, defaults) after a style change |
 | `qgis/download-drawing-scans.py` | QGIS script: downloads the drawing scans next to your project and adds the `drawing_scans` layer |
 | `js/sketch.js` | Hand-drawn plan and section sketches: the drawing pad, preview and PNG; drawing on notebook pictures |
+| `js/field-help.js` | The ⓘ prompts beside each field on the phone forms: edit this file to change their wording |
 | `js/import.js` | CSV import: reads a register CSV and works out what each row would add or change |
 | `js/helpers.js` | Recording helpers: colour, inclusions and cut profile pickers; photo board |
 | `js/munsell.js` | Optional Munsell chart picker on the context sheet, with approximate screen colours |

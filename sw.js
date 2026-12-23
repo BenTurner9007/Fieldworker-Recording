@@ -1,13 +1,13 @@
 // OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 // Service worker: caches the app so it opens with no signal.
 // Bump VERSION whenever app files change so devices pick up the update.
-const VERSION = 'v146';
+const VERSION = 'v147';
 const CACHE = `fieldworker-${VERSION}`;
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/styles.css', './config.js', './js/vendor/supabase.js', './js/sync.js', './js/plan.js', './js/boreholes.js', './js/testpits.js', './js/unitmatch.js', './js/safety.js', './js/weather.js', './js/fence3d.js', './js/surfaces.js', './js/viewer3d.js', './js/vendor/three/three.js', './js/qgis-style.js', './js/shape-fields.js',
   './js/app.js', './js/db.js', './js/schema.js', './js/osgb.js', './js/export.js', './js/matrix.js', './js/helpers.js', './js/numbers.js', './js/import.js', './js/sketch.js',
   './js/munsell.js', './js/theme.js', './js/gps.js', './js/icons.js',
-  './js/link-forward.js', './js/walk.js', './js/monuments.js', './js/archive.js', './js/fish-terms.js', './js/fish-vocab.js', './js/research.js', './js/custom-forms.js', './js/history.js', './js/basemap.js', './js/combo.js', './js/terms.js', './machine-readable.html',
+  './js/link-forward.js', './js/walk.js', './js/monuments.js', './js/archive.js', './js/fish-terms.js', './js/fish-vocab.js', './js/research.js', './js/custom-forms.js', './js/history.js', './js/basemap.js', './js/combo.js', './js/terms.js', './js/field-help.js', './machine-readable.html',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',
 ];
 
