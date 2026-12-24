@@ -23,6 +23,7 @@ import { basemapOn, setBasemap } from './basemap.js';
 import { logChanges, historyHTML, dbHistoryHTML, changeRows } from './history.js';
 import { depositPack, archiveTypes } from './archive.js';
 import * as sync from './sync.js';
+import { readingCard, renderReading } from './reading.js';
 import { startCombos } from './combo.js';
 import { termsFieldHTML } from './terms.js';
 import { attachFieldHelp } from './field-help.js';
@@ -429,24 +430,24 @@ async function viewProject(pid, tab) {
   curProject = project;
   if (tab === 'export') { tab = 'more'; pref.set('moreTab', 'backup'); }
   if (TYPES[tab] && !canSee(tab)) tab = 'records';
-  const PAGES = ['records', 'more', 'matrix', 'plan', 'safety'];
+  const PAGES = ['records', 'more', 'matrix', 'plan', 'safety', 'reading'];
   tab = TYPES[tab] || PAGES.includes(tab) ? tab : pref.get('tab', 'records');
   if (TYPES[tab] && !canSee(tab)) tab = 'records';
   if (!TYPES[tab] && !PAGES.includes(tab)) tab = 'records';
   if (tab === 'matrix' && !hasMatrix()) tab = 'records';
   if (tab === 'safety' && !hasSafety()) tab = 'records';
-  pref.set('tab', tab);
+  if (tab !== 'reading') pref.set('tab', tab);
   // A register list goes back to its tiles (the H&S ones to the H&S tab); the tiles go back to the projects
   const isHS = TYPES[tab]?.group === 'safety';
-  setHeader(TYPES[tab] ? `${project.siteCode} · ${TYPES[tab].plural}` : tab === 'safety' ? `${project.siteCode} · Health & safety` : project.siteCode,
-    TYPES[tab] && tab !== 'note' ? `#/p/${pid}/${isHS ? 'safety' : 'records'}` : '#/');
+  setHeader(TYPES[tab] ? `${project.siteCode} · ${TYPES[tab].plural}` : tab === 'safety' ? `${project.siteCode} · Health & safety` : tab === 'reading' ? `${project.siteCode} · Project reading` : project.siteCode,
+    (TYPES[tab] && tab !== 'note') || tab === 'reading' ? `#/p/${pid}/${isHS ? 'safety' : 'records'}` : '#/');
   try { sessionStorage.removeItem('fw:back'); sessionStorage.removeItem('fw:link'); } catch {} // records opened from here go back to their list
 
   const all = await db.records(pid);
   const counts = Object.fromEntries(Object.keys(TYPES).map((t) => [t, all.filter((r) => r.type === t).length]));
 
   // Bottom navigation: big thumb-reach buttons (Health & safety has its own, so the record tiles stay short)
-  const section = tab === 'note' ? 'note' : isHS ? 'safety' : TYPES[tab] ? 'records' : tab;
+  const section = tab === 'note' ? 'note' : isHS ? 'safety' : TYPES[tab] || tab === 'reading' ? 'records' : tab;
   const nav = [['records', '▦', 'Records'], ['plan', '◩', 'Site plan'], ['note', '✎', 'Notebook'], ['matrix', '⋮⋮', 'Matrix'], ['safety', '⚠', 'H&S'], ['more', '•••', 'More']]
     .filter(([t]) => (t !== 'matrix' || hasMatrix()) && (t !== 'safety' || hasSafety()));
   document.body.classList.add('has-nav');
@@ -459,6 +460,7 @@ async function viewProject(pid, tab) {
   const $tab = document.getElementById('tab');
   if (tab === 'records') return renderTiles($tab, project, counts, all, (await drafts.list(pid).catch(() => [])).filter((d) => canSee(d.type)));
   if (tab === 'safety') return renderSafety($tab, project, counts, all);
+  if (tab === 'reading') return renderReading($tab, project, { client: cloud.client, toast, ask });
   if (tab === 'more') return renderMore($tab, project, counts, all);
   if (tab === 'matrix') return renderMatrix($tab, project, all.filter((r) => r.type === 'context'), all.filter((r) => ['find', 'bulk', 'intervention'].includes(r.type)));
   if (tab === 'plan') return renderPlan($tab, planCtx(project, all, { full: true, focus: await takeMapFocus(project), ...snapCtx(project, all) }));
@@ -714,6 +716,7 @@ function renderTiles($el, project, counts, records = [], unfinished = []) {
       <div><strong>${esc(project.name)}</strong><small>${esc([project.ngr, project.projectType].filter(Boolean).join(' · '))}</small></div>
       <a class="btn" href="#/project/${pid}">Edit</a>
     </div>
+    <div id="reading-slot"></div>
     ${canSee('walk') ? walkPanel(project) : ''}
     ${monuments.applies(project) ? '<div id="sm-slot"></div>' : ''}
     ${draftsHTML(unfinished)}
@@ -738,6 +741,7 @@ function renderTiles($el, project, counts, records = [], unfinished = []) {
     </div>`;
   }
   function tiles(list) { return tilesHTML(pid, counts, list); }
+  readingCard(pid).then((html) => { const slot = $el.querySelector('#reading-slot'); if (slot) slot.innerHTML = html; }).catch(() => {});
   attachWalkPanel($el, project);
   if (monuments.applies(project)) {
     monuments.panelHTML(project).then((html) => {

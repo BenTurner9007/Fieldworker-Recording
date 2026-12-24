@@ -1048,3 +1048,10 @@ details.sect, .form fieldset.panel { scroll-margin-top: calc(118px + env(safe-ar
 button.term-name { cursor: pointer; }
 .term-name small { opacity: .75; }
 .term-notes { font-size: .8rem; }
+
+/* Project reading (js/reading.js) */
+.reading-card { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .2rem 1rem; min-height: var(--tap); color: var(--text); text-decoration: none; }
+.reading-all { width: 100%; margin-top: .6rem; }
+.reading-doc h3 { margin: 0 0 .3rem; overflow-wrap: anywhere; }
+.reading-doc p { margin: 0 0 .5rem; overflow-wrap: anywhere; }
+.reading-doc .row { margin: .6rem 0 0; }
