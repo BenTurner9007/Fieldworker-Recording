@@ -5,7 +5,7 @@
 -- sheets QGIS shows (gis.fw_context_sheet_rich) and the matrices are drawn with
 -- the same rules as the app's (gis.fw_matrix_svg), one per intervention.
 --
---   public.fw_archive_sheets(p_project) → {
+--   public.fw_archive_sheets(p_project, p_numbers) → {
 --     sheets:   [{ number, intervention, html, matrix }]   matrix: this context's
 --               intervention matrix with the context in black (SVG text), or null
 --     matrices: [{ intervention, contexts, svg }]          one per intervention;
@@ -32,7 +32,9 @@ begin
 end
 $fn$;
 
-create or replace function public.fw_archive_sheets(p_project text) returns jsonb
+-- p_numbers: only these contexts (the web map's context sheet downloads); left out = the whole project
+drop function if exists public.fw_archive_sheets(text);
+create or replace function public.fw_archive_sheets(p_project text, p_numbers text[] default null) returns jsonb
 language plpgsql stable security definer set search_path = public, gis, extensions as $fn$
 declare result jsonb;
 begin
@@ -50,13 +52,16 @@ begin
       join public.fw_records r on r.id = c.id
      where r.project_id::text = p_project and not r.deleted
   ),
+  want as (select * from ctx where p_numbers is null or number::text = any(p_numbers)),
   info as materialized (select gis.fw_matrix_info(p_project) as i), -- spot dates and intervention names
   mx as (
     select grp, count(*) as n,
            gis.fw_matrix_svg(jsonb_agg(jsonb_build_array(number::text, context_type, rels)
                              order by length(number::text), number::text),
                              jsonb_build_object('lane', grp) || (select i from info)) as svg
-      from ctx group by grp
+      from ctx
+     where p_numbers is null or (grp <> '' and grp in (select w.grp from want w)) -- a matrix always has its whole intervention
+     group by grp
   )
   select jsonb_build_object(
     'sheets', coalesce((
@@ -66,7 +71,7 @@ begin
                'html', gis.fw_context_sheet_rich(to_jsonb(c) - 'grp' - 'rels'),
                'matrix', case when c.grp <> '' then gis.fw_matrix_plain(m.svg, c.number::text) end)
              order by gis.fw_num_key(c.number::text) nulls last, c.number::text)
-        from ctx c join mx m on m.grp = c.grp), '[]'::jsonb),
+        from want c left join mx m on m.grp = c.grp), '[]'::jsonb),
     'matrices', coalesce((
       select jsonb_agg(jsonb_build_object('intervention', m.grp, 'contexts', m.n, 'svg', gis.fw_matrix_plain(m.svg))
              order by m.grp = '', gis.fw_num_key(m.grp) nulls last, m.grp)
@@ -76,7 +81,7 @@ begin
 end
 $fn$;
 
-revoke all on function public.fw_archive_sheets(text) from public, anon;
-grant execute on function public.fw_archive_sheets(text) to authenticated;
-comment on function public.fw_archive_sheets(text) is
-  'Paper-style context sheets (HTML) and Harris matrices (SVG) of one project, for the web map''s archive download. Team members only.';
+revoke all on function public.fw_archive_sheets(text, text[]) from public, anon;
+grant execute on function public.fw_archive_sheets(text, text[]) to authenticated;
+comment on function public.fw_archive_sheets(text, text[]) is
+  'Paper-style context sheets (HTML) and Harris matrices (SVG) of one project, for the web map''s archive and context sheet downloads. Team members only.';

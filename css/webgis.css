@@ -77,6 +77,10 @@ main { --side: 290px; --panel: 420px; flex: 1; display: grid; grid-template-colu
 .reg-list span { display: block; color: var(--muted); font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .todo-dot, .reg-list strong .todo-dot { display: inline; color: #9a5b00; font-size: 0.75em; }
 .reg-list .todo-what { color: #9a5b00; font-size: 0.8rem; white-space: normal; }
+.reg-dl { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--line); display: grid; gap: 0.35rem; }
+.dl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin: 0; font-size: 0.85rem; }
+.reg-dl .dl-row span { flex: 1; min-width: 8rem; }
+.sheet .dl-row { margin: 0.4rem 0 0.8rem; }
 .reg-todo { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--line); }
 .reg-todo .btn[aria-pressed="true"] { background: #fdf3e1; border-color: #9a5b00; }
 .todo-box { border-left: 4px solid #9a5b00; background: #fdf8ef; border-radius: 6px; padding: 0.5rem 0.7rem; margin: 0.5rem 0 0.8rem; }

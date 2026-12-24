@@ -22,7 +22,8 @@ import { recordNo, OWN_COLUMN, recordToShapes, bulkRecordKeys, bulkShapeKey, PLA
 import { munsellHex } from './munsell.js';
 import { termsFieldHTML, termsOf } from './terms.js';
 import { depositPack, archiveTypes } from './archive.js';
-import { download } from './export.js';
+import { download, registerCSV, registerRows, staffRows } from './export.js';
+import { makePDF } from './pdf.js';
 import { numericSort } from './db.js';
 import { openResearch } from './research-ui.js';
 import { openColours } from './colours-ui.js';
@@ -1276,6 +1277,7 @@ async function openRecord(id, zoom = true) {
       <h2>${esc(recName(r.type, r))}</h2>
       ${summary ? `<p class="summary">${esc(summary)}</p>` : ''}
       ${r.type === 'hazard' && editable ? '<p class="row wrap shape-tools"><span class="muted small">Redraw on the map as a</span> <button class="btn small" data-redraw="Point">point</button> <button class="btn small" data-redraw="Line">line</button> <button class="btn small" data-redraw="Area">area</button></p>' : ''}
+      ${r.type === 'context' && canEdit() ? '<p class="dl-row"><span>Context sheet:</span> <button class="btn small" id="cs-pdf">⬇ PDF</button> <button class="btn small" id="cs-csv">⬇ CSV</button></p>' : ''}
       ${todoHTML(r, editable)}
       ${sheetHTML(r)}
       ${docs.length ? `<h3>Documents</h3><ul class="links">${docs.map((f) => `<li><button class="link" data-doc="${esc(f.path)}">📄 ${esc(f.name || 'document.pdf')}</button></li>`).join('')}</ul>` : ''}
@@ -1291,6 +1293,8 @@ async function openRecord(id, zoom = true) {
   wirePanel();
   $('back').onclick = showSummary;
   if ($('zoom')) $('zoom').onclick = () => zoomToRecord(r, shapes);
+  if ($('cs-pdf')) $('cs-pdf').onclick = () => working(() => sheetsPDF([r]));
+  if ($('cs-csv')) $('cs-csv').onclick = () => working(() => saveCSV('context', [r], `context_${r.number}`));
   if ($('mx-open')) $('mx-open').onclick = () => matrixDialog(r.number);
   if ($('dm')) $('dm').onclick = () => depositDialog(r.transect || null);
   if ($('dm-3d')) $('dm-3d').onclick = () => depositDialog(r.transect || null, 'viewer');
@@ -1733,7 +1737,7 @@ function drawRegister() {
   const type = $('reg').value;
   const def = TYPES[type];
   const q = $('reg-filter').value.trim().toLowerCase();
-  if (!def) { $('reg-list').innerHTML = ''; return; }
+  if (!def) { $('reg-list').innerHTML = ''; $('reg-dl').hidden = true; return; }
   const sum = (r) => { try { return def.summary?.(r) || ''; } catch { return ''; } };
   let list = S.records.filter((r) => r.type === type);
   list = def.sort ? list.sort(def.sort) : list.sort((a, b) => String(a.number).localeCompare(String(b.number), undefined, { numeric: true }));
@@ -1744,6 +1748,7 @@ function drawRegister() {
   $('reg-todo').hidden = !todo.size;
   $('reg-todo').innerHTML = todo.size ? `<button type="button" class="btn small" id="todo-only" aria-pressed="${!!S.todoOnly}"><span class="todo-dot" aria-hidden="true">●</span>
     ${S.todoOnly ? `Showing the ${todo.size} to finish · show all` : `${todo.size} ${esc((todo.size === 1 ? def.label : def.plural).toLowerCase())} to finish`}</button>` : '';
+  drawDownloads(type, list, !!q || !!S.todoOnly);
   if ($('todo-only')) $('todo-only').onclick = () => { S.todoOnly = !S.todoOnly; drawRegister(); };
   $('reg-list').innerHTML = list.slice(0, 1000).map((r) => `<li><button data-open="${esc(r.id)}" class="${S.open?.id === r.id ? 'on' : ''}">
       <strong>${esc(recName(type, r))}${todo.has(r.id) ? ' <span class="todo-dot" aria-hidden="true">●</span>' : ''}</strong><span>${esc(sum(r))}</span>
@@ -1851,10 +1856,12 @@ const archiveSafe = (html) => String(html || '')
   .replace(/([A-Za-z0-9._%+-]+)@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/g, '$1')
   .replace(/\s*Edit the record in the app, not here\./g, '');
 
+const contextSheet = (c) => `${archiveSafe(c.html)}
+    ${c.matrix ? `<div class="mx"><h3>Harris matrix: intervention ${esc(c.intervention)} (context ${esc(c.number)} in black)</h3>${c.matrix}</div>` : ''}`;
+
 function contextSheetsDoc(sheets) {
   const site = S.project.siteCode || '';
-  const body = sheets.map((c) => `<section class="page">${archiveSafe(c.html)}
-    ${c.matrix ? `<div class="mx"><h3>Harris matrix: intervention ${esc(c.intervention)} (context ${esc(c.number)} in black)</h3>${c.matrix}</div>` : ''}</section>`).join('\n');
+  const body = sheets.map((c) => `<section class="page">${contextSheet(c)}</section>`).join('\n');
   return printDoc(`${site} context sheets`, body);
 }
 
@@ -1865,8 +1872,9 @@ function matricesDoc(matrices) {
     <div class="mx">${m.svg}</div></section>`).join('\n'));
 }
 
-async function fetchSheets() {
-  const { data, error } = await S.sb.rpc('fw_archive_sheets', { p_project: S.project.id });
+/** The sheets the database draws: every context, or just the numbers given */
+async function fetchSheets(numbers = null) {
+  const { data, error } = await S.sb.rpc('fw_archive_sheets', { p_project: S.project.id, ...(numbers ? { p_numbers: numbers } : {}) });
   if (error) throw new Error(/fw_archive_sheets/.test(error.message) ? 'The database needs updating: run supabase/archive-sheets.sql' : error.message);
   return data || { sheets: [], matrices: [] };
 }
@@ -1892,6 +1900,84 @@ async function sheetFiles(types, withContexts, withOthers) {
     }
   }
   return out;
+}
+
+// ---------- register and context sheet downloads (team) ----------
+// Under the register list: the records listed, as a spreadsheet (CSV, every column) or a register to
+// print (PDF, main columns), and for contexts all their sheets in one PDF. On an open context: its own.
+
+// The main columns of each printed register; one not listed here prints its first filled-in columns
+const PDF_COLUMNS = {
+  trench: 'number trenchType length width depthMax orientation natural description dateOpened backfilled recorder',
+  context: 'number contextType trench area intervention description interpretation relationships recorder date',
+  intervention: 'number feature monumentType interventionType trench percentExcavated description recorder date',
+  find: 'number context material objectType count period levelZ description bagged recorder date',
+  bulk: 'context intervention material count weight bags period bagged description recorder date',
+  sample: 'number context sampleType purpose volume containers percentOfDeposit levelZ description recorder date',
+  photo: 'number camera subject contexts facing scales recorder date',
+  sheet: 'number sheetSize description recorder date',
+  drawing: 'number drawingType scale sheet intervention contexts description recorder date',
+  fieldwalk: 'number findType quantity description grid_ref area walk recorder date',
+  detect: 'number findType material quantity period description grid_ref depth treasure pasId recorder date',
+  borehole: 'number method transect grid_ref groundLevel finalDepth termination waterStrike notes recorder date',
+  testpit: 'number grid_ref length width groundLevel finalDepth stopped log recorder date',
+};
+const COLUMN_NAMES = { number: 'No.', grid_ref: 'Grid reference', gps_accuracy_m: 'GPS accuracy (m)', gps_time: 'GPS time', length_m: 'Length (m)', look_width_m: 'Width searched (m)' };
+const columnName = (type, k) => (type !== 'staff' && k !== 'number' && TYPES[type].fields.find((f) => f.key === k)?.label) || COLUMN_NAMES[k] || k.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
+/** Run a download with the "busy" note showing; say so if it fails */
+async function working(job) {
+  if (S.making) return;
+  S.making = true;
+  busy(true, 'Making the file…');
+  try { await job(); } catch (err) { toast(`Couldn’t make the file: ${err.message || err}`, 'err'); } finally { S.making = false; busy(false); }
+}
+const pdfFoot = (what) => `${S.project.siteCode || ''} · ${what} · OpenTrowel ${new Date().toLocaleDateString('en-GB')}`;
+const pdfProgress = (n, of) => { if (of > 5) busy(true, `Making the PDF: ${n} of ${of}…`); };
+
+function drawDownloads(type, list, some) {
+  const el = $('reg-dl');
+  el.hidden = !canEdit() || !list.length;
+  if (el.hidden) return;
+  const n = some ? `the ${list.length} listed` : `all ${list.length}`;
+  el.innerHTML = `<p class="dl-row"><span>Register (${n})</span> <button type="button" class="btn small" id="reg-csv" title="A spreadsheet with every column">⬇ CSV</button> <button type="button" class="btn small" id="reg-pdf" title="A register to print, with the main columns">⬇ PDF</button></p>
+    ${type === 'context' ? `<p class="dl-row"><span>Context sheets (${n})</span> <button type="button" class="btn small" id="sheets-pdf" title="Every sheet in one PDF, each starting on a new page">⬇ PDF</button></p>` : ''}`;
+  const plural = safeName(TYPES[type].plural.toLowerCase());
+  $('reg-csv').onclick = () => working(() => saveCSV(type, list, `${plural}_register`));
+  $('reg-pdf').onclick = () => working(() => registerPDF(type, list, some));
+  if ($('sheets-pdf')) $('sheets-pdf').onclick = () => working(() => sheetsPDF(list));
+}
+
+async function saveCSV(type, records, name) {
+  download(`${safeName(S.project.siteCode)}_${safeName(name)}.csv`, `\ufeff${await registerCSV(S.project, type, records, webSource())}`, 'text/csv');
+}
+
+async function registerPDF(type, records, some) {
+  const def = TYPES[type];
+  const { cols, rows } = type === 'staff' ? staffRows(records) : await registerRows(S.project, type, records, webSource());
+  const filled = (k) => rows.some((r) => !isEmpty(r[k]));
+  const all = cols.filter((k) => k !== 'updated' && filled(k));
+  const main = PDF_COLUMNS[type]?.split(' ').filter((k) => cols.includes(k));
+  const show = type === 'staff' ? cols : main || all.slice(0, 11);
+  const cell = (v) => (v === true ? 'Yes' : isEmpty(v) ? '' : typeof v === 'object' ? (Array.isArray(v) ? v.filter((x) => typeof x !== 'object').join(', ') : '') : /^\d{4}-\d\d-\d\d$/.test(v) ? String(v).split('-').reverse().join('/') : String(v));
+  const short = (k) => rows.every((r) => cell(r[k]).length <= 12);
+  const nw = new Map(show.map((k) => [k, short(k) ? ' class="nw"' : '']));
+  const left = all.filter((k) => !show.includes(k)).length;
+  const html = `<h1>${esc(S.project.siteCode)}: ${esc(def.plural)} register</h1>
+    <p class="muted">${esc(S.project.name || '')}${S.project.name ? ' · ' : ''}${records.length} record${records.length === 1 ? '' : 's'}${some ? ' (part of the register)' : ''}${left ? ' · main columns only: the CSV download has them all' : ''}</p>
+    <table class="reg"><thead><tr>${show.map((k) => `<th>${esc(columnName(type, k))}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${show.map((k) => `<td${nw.get(k)}>${esc(cell(r[k]))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  const title = `${S.project.siteCode || ''} ${def.plural} register`;
+  const pdf = await makePDF({ title, sections: [html], landscape: true, foot: pdfFoot(`${def.plural} register`) });
+  download(`${safeName(S.project.siteCode)}_${safeName(def.plural.toLowerCase())}_register.pdf`, pdf);
+}
+
+async function sheetsPDF(records) {
+  const { sheets } = await fetchSheets(records.map((r) => String(r.number)));
+  if (!sheets.length) throw new Error('no context sheets found. Try Refresh');
+  const one = records.length === 1;
+  const what = one ? `Context ${records[0].number}` : 'Context sheets';
+  const pdf = await makePDF({ title: `${S.project.siteCode || ''} ${what}`, sections: sheets.map(contextSheet), foot: pdfFoot(what), onProgress: pdfProgress });
+  download(`${safeName(S.project.siteCode)}_${one ? `context_${safeName(records[0].number)}` : 'context_sheets'}.pdf`, pdf);
 }
 
 // ---------- Harris matrix ----------

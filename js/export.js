@@ -62,21 +62,23 @@ export function columns(type) {
   return cols;
 }
 
-export async function registerCSV(project, type) {
-  const records = await db.records(project.id, type);
-  // Staff log: one row per person per day (easy to total up in Excel)
-  if (type === 'staff') {
-    const cols = ['date', 'site', 'supervisor', 'name', 'role', 'time_in', 'time_out', 'unpaid_break_mins', 'hours', 'notes'];
-    const lines = [cols.join(',')];
-    for (const r of [...records].sort((a, b) => String(a.date).localeCompare(String(b.date)))) {
-      for (const p of r.staff || []) {
-        const h = staffHours(p, r.breakMins);
-        lines.push([r.date, r.site, r.recorder, p.name, p.role, p.in, p.out, r.breakMins, h ? Math.round(h * 100) / 100 : '', p.notes].map(csvCell).join(','));
-      }
+/** Staff log: one row per person per day (easy to total up in Excel) */
+export function staffRows(records) {
+  const cols = ['date', 'site', 'supervisor', 'name', 'role', 'time_in', 'time_out', 'unpaid_break_mins', 'hours', 'notes'];
+  const rows = [];
+  for (const r of [...records].sort((a, b) => String(a.date).localeCompare(String(b.date)))) {
+    for (const p of r.staff || []) {
+      const h = staffHours(p, r.breakMins);
+      rows.push({ date: r.date, site: r.site, supervisor: r.recorder, name: p.name, role: p.role, time_in: p.in, time_out: p.out, unpaid_break_mins: r.breakMins, hours: h ? Math.round(h * 100) / 100 : '', notes: p.notes });
     }
-    return lines.join('\r\n');
   }
-  const { cols, rows } = await registerRows(project, type, records);
+  return { cols, rows };
+}
+
+/** One register as CSV text. records and src: the web map's own copy, instead of the phone's */
+export async function registerCSV(project, type, records = null, src = null) {
+  records ||= await db.records(project.id, type);
+  const { cols, rows } = type === 'staff' ? staffRows(records) : await registerRows(project, type, records, src);
   return [cols.join(','), ...rows.map((row) => cols.map((c) => csvCell(row[c])).join(','))].join('\r\n');
 }
 

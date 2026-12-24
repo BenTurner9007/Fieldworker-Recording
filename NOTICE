@@ -23,6 +23,10 @@ Third-party components (used under their own licences, which are kept with them)
 - Leaflet 1.9.4 (js/vendor/leaflet/, used by the web map webgis.html): BSD 2-Clause
   licence, Copyright (c) 2010-2023 Volodymyr Agafonkin, (c) 2010-2011 CloudMade.
   The licence is in js/vendor/leaflet/LICENSE.
+- jsPDF 4.2.1 (js/vendor/jspdf/, used by the web map's PDF downloads): MIT licence,
+  Copyright (c) 2010-2025 James Hall and contributors. The licence is in js/vendor/jspdf/LICENSE.
+- Arimo (fonts/, cut down to the characters used in PDFs): SIL Open Font Licence 1.1, Copyright 2026
+  The Arimo Project Authors. The licence is in fonts/arimo-LICENSE.txt.
 - Atkinson Hyperlegible (fonts/): SIL Open Font Licence 1.1, Copyright 2020 Braille Institute of
   America, Inc. The licence is in fonts/atkinson-hyperlegible-LICENSE.txt.
 - OpenDyslexic (fonts/): SIL Open Font Licence 1.1, Copyright (c) 2019 Abbie Gonzalez, with Reserved
