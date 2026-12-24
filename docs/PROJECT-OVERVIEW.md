@@ -825,12 +825,14 @@ Other points:
 - **Landscape:** phones only (`orientation: landscape`, up to 500 px high, 560 px wide or more, so an upright phone with its keyboard open doesn't count). `--bar` and `--nav` are the header and tab heights: use them, not 56 and 64 px. `--rail` and `--rail-r` are the side columns.
 - **Not tested** on a real phone yet, only in an emulated browser.
 
-### Kit tracker (v161, `js/kit.js`, `js/kit-store.js`, `js/qr-scan.js`, `supabase/kit.sql`)
+### Kit tracker (v161, changed in v163: `js/kit.js`, `js/kit-store.js`, `supabase/kit.sql`)
 
 - **Company-wide, not per project,** so it is not a record type. It has its own IndexedDB database, `opentrowel-kit` (stores `items` and `moves`), wiped by `sync.signOut()`. Not in project backups.
-- **Scans are only ever added** (`fw_kit_moves`). A trigger sets `fw_kit.is_out` / `project_id` from the latest scan by time; one arriving late goes in the history only. Column grants stop anyone setting those by hand, and the scanner's name and email come from the login, not the phone.
-- **Offline:** `kitItems()` lays the waiting scans over the downloaded list. `syncKit()` pushes scans, then pulls rows changed since its cursor. Changing the list itself needs signal.
-- **Labels** hold `OPENTROWEL:KIT:<code>`, and nothing else. A code always contains a number, so it can't clash with the page names (`#/kit/out`), and is never reused.
+- **What happens to an item is only ever added** (`fw_kit_moves`: out, in, damaged, fixed). A trigger sets where it is and its condition on `fw_kit` from the latest of each; one arriving late goes in the history only. Column grants stop anyone setting those by hand, and the person's name and email come from the login, not the phone. `applyMove()` in `kit-store.js` must match the trigger.
+- **Offline:** `kitItems()` lays the waiting changes over the downloaded list. `syncKit()` pushes them, then pulls rows changed since its cursor. Changing the list, dates or pictures needs signal.
+- **Pictures** are 480 px square JPEGs kept as text in `fw_kit_pictures`, apart from `fw_kit` so that moving an item doesn't send its picture again. A trigger sets `fw_kit.picture_at`; phones fetch a picture when that differs from the one they have.
+- **IDs** (`fw_kit.code`) always contain a number, so they can't clash with the page names (`#/kit/out`), and are never reused.
+- **QR codes** were tried in v161 and taken out in v163: staff type the ID instead. The scanner is in the git history (`js/qr-scan.js`).
 
 ### Change history (v82, `js/history.js`, `supabase/record-history.sql`)
 

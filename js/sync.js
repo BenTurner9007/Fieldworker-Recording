@@ -253,13 +253,13 @@ async function doSync() {
     let changed = await pull();
     // The project reading list (older databases won't have the table yet: carry on without)
     if (await pullReading(cloud.client).catch((err) => console.warn('Reading list:', err.message))) changed++;
-    // Kit scans go up after the projects they name
+    // Kit changes go up after the projects they name
     let kitTrouble = null;
     if (await syncKit(cloud.client).catch((err) => { console.warn('Kit list:', err.message); kitTrouble = err; })) changed++;
     await flushGisPending().catch(() => {});
     for (const p of await db.projects()) await refreshSiteLayers(p).catch(() => {});
     if (changed) emit('fw:changed', { changed });
-    if (kitTrouble && await kitPending()) throw kitTrouble; // only worth reporting if scans are waiting
+    if (kitTrouble && await kitPending()) throw kitTrouble; // only worth reporting if changes are waiting
     setStatus('ok');
   } catch (err) {
     console.error('Sync failed', err);

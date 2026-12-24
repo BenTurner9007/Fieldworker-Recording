@@ -3396,7 +3396,7 @@ async function unsyncedList() {
   const gis = sync.gisPendingCount();
   if (gis) items.push(plural(gis, 'change') + ' to map shapes (cannot go in a backup file)');
   const kit = await kitPending().catch(() => 0);
-  if (kit) items.push(plural(kit, 'kit scan') + ' (cannot go in a backup file)');
+  if (kit) items.push(plural(kit, 'kit change') + ' (cannot go in a backup file)');
   const unfinished = await drafts.list().catch(() => []);
   for (const x of unfinished) items.push(`Unfinished draft: ${draftName(x)}${projects[x.projectId]?.siteCode ? ` · ${projects[x.projectId].siteCode}` : ''} (doesn’t upload: open it and Save first)`);
   const total = u.projects.length + u.records.length + u.files.length + gis + kit + unfinished.length;
