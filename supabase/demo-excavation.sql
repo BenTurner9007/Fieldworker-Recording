@@ -36,6 +36,7 @@ delete from gis.drawing_points where site_code = 'DEMOEX';
 delete from gis.context_labels where site_code = 'DEMOEX';
 delete from gis.ground_control_points where site_code = 'DEMOEX';
 delete from gis.break_of_slope where site_code = 'DEMOEX';
+delete from gis.hachures where site_code = 'DEMOEX';
 delete from gis.plan_digitisation_template where site_code = 'DEMOEX';
 delete from gis.section_drawing_template where site_code = 'DEMOEX';
 delete from gis.watching_brief_area_monitored where site_code = 'DEMOEX';
@@ -399,6 +400,22 @@ insert into gis.ground_control_points (site_code, point_no, easting, northing, h
 insert into gis.break_of_slope (site_code, slope_type, survey_date, survey_method, geom) values
   ('DEMOEX', 'Top of Slope', '2026-12-04 10:00:00', 'GNSS RTK', pg_temp.g('LINESTRING ZM(445140 335053.8 50.75 0,445140.311 335053.841 50.75 0,445140.6 335053.961 50.75 0,445140.849 335054.151 50.75 0,445141.039 335054.4 50.75 0,445141.159 335054.689 50.75 0,445141.2 335055 50.75 0,445141.159 335055.311 50.75 0,445141.039 335055.6 50.75 0,445140.849 335055.849 50.75 0,445140.6 335056.039 50.75 0,445140.311 335056.159 50.75 0,445140 335056.2 50.75 0)')),
   ('DEMOEX', 'Base of Slope', '2026-12-04 10:00:00', 'GNSS RTK', pg_temp.g('LINESTRING ZM(445140 335054.5 49.85 0,445140.129 335054.517 49.85 0,445140.25 335054.567 49.85 0,445140.354 335054.646 49.85 0,445140.433 335054.75 49.85 0,445140.483 335054.871 49.85 0,445140.5 335055 49.85 0,445140.483 335055.129 49.85 0,445140.433 335055.25 49.85 0,445140.354 335055.354 49.85 0,445140.25 335055.433 49.85 0,445140.129 335055.483 49.85 0,445140 335055.5 49.85 0)'));
+insert into gis.hachures (site_code, hachure_type, length_m, date_added, geom) values
+  ('DEMOEX', 'Row: moderate slope', 0.35, '2026-12-06', pg_temp.g('LINESTRING(445132.8 335090,445132.773 335089.793,445132.693 335089.6,445132.566 335089.434,445132.4 335089.307,445132.207 335089.227,445132 335089.2,445131.793 335089.227,445131.6 335089.307,445131.434 335089.434,445131.307 335089.6,445131.227 335089.793,445131.2 335090,445131.227 335090.207,445131.307 335090.4,445131.434 335090.566,445131.6 335090.693,445131.793 335090.773,445132 335090.8,445132.207 335090.773,445132.4 335090.693,445132.566 335090.566,445132.693 335090.4,445132.773 335090.207,445132.8 335090)')),
+  ('DEMOEX', 'Single hachure', null, '2026-12-07', pg_temp.g('LINESTRING(445096.4 335064,445096.1 335064)')),
+  ('DEMOEX', 'Single hachure', null, '2026-12-07', pg_temp.g('LINESTRING(445096.341 335063.74,445096.07 335063.87)')),
+  ('DEMOEX', 'Single hachure', null, '2026-12-07', pg_temp.g('LINESTRING(445096.174 335063.531,445095.987 335063.765)')),
+  ('DEMOEX', 'Single hachure', null, '2026-12-07', pg_temp.g('LINESTRING(445095.934 335063.415,445095.867 335063.708)')),
+  ('DEMOEX', 'Single hachure', null, '2026-12-07', pg_temp.g('LINESTRING(445095.666 335063.415,445095.733 335063.708)')),
+  ('DEMOEX', 'Single hachure', null, '2026-12-07', pg_temp.g('LINESTRING(445095.426 335063.531,445095.613 335063.765)')),
+  ('DEMOEX', 'Single hachure', null, '2026-12-07', pg_temp.g('LINESTRING(445095.259 335063.74,445095.53 335063.87)')),
+  ('DEMOEX', 'Single hachure', null, '2026-12-07', pg_temp.g('LINESTRING(445095.2 335064,445095.5 335064)')),
+  ('DEMOEX', 'Single hachure', null, '2026-12-07', pg_temp.g('LINESTRING(445095.259 335064.26,445095.53 335064.13)')),
+  ('DEMOEX', 'Single hachure', null, '2026-12-07', pg_temp.g('LINESTRING(445095.426 335064.469,445095.613 335064.235)')),
+  ('DEMOEX', 'Single hachure', null, '2026-12-07', pg_temp.g('LINESTRING(445095.666 335064.585,445095.733 335064.292)')),
+  ('DEMOEX', 'Single hachure', null, '2026-12-07', pg_temp.g('LINESTRING(445095.934 335064.585,445095.867 335064.292)')),
+  ('DEMOEX', 'Single hachure', null, '2026-12-07', pg_temp.g('LINESTRING(445096.174 335064.469,445095.987 335064.235)')),
+  ('DEMOEX', 'Single hachure', null, '2026-12-07', pg_temp.g('LINESTRING(445096.341 335064.26,445096.07 335064.13)'));
 insert into gis.plan_digitisation_template (site_code, line_type, last_user, geom) values
   ('DEMOEX', 'Excavated Cut', 'demo', pg_temp.m(pg_temp.g('MULTILINESTRING((445100.05 335092.675,445101.95 335092.675,445101.95 335093.325,445100.05 335093.325,445100.05 335092.675))'))),
   ('DEMOEX', 'Hachures', 'demo', pg_temp.m(pg_temp.g('MULTILINESTRING((445100.1 335092.7,445100.2 335092.8),(445100.5 335092.7,445100.6 335092.8),(445100.9 335092.7,445101 335092.8),(445101.3 335092.7,445101.4 335092.8))'))),

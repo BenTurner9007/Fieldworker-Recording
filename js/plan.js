@@ -12,6 +12,7 @@ import * as monuments from './monuments.js';
 import { bngToWgs84, basemapOn, setBasemap, basemapSVG, drawBasemapOnCanvas, ATTRIBUTION, COPYRIGHT_URL } from './basemap.js';
 import { shapeFields, recordNo, bulkRecordKeys, bulkShapeKey } from './shape-fields.js';
 import { recordDay, buildTimeline, openTimeline, dayText } from './timeline.js';
+import { HACHURE_LAYER, drawHachures } from './hachures.js';
 import { symbolFor, drawSymbol, styleColour, mainColour, evalLabel, drawLabel } from './qgis-style.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -30,6 +31,7 @@ const LOOK = {
   plan_digitisation_template:    { label: 'Plan lines', colour: '#374151' },
   section_drawing_template:      { label: 'Section lines', colour: '#9a3412' },
   break_of_slope:                { label: 'Break of slope', colour: '#65a30d' },
+  hachures:                      { label: 'Hachures', colour: '#111827' },
   levels:                        { label: 'Levels', colour: '#0f766e', tag: 'height', small: true },
   context_labels:                { label: 'Context labels', colour: '#1f2937', tag: 'context_no', small: true, tagZoom: 1.5 },
   drawing_points:                { label: 'Drawing points', colour: '#9333ea', tag: 'drawing_no' },
@@ -59,7 +61,7 @@ const OI = { black: '#000000', orange: '#E69F00', sky: '#56B4E9', green: '#009E7
 const CVD_LOOK = {
   excavated_slots: { colour: OI.red }, limit_of_excavation: { colour: OI.black }, trench_location: { colour: OI.blue },
   watching_brief_area_monitored: { colour: OI.sky }, site_plan: { colour: OI.pink }, plan_digitisation_template: { colour: OI.grey },
-  section_drawing_template: { colour: OI.orange, dash: '8 4' }, break_of_slope: { colour: OI.green, dash: '2 4' },
+  section_drawing_template: { colour: OI.orange, dash: '8 4' }, break_of_slope: { colour: OI.green, dash: '2 4' }, hachures: { colour: OI.black },
   levels: { colour: OI.black, shape: 'circle' }, context_labels: { colour: OI.grey, shape: 'circle' }, drawing_points: { colour: OI.pink, shape: 'circle' },
   small_finds: { colour: OI.blue, shape: 'triangle' }, bulk_finds: { colour: OI.orange, shape: 'square' },
   enviro_samples: { colour: OI.green, shape: 'diamond' }, ground_control_points: { colour: OI.red, shape: 'plus' },
@@ -163,13 +165,14 @@ function segDist(px, py, [ax, ay], [bx, by]) {
 }
 
 function centroid(poly) {
-  const r = poly[0];
+  // measured from the first corner: with full grid coordinates, rounding would throw a small pit's centre metres off
+  const [ox, oy] = poly[0][0], r = poly[0].map(([x, y]) => [x - ox, y - oy]);
   let a = 0, cx = 0, cy = 0;
   for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
     const f = r[j][0] * r[i][1] - r[i][0] * r[j][1];
     a += f; cx += (r[j][0] + r[i][0]) * f; cy += (r[j][1] + r[i][1]) * f;
   }
-  return a ? [cx / (3 * a), cy / (3 * a)] : r[0];
+  return a ? [ox + cx / (3 * a), oy + cy / (3 * a)] : poly[0][0];
 }
 
 function niceLength(m) {
@@ -486,6 +489,10 @@ export async function renderPlan($el, ctx) {
         const st = `style="--c:${(q && mainColour(f.sym)) || l.colour}"`;
         const isNew = !!tl && tl.days.get(f) === tl.day; // added on the timeline's day
         // Too small to see at this zoom: draw a marker so far-away layers are easy to find
+        if (l.name === HACHURE_LAYER && pxSize(f) < 5 && !isSel && !isNew) { // one hachure is tiny: small, never a far-away marker
+          if (pxSize(f) >= 1.5) lines += drawHachures(f, toScreen, k, l.colour);
+          continue;
+        }
         if (!f.pts.length && pxSize(f) < 5) {
           const [sx, sy] = toScreen(...bboxMid(f));
           if (isNew) hl += `<circle class="tl-hl" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="7"/>`;
@@ -499,6 +506,8 @@ export async function renderPlan($el, ctx) {
           if (f.lines.length) hl += `<path class="${cls}" d="${f.lines.map(path).join('')}"/>`;
           for (const pt of f.pts) { const [sx, sy] = toScreen(...pt); hl += `<circle class="${cls}" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${isSel ? 11 : 8}"/>`; }
         }
+        // Hachures are drawn from their type (the QGIS style's geometry generators, js/hachures.js)
+        if (l.name === HACHURE_LAYER) { lines += drawHachures(f, toScreen, k, (q && mainColour(f.sym)) || l.colour); continue; }
         if (q) {
           const svg = drawSymbol(f.sym, f, toScreen, k);
           if (f.polys.length) shapes += svg; else if (f.lines.length) lines += svg; else dots += svg;
@@ -1095,7 +1104,7 @@ export async function renderPlan($el, ctx) {
   const cardHeight = () => ($info.offsetParent ? $info.offsetHeight + 8 : 0);
 
   // A readable name for each feature in the "Find" list
-  const KIND_COLS = ['level_type', 'line_type', 'finds_type', 'sample_type', 'plan_type', 'slope_type', 'drawing_type', 'trench_no'];
+  const KIND_COLS = ['level_type', 'line_type', 'finds_type', 'sample_type', 'plan_type', 'slope_type', 'hachure_type', 'drawing_type', 'trench_no'];
   function featureName(l, f) {
     const p = f.props;
     let main = '';

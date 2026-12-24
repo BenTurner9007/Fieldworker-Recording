@@ -340,6 +340,23 @@ Each project has a **Site plan** tab. It shows every layer in the `gis` schema (
 
 **Context labels** (`gis.context_labels`): a point layer for placing context numbers on the plan. In QGIS or QField, drop a point where the number should sit and type the context number; it shows as a bold label with a white halo over a small grey dot (the dot is there so the point can be tapped and moved). `context_labels_linked` adds the context's app fields (type, interpretation…) for styling. Renumbering a context in the app renumbers its labels. **From the app:** on the Site plan tap the tag button, tap where the number goes and type the context number → **Save to GIS** (needs signal); it appears in QGIS and QField straight away. The label takes its brackets from the context sheet: **[cut]** or **(fill, layer…)**. The database writes them into the label's `context_no` (whether it was placed from the app, QGIS or QField), so the app, web map, QGIS and QField all show the same; change a sheet's type and its labels follow. With no sheet yet (or no type chosen), the number stays as typed. Set up by [`supabase/context-label-brackets.sql`](supabase/context-label-brackets.sql) (already run on the live database). As you type the number the form shows the sheet (type and description), or says **there's no context sheet yet**, with **Save and create the context sheet** (saves the label, then opens a new context sheet with that number, ready to fill in) or **Save label only**. Tapping a label that has no sheet says so too, with **＋ Create context**. Tap a label for **✥ Move** (then tap the new spot) or **Delete label**; changes are stamped with your name. Database setup: run `supabase/context-labels.sql`, then `supabase/context-label-brackets.sql`; in QGIS add the layer from the PostgreSQL connection and the style loads automatically.
 
+**Hachures** (`gis.hachures`): a line layer for slopes. Draw a line in QGIS, QField or on the web map (supervisors and admins), then pick the **Hachure type** from the dropdown: the type decides how the line is drawn, the same in QGIS, on the phones and on the web map. Change the type later (**✏️ Edit attributes** on the phone) and it redraws.
+
+| Hachure type | What to draw | How it looks |
+| --- | --- | --- |
+| Single hachure | One line per hachure, from the top of the slope down | Triangle head with a tail |
+| Single hachure (steep) | As above | Solid wedge |
+| Single hachure (uncertain) | As above | Open head, dashed tail |
+| Row: steep slope | One line along the top of the slope | Close, short wedges |
+| Row: moderate slope | As above | Triangle heads with tails |
+| Row: gentle slope | As above | Longer, alternately long and short |
+| Row: uncertain slope | As above | Open heads, dashed |
+
+- Rows point to the **right** of the way you draw, so go **clockwise** round a pit for hachures that point in. Drawn it the wrong way? Tick **Flip**.
+- **Hachure length (m)** sets how long a row's hachures are, and their spacing follows. Empty uses the usual length (0.25 to 0.7 m).
+- To add it to a QGIS project: Browser → your Supabase connection → `gis` → `hachures`. The style and dropdown load with it.
+- To see it: the demo excavation has a row round pit 102 and single hachures in pit 104.
+
 - **Chips** turn each layer on and off. **Zoom to…** jumps to one layer. **Fit all** shows everything.
 - **＋ / －**, pinch or scroll to zoom. You can zoom out to the whole country; features too small to see become dots, so far-away layers are easy to find.
 - **QGIS styles:** each layer is drawn with the style saved from QGIS (colours, line widths, dashes, categories, labels). Save styles in QGIS with *Layer Properties → Style → Save as Default → Datasource Database*, then tap **↻ Update layers**. Untick **QGIS styles** to use the app's simple colours.
@@ -558,6 +575,8 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `supabase/linked-views.sql` | Builds the QGIS `gis.*_linked` views: every app field joined onto each survey layer |
 | `js/shape-fields.js` | Which QGIS shape attributes fill which app record fields |
 | `js/qgis-style.js` | Draws layers with their saved QGIS styles |
+| `js/hachures.js` | Draws the `gis.hachures` lines from their type, on the Site plan and the web map |
+| `supabase/hachures.sql` | The `gis.hachures` layer and its QGIS style, built by `tools/make-hachures.py` (`--test` checks that QGIS and the app draw the same shapes) |
 | `supabase/gis-edit.sql` | Edit stamps on GIS layers, and editing feature attributes from the app |
 | `supabase/gis-tidy.sql` | Tidies the QGIS layer names and links them to the app records |
 | `js/osgb.js` | WGS84 → British National Grid conversion |

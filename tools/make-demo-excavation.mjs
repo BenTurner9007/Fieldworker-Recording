@@ -308,7 +308,7 @@ create function pg_temp.xy(x float8, y float8) returns extensions.geometry langu
 create function pg_temp.m(g extensions.geometry) returns extensions.geometry language sql as $$ select extensions.st_multi(g) $$;
 `);
 const LAYERS = ['site_plan', 'excavated_slots', 'levels', 'small_finds', 'bulk_finds', 'enviro_samples', 'drawing_points', 'context_labels', 'ground_control_points',
-  'break_of_slope', 'plan_digitisation_template', 'section_drawing_template', 'watching_brief_area_monitored', 'limit_of_excavation', 'trench_location', 'site_boundary'];
+  'break_of_slope', 'hachures', 'plan_digitisation_template', 'section_drawing_template', 'watching_brief_area_monitored', 'limit_of_excavation', 'trench_location', 'site_boundary'];
 for (const l of LAYERS) sql.push(`delete from gis.${l} where site_code = '${SITE}';\n`);
 sql.push(`delete from public.fw_records where project_id = '${PID}';\n`);
 const proj = { id: PID, name: NAME, siteCode: SITE, projectType: 'Excavation', client: 'Demo data (made up)', supervisor: 'Demo', startDate: day(1),
@@ -412,6 +412,12 @@ ins('ground_control_points', 'point_no, easting, northing, height, survey_date, 
 const bos = (r, z, type) => { const p = []; for (let a = -90; a <= 90; a += 15) { const t = (a * Math.PI) / 180;
   p.push(`${X(140 + r * Math.cos(t))} ${Y(55 + r * Math.sin(t))} ${z} 0`); } return [`'${type}'`, T(day(4)), RTK, g(`LINESTRING ZM(${p.join(',')})`)]; };
 ins('break_of_slope', 'slope_type, survey_date, survey_method, geom', [bos(1.2, NAT(140, 55), 'Top of Slope'), bos(0.5, +(NAT(140, 55) - 0.9).toFixed(2), 'Base of Slope')]);
+// Hachures (js/hachures.js): a row round pit 102's edge (drawn clockwise, so they point in), and pit 104's drawn one by one
+const rim = (cx, cy, r, n, r1 = r) => [...Array(n)].map((_, i) => { const a = (-2 * Math.PI * i) / n, at = (d) => [cx + d * Math.cos(a), cy + d * Math.sin(a)]; return [at(r), at(r1)]; });
+const loop = rim(132, 90, 0.8, 24).map(([p]) => p);
+ins('hachures', 'hachure_type, length_m, date_added, geom', [
+  ["'Row: moderate slope'", 0.35, `'${day(6)}'`, g(line(...loop, loop[0]))],
+  ...rim(95.8, 64, 0.6, 14, 0.3).map((p) => ["'Single hachure'", 'null', `'${day(7)}'`, g(line(...p))])]);
 // Plan digitising: the burial plan (drawing 5) traced in QGIS
 ins('plan_digitisation_template', 'line_type, last_user, geom', [
   [`'Excavated Cut'`, `'demo'`, multi([[100.05, 92.675], [101.95, 92.675], [101.95, 93.325], [100.05, 93.325], [100.05, 92.675]])],

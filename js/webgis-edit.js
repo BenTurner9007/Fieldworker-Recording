@@ -135,7 +135,9 @@ async function drawNewShape(name) {
   if (!name) return;
   localStorage.setItem('webgis:edit-layer', name);
   const type = S.shapeTypes[name].type;
-  const layer = await drawOne(toolFor(type), `Draw the new ${kindWord(type)} on ${A.layerTitle(name)}`);
+  const layer = await drawOne(toolFor(type), name === 'hachures'
+    ? 'Click down the slope from the top for one hachure, or along the top with the slope on your right for a row. Click the last point again to finish'
+    : `Draw the new ${kindWord(type)} on ${A.layerTitle(name)}`);
   const geom = toBNG(geomOf(layer));
   // Fill in its details, then it is saved (Cancel takes the drawing away)
   A.editShape(name, null, { geom, onDone: () => stopTools() });
@@ -269,5 +271,5 @@ export const redrawHazard = (rec, shape) => drawHazard(shape, rec);
 /** The web map's pieces this module uses (from webgis.js). */
 export function setupEditing(api) {
   A = api;
-  return { openEditPanel, reshape, removeShape, saveNewShape, redrawHazard, stopTools };
+  return { openEditPanel, drawNewShape, reshape, removeShape, saveNewShape, redrawHazard, stopTools };
 }

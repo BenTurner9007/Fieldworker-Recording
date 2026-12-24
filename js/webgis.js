@@ -14,7 +14,8 @@ import { logChanges, labelOf, whenText } from './history.js';
 import { bngToWgs84, ATTRIBUTION, COPYRIGHT_URL } from './basemap.js';
 import { toGridRef, wgs84ToBNG } from './osgb.js';
 import { icon } from './icons.js';
-import { symbolFor, colour, evalLabel } from './qgis-style.js';
+import { symbolFor, colour, evalLabel, mainColour } from './qgis-style.js';
+import { HACHURE_LAYER, hachureParts } from './hachures.js';
 import { registerForms } from './custom-forms.js';
 import { recordNo, OWN_COLUMN, recordToShapes, bulkRecordKeys, bulkShapeKey, PLACED_BY_CONTEXT, surveyCheck } from './shape-fields.js';
 import { munsellHex } from './munsell.js';
@@ -349,7 +350,11 @@ function sizeBuffers() {
   if (!S.map) return;
   const z = S.map.getZoom(), lat = S.map.getCenter().lat;
   const mPerPx = 40075016.686 * Math.cos(lat * Math.PI / 180) / 2 ** (z + 8);
-  S.map.eachLayer((l) => { if (l.bufferMetres) l.setStyle({ weight: Math.max(1, (2 * l.bufferMetres) / mPerPx) }); });
+  const thin = z < 20 ? 0.5 : z < 21 ? 0.8 : 1.2; // hachures: finer when zoomed out, so they don't close up
+  S.map.eachLayer((l) => {
+    if (l.bufferMetres) l.setStyle({ weight: Math.max(1, (2 * l.bufferMetres) / mPerPx) });
+    else if (l.hachure) l.setStyle({ weight: thin });
+  });
 }
 const conv = (c, depth) => (depth === 0 ? toLatLng(c) : c.map((x) => conv(x, depth - 1)));
 function toLeaflet(geom) {
@@ -371,7 +376,7 @@ function initMap() {
   S.map.on('zoomend', () => S.map.getContainer().classList.toggle('far', S.map.getZoom() < 18));
   // Hazard lines and areas: the GPS accuracy buffer is a stroke as wide as the accuracy, in metres
   S.map.on('zoomend', sizeBuffers);
-  S.map.on('layeradd', (e) => { if (e.layer.bufferMetres) sizeBuffers(); });
+  S.map.on('layeradd', (e) => { if ((e.layer.bufferMetres || e.layer.hachure) && !S.sizing) { S.sizing = true; setTimeout(() => { S.sizing = false; sizeBuffers(); }); } });
   setupPanels();
   setupMeasure();
   setupTimeline();
@@ -594,14 +599,14 @@ function setupHeader() {
 
 // Layers listed (and drawn) in this order: big areas at the bottom, points on top
 const ORDER = ['site_boundary', 'fieldwalking_areas', 'watching_brief_area_monitored', 'limit_of_excavation', 'trench_location',
-  'site_plan', 'excavated_slots', 'break_of_slope', 'plan_digitisation_template', 'section_drawing_template',
+  'site_plan', 'excavated_slots', 'break_of_slope', 'hachures', 'plan_digitisation_template', 'section_drawing_template',
   'levels', 'ground_control_points', 'drawing_points', 'enviro_samples', 'bulk_finds', 'small_finds', 'context_labels',
   'borehole_transects', 'boreholes', 'buried_services'];
 const OFF = new Set(['plan_digitisation_template', 'section_drawing_template', 'ground_control_points']);
 const NICE = {
   site_boundary: 'Site boundary', trench_location: 'Trenches', limit_of_excavation: 'Limit of excavation',
   watching_brief_area_monitored: 'Watching brief: area monitored', site_plan: 'Site plan', excavated_slots: 'Excavated slots',
-  break_of_slope: 'Break of slope', levels: 'Levels', small_finds: 'Small finds (surveyed)', bulk_finds: 'Bulk finds (surveyed)',
+  break_of_slope: 'Break of slope', hachures: 'Hachures', levels: 'Levels', small_finds: 'Small finds (surveyed)', bulk_finds: 'Bulk finds (surveyed)',
   enviro_samples: 'Samples (surveyed)', drawing_points: 'Drawing points', ground_control_points: 'Survey control',
   context_labels: 'Context labels', fieldwalking_areas: 'Fieldwalking areas', boreholes: 'Boreholes (surveyed)', borehole_transects: 'Borehole transects', buried_services: 'Buried services',
   plan_digitisation_template: 'Plan digitising', section_drawing_template: 'Section drawing',
@@ -672,6 +677,24 @@ function featureLabel(name, props) {
   return '';
 }
 
+/** A hachure line on the web map: its triangles, tails and edge, with a wide unseen line to click on. */
+function hachureLayer(f, ll, st) {
+  const line = { color: st.color, weight: 1.2, smoothFactor: 0 };
+  const parts = (f.geom.type === 'MultiLineString' ? f.geom.coordinates : [f.geom.coordinates]).map((l) => hachureParts(l, f.props));
+  const all = (key) => parts.flatMap((h) => h?.[key] || []).map((pts) => pts.map(toLatLng));
+  const open = parts.some((h) => h?.open);
+  const dashed = { ...line, dashArray: open ? '4 3' : null };
+  const heads = all('heads'), tails = all('tails');
+  const out = [];
+  if (parts.some((h) => !h)) out.push(L.polyline(ll, line)); // no type picked yet: a plain line
+  else if (parts.some((h) => h.edge)) out.push(L.polyline(ll, dashed));
+  if (tails.length) out.push(L.polyline(tails, dashed));
+  if (heads.length) out.push(L.polygon(heads.map((r) => [r]), { ...line, fill: !open, fillColor: st.color, fillOpacity: 1 }));
+  for (const l of out) l.hachure = true;
+  out.push(L.polyline(ll, { weight: 12, opacity: 0, color: st.color }));
+  return L.featureGroup(out);
+}
+
 function drawMap(fit) {
   for (const g of S.groups.values()) S.map.removeLayer(g.group);
   const keepOff = new Set([...S.groups].filter(([, g]) => !g.on).map(([k]) => k));
@@ -706,9 +729,9 @@ function drawMap(fit) {
         const pts = g.type === 'Point' ? [g.ll] : g.ll;
         lyr = L.layerGroup(pts.map((p) => L.circleMarker(p, st).on('click', open)));
       } else if (/LineString/.test(g.type)) {
-        const st = leafletStyle(sym, fallback, 'line');
+        const st = name === HACHURE_LAYER ? { color: mainColour(sym) || '#111827', weight: 2 } : leafletStyle(sym, fallback, 'line');
         legend ||= { kind: 'line', stroke: st.color, dash: st.dashArray, weight: st.weight };
-        lyr = L.polyline(g.ll, st).on('click', open);
+        lyr = (name === HACHURE_LAYER ? hachureLayer(f, g.ll, st) : L.polyline(g.ll, st)).on('click', open);
       } else {
         // No QGIS style: the red line of a site boundary is an outline, not a fill
         const st = !sym && name === 'site_boundary' ? { color: '#d7191c', weight: 3, fill: false, dashArray: '8 5' } : leafletStyle(sym, fallback, 'poly');
@@ -1608,7 +1631,10 @@ async function reloadLayers() {
 // opts.geom: a shape just drawn (supervisors): fill in its details, then it is saved (webgis-edit.js)
 function editShape(name, i, opts = {}) {
   const isNew = !!opts.geom;
+  // Hachures are drawn many at a time: a new one starts with the type and length of the last
+  const again = isNew && name === HACHURE_LAYER;
   const f = isNew ? { props: {}, geom: opts.geom } : S.layers[name][i];
+  if (again) f.props = { hachure_type: 'Single hachure', ...S.lastHachure };
   const form = S.forms[name];
   const cols = form.columns.filter((c) => c.edit);
   const val = (c) => f.props?.[c.name] ?? '';
@@ -1626,7 +1652,7 @@ function editShape(name, i, opts = {}) {
           : c.type === 'boolean' ? `<select id="g-${esc(c.name)}" name="${esc(c.name)}"><option value=""></option><option value="true" ${val(c) === true ? 'selected' : ''}>Yes</option><option value="false" ${val(c) === false ? 'selected' : ''}>No</option></select>`
           : `<input id="g-${esc(c.name)}" name="${esc(c.name)}" type="${c.type === 'number' ? 'number' : c.type === 'date' ? 'date' : 'text'}" step="any" value="${esc(c.type === 'date' ? String(val(c)).slice(0, 10) : val(c))}">`}
       </div>`).join('')}</div>
-      <div class="actions"><button class="btn primary">Save</button> <button type="button" class="btn" id="cancel2">Cancel</button></div>
+      <div class="actions"><button class="btn primary">Save</button>${again ? ' <button class="btn" name="another" value="1">Save and draw another</button>' : ''} <button type="button" class="btn" id="cancel2">Cancel</button></div>
     </form>`;
   S.dirty = false;
   $('shape-form').oninput = $('shape-form').onchange = () => { S.dirty = true; };
@@ -1639,14 +1665,17 @@ function editShape(name, i, opts = {}) {
       let v = el.value.trim();
       v = v === '' ? null : c.type === 'number' ? Number(v) : c.type === 'boolean' ? v === 'true' : v;
       const old = f.props?.[c.name] ?? null;
-      if (String(old ?? '') !== String(v ?? '')) changes[c.name] = v;
+      if (isNew ? v !== null : String(old ?? '') !== String(v ?? '')) changes[c.name] = v;
     }
     if (isNew) {
       try {
         const at = await S.ed.saveNewShape(name, f.geom, changes);
         S.dirty = false;
         toast('Shape added: QGIS and QField see it now');
-        drawMap(false); drawLayerList(); openShape(name, at);
+        drawMap(false); drawLayerList();
+        if (again) S.lastHachure = { hachure_type: changes.hachure_type, length_m: changes.length_m };
+        if (again && e.submitter?.name === 'another') S.ed.drawNewShape(name);
+        else openShape(name, at);
       } catch (err) { toast(`Not saved: ${err.message}`, 'err'); }
       return;
     }
