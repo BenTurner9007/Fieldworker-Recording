@@ -7,6 +7,7 @@
 -- slope: a hachure at intervals along the top, each running to the nearest point on the base.
 --   length    the gap between the two lines there
 --   spacing   closer the steeper it is, from the heights (Z) of the lines; an even spacing without heights
+--   triangle  its top edge is a piece of the top line itself, so it follows the outline round bends and corners
 --   type      Steep (45° or more), Moderate (20° to 45°), Gentle (under 20°), or Slope (no heights)
 -- Lines without heights (traced, or drawn in the app) can have the depth typed in instead: depth_m.
 -- It is worked out again for the site whenever a line is added, changed or deleted.
@@ -41,6 +42,7 @@ create table if not exists gis.slope_hachures (
   date_added date,
   geom extensions.geometry(MultiLineString, 27700)
 );
+comment on column gis.slope_hachures.geom is 'A line for each hachure: along the top of the slope for the triangle''s top edge, then the triangle''s tip, then the end of its tail (a steep hachure has no tail).';
 create index if not exists slope_hachures_geom on gis.slope_hachures using gist (geom);
 create index if not exists slope_hachures_site_code_idx on gis.slope_hachures (site_code);
 comment on table gis.slope_hachures is 'Hachures worked out from the top and base of slope lines (break_of_slope): one shape per slope. Read only: change the lines and it is redrawn.';
@@ -71,7 +73,9 @@ declare
   az float8; past boolean;    -- the way the top runs here; are we past the end of the base?
   d float8; w float8; z float8; ratio float8; step float8;
   p geometry; q geometry; b geometry; seg geometry; f float8;
-  segs geometry[];
+  segs geometry[]; ds float8[];  -- each hachure's middle line, and how far along the top it starts
+  kind text; head float8; wide float8;  -- the triangle's length and half its width, as shares of the hachure's length
+  shape geometry;
   sum_w float8; sum_z float8; m integer;  -- over the hachures that reach the base
   deg float8;
   note text;
@@ -116,7 +120,7 @@ begin
           from generate_series(0, 20) i) y) x;
     continue when usual is null;  -- the two lines never face each other
 
-    segs := '{}'; sum_w := 0; sum_z := 0; m := 0; d := null; step := 0;
+    segs := '{}'; ds := '{}'; sum_w := 0; sum_z := 0; m := 0; d := null; step := 0;
     for n in 1..2000 loop
       exit when d > len;
       f := least(1, coalesce(d, 0) / len);  -- how far along the top
@@ -140,7 +144,7 @@ begin
         seg := st_makeline(st_force2d(p), st_force2d(q));
         -- not back across its own top line
         if not st_intersects(st_linesubstring(seg, 0.05, 1), t.geom) then
-          segs := segs || st_snaptogrid(seg, 0.001);
+          segs := segs || seg; ds := ds || d;
           if not past then sum_w := sum_w + w; sum_z := sum_z + coalesce(z, 0); m := m + 1; end if;
         end if;
       end if;
@@ -152,12 +156,19 @@ begin
     if sum_z > 0 then deg := degrees(atan2(sum_z, sum_w));
     elsif heights then heights := false; note := 'Check the heights: the base is not lower than the top.';
     end if;
+    kind := case when deg is null then 'Slope (no heights)' when deg >= 45 then 'Steep slope' when deg >= 20 then 'Moderate slope' else 'Gentle slope' end;
+    head := case kind when 'Steep slope' then 1 when 'Gentle slope' then 0.22 else 0.3 end;
+    wide := case kind when 'Steep slope' then 0.12 when 'Gentle slope' then 0.08 else 0.1 end;
+    select st_multi(st_collect(st_snaptogrid(case when head < 1 then st_makeline(y.g, st_endpoint(y.s)) else y.g end, 0.001) order by y.at)) into shape
+      from (select x.s, x.at, st_makeline(
+              st_linesubstring(st_force2d(t.geom), greatest(0, (x.at - wide * st_length(x.s)) / len), least(1, (x.at + wide * st_length(x.s)) / len)),
+              st_lineinterpolatepoint(x.s, head)) as g
+              from unnest(segs, ds) x(s, at)) y;
     done := done || t.fid;
     insert into slope_hachures as h (fid, site_code, hachure_type, slope_deg, height_m, width_m, slope_no, notes, date_added, geom)
-    values (t.fid, p_site,
-      case when deg is null then 'Slope (no heights)' when deg >= 45 then 'Steep slope' when deg >= 20 then 'Moderate slope' else 'Gentle slope' end,
+    values (t.fid, p_site, kind,
       round(deg::numeric), case when deg is not null then round((sum_z / m)::numeric, 2) end,
-      round((sum_w / m)::numeric, 2), t.no, note, greatest(t.date_added, base_day), st_multi(st_collect(segs)))
+      round((sum_w / m)::numeric, 2), t.no, note, greatest(t.date_added, base_day), shape)
     on conflict (fid) do update set (site_code, hachure_type, slope_deg, height_m, width_m, slope_no, notes, date_added, geom) =
       (excluded.site_code, excluded.hachure_type, excluded.slope_deg, excluded.height_m, excluded.width_m, excluded.slope_no, excluded.notes, excluded.date_added, excluded.geom)
       where (h.*) is distinct from (excluded.*);

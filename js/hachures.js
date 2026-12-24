@@ -5,12 +5,13 @@
 //
 //   Single: the line IS one hachure, drawn from the top of the slope down it (it can bend).
 //   Row:    the line is the top of the slope; hachures are added along it, pointing downslope to the
-//           right of the direction it was drawn in.
+//           right of the direction it was drawn in. The triangles' top edges follow the line.
 // flip turns either round. length_m sets how long a row's hachures are (metres on the ground).
 
 export const HACHURE_LAYER = 'hachures';
 // gis.slope_hachures: worked out by the database from the top and base of slope lines (supabase/slope-hachures.sql),
-// one shape per slope with a line for each hachure. Read only.
+// one shape per slope with a line for each hachure: along the outline for its top edge, then the triangle's
+// tip, then (if it has a tail) the tail's end. Read only.
 export const SLOPE_LAYER = 'slope_hachures';
 export const isHachures = (layer) => layer === HACHURE_LAYER || layer === SLOPE_LAYER;
 
@@ -25,10 +26,10 @@ export const HACHURES = {
   'Row: gentle slope': { row: true, head: 0.22, wide: 0.07, len: 0.7, gap: 0.4, alt: 0.6 },
   'Row: uncertain slope': { row: true, head: 0.3, wide: 0.1, len: 0.4, gap: 0.6, open: true },
   // the slope_hachures layer's types
-  'Steep slope': { head: 1, wide: 0.12 },
-  'Moderate slope': { head: 0.3, wide: 0.1 },
-  'Gentle slope': { head: 0.22, wide: 0.08 },
-  'Slope (no heights)': { head: 0.3, wide: 0.1, open: true },
+  'Steep slope': { made: true, tail: 0 },
+  'Moderate slope': { made: true, tail: 1 },
+  'Gentle slope': { made: true, tail: 1 },
+  'Slope (no heights)': { made: true, tail: 1, open: true },
 };
 const MAX_ROW = 1000; // hachures on one line, so a very long line can't freeze a phone
 
@@ -40,6 +41,11 @@ function along(line, d) {
   while (i < line.length - 2 && left > dist(line[i], line[i + 1])) { left -= dist(line[i], line[i + 1]); i++; }
   const [a, b] = [line[i], line[i + 1]], l = dist(a, b) || 1;
   return { p: [a[0] + ((b[0] - a[0]) * left) / l, a[1] + ((b[1] - a[1]) * left) / l], dir: Math.atan2(b[0] - a[0], b[1] - a[1]), i };
+}
+/** The piece of a line from a to b metres along it, with the corners between. */
+function piece(line, a, b) {
+  const s = along(line, a), e = along(line, b);
+  return [s.p, ...line.slice(s.i + 1, e.i + 1), e.p].filter((p, i, all) => !i || dist(all[i - 1], p) > 1e-9);
 }
 const go = ([x, y], d, a) => [x + d * Math.sin(a), y + d * Math.cos(a)];
 const triangle = (p, a, wide, head) => [go(p, wide, a - Math.PI / 2), go(p, wide, a + Math.PI / 2), go(p, head, a), go(p, wide, a - Math.PI / 2)];
@@ -55,6 +61,11 @@ export function hachureParts(line, props = {}) {
   const total = pts.length > 1 ? lengthOf(pts) : 0;
   if (!t || !total) return null;
   const heads = [], tails = [];
+  if (t.made) {
+    if (pts.length < 3 + t.tail) return null;
+    const head = t.tail ? pts.slice(0, -1) : pts;
+    return { edge: null, heads: [[...head, head[0]]], tails: t.tail ? [pts.slice(-2)] : [], open: !!t.open };
+  }
   if (!t.row) {
     if (props.flip === true) pts = pts.reverse();
     const neck = along(pts, total * t.head);
@@ -67,8 +78,9 @@ export function hachureParts(line, props = {}) {
   const n = Math.min(MAX_ROW, Math.max(1, Math.floor(total / (len * t.gap) + 0.5)));
   const turn = (props.flip === true ? -1 : 1) * Math.PI / 2;
   for (let k = 0; k < n; k++) {
-    const { p, dir } = along(pts, (total * (k + 0.5)) / n), a = dir + turn;
-    heads.push(triangle(p, a, len * t.wide, len * t.head));
+    const d = (total * (k + 0.5)) / n, { p, dir } = along(pts, d), a = dir + turn;
+    const top = piece(pts, Math.max(0, d - len * t.wide), Math.min(total, d + len * t.wide));
+    heads.push([...top, go(p, len * t.head, a), top[0]]);
     if (t.head < 1) tails.push([go(p, len * t.head, a), go(p, len * (t.alt && k % 2 ? t.alt : 1), a)]);
   }
   return { edge: line, heads, tails, open: !!t.open };
