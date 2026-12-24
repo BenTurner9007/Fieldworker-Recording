@@ -12,7 +12,7 @@ import * as monuments from './monuments.js';
 import { bngToWgs84, basemapOn, setBasemap, basemapSVG, drawBasemapOnCanvas, ATTRIBUTION, COPYRIGHT_URL } from './basemap.js';
 import { shapeFields, recordNo, bulkRecordKeys, bulkShapeKey } from './shape-fields.js';
 import { recordDay, buildTimeline, openTimeline, dayText } from './timeline.js';
-import { HACHURE_LAYER, drawHachures } from './hachures.js';
+import { SLOPE_LAYER, isHachures, drawHachures } from './hachures.js';
 import { symbolFor, drawSymbol, styleColour, mainColour, evalLabel, drawLabel } from './qgis-style.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -32,6 +32,7 @@ const LOOK = {
   section_drawing_template:      { label: 'Section lines', colour: '#9a3412' },
   break_of_slope:                { label: 'Break of slope', colour: '#65a30d' },
   hachures:                      { label: 'Hachures', colour: '#111827' },
+  slope_hachures:                { label: 'Hachures from slopes', colour: '#111827' },
   levels:                        { label: 'Levels', colour: '#0f766e', tag: 'height', small: true },
   context_labels:                { label: 'Context labels', colour: '#1f2937', tag: 'context_no', small: true, tagZoom: 1.5 },
   drawing_points:                { label: 'Drawing points', colour: '#9333ea', tag: 'drawing_no' },
@@ -61,7 +62,7 @@ const OI = { black: '#000000', orange: '#E69F00', sky: '#56B4E9', green: '#009E7
 const CVD_LOOK = {
   excavated_slots: { colour: OI.red }, limit_of_excavation: { colour: OI.black }, trench_location: { colour: OI.blue },
   watching_brief_area_monitored: { colour: OI.sky }, site_plan: { colour: OI.pink }, plan_digitisation_template: { colour: OI.grey },
-  section_drawing_template: { colour: OI.orange, dash: '8 4' }, break_of_slope: { colour: OI.green, dash: '2 4' }, hachures: { colour: OI.black },
+  section_drawing_template: { colour: OI.orange, dash: '8 4' }, break_of_slope: { colour: OI.green, dash: '2 4' }, hachures: { colour: OI.black }, slope_hachures: { colour: OI.black },
   levels: { colour: OI.black, shape: 'circle' }, context_labels: { colour: OI.grey, shape: 'circle' }, drawing_points: { colour: OI.pink, shape: 'circle' },
   small_finds: { colour: OI.blue, shape: 'triangle' }, bulk_finds: { colour: OI.orange, shape: 'square' },
   enviro_samples: { colour: OI.green, shape: 'diamond' }, ground_control_points: { colour: OI.red, shape: 'plus' },
@@ -489,7 +490,7 @@ export async function renderPlan($el, ctx) {
         const st = `style="--c:${(q && mainColour(f.sym)) || l.colour}"`;
         const isNew = !!tl && tl.days.get(f) === tl.day; // added on the timeline's day
         // Too small to see at this zoom: draw a marker so far-away layers are easy to find
-        if (l.name === HACHURE_LAYER && pxSize(f) < 5 && !isSel && !isNew) { // one hachure is tiny: small, never a far-away marker
+        if (isHachures(l.name) && pxSize(f) < 5 && !isSel && !isNew) { // one hachure is tiny: small, never a far-away marker
           if (pxSize(f) >= 1.5) lines += drawHachures(f, toScreen, k, l.colour);
           continue;
         }
@@ -507,7 +508,7 @@ export async function renderPlan($el, ctx) {
           for (const pt of f.pts) { const [sx, sy] = toScreen(...pt); hl += `<circle class="${cls}" cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="${isSel ? 11 : 8}"/>`; }
         }
         // Hachures are drawn from their type (the QGIS style's geometry generators, js/hachures.js)
-        if (l.name === HACHURE_LAYER) { lines += drawHachures(f, toScreen, k, (q && mainColour(f.sym)) || l.colour); continue; }
+        if (isHachures(l.name)) { lines += drawHachures(f, toScreen, k, (q && mainColour(f.sym)) || l.colour); continue; }
         if (q) {
           const svg = drawSymbol(f.sym, f, toScreen, k);
           if (f.polys.length) shapes += svg; else if (f.lines.length) lines += svg; else dots += svg;
@@ -764,7 +765,7 @@ export async function renderPlan($el, ctx) {
       : `${esc(layer.label)}${layer.tag && val(p, layer.tag) ? ' · ' + esc(layer.name === 'context_labels' ? bracketed(val(p, layer.tag)) : val(p, layer.tag)) : ''}`;
 
     const form = state.forms?.[layer.name];
-    const canEdit = ctx.cloud && form?.key && p[form.key] != null;
+    const canEdit = ctx.cloud && form?.key && p[form.key] != null && layer.name !== SLOPE_LAYER;
     if (state.editing && canEdit) return editForm(layer, f, form, title);
     const edited = p.edited_by ? `<p class="muted small">Last edited by ${esc(p.edited_by)}${p.edited_at ? ' · ' + esc(new Date(p.edited_at).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })) : ''}</p>` : '';
     $info.innerHTML = `<div class="panel plan-card">

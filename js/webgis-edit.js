@@ -102,7 +102,7 @@ export async function openEditPanel() {
   A.showPanel();
   const sup = A.isSupervisor();
   if (sup && !S.shapeTypes) S.shapeTypes = await S.sb.rpc('fw_gis_shape_types').then((r) => r.data || {}, () => ({}));
-  const layers = sup ? Object.keys(S.shapeTypes || {}).filter((n) => S.forms?.[n])
+  const layers = sup ? Object.keys(S.shapeTypes || {}).filter((n) => S.forms?.[n] && n !== 'slope_hachures')
     .sort((a, b) => A.layerTitle(a).localeCompare(A.layerTitle(b))) : [];
   const last = localStorage.getItem('webgis:edit-layer');
   A.panel().innerHTML = `
@@ -150,6 +150,7 @@ export async function saveNewShape(name, geom, props) {
   if (error) throw new Error(error.message);
   stopTools();
   (S.layers[name] ||= []).push(data);
+  A.slopesChanged(name);
   return S.layers[name].length - 1;
 }
 
@@ -190,6 +191,7 @@ export async function reshape(name, i) {
     S.layers[name][i] = data;
     A.toast('Outline saved: QGIS and QField see it now');
     A.drawMap(false); A.drawLayerList(); A.openShape(name, i);
+    A.slopesChanged(name);
   };
 }
 
@@ -204,6 +206,7 @@ export async function removeShape(name, i) {
   S.layers[name].splice(i, 1);
   A.toast('Deleted');
   A.drawMap(false); A.drawLayerList(); A.showSummary();
+  A.slopesChanged(name);
 }
 
 // ---- Hazards (app records) -----------------------------------------------------------------------

@@ -15,7 +15,7 @@ import { bngToWgs84, ATTRIBUTION, COPYRIGHT_URL } from './basemap.js';
 import { toGridRef, wgs84ToBNG } from './osgb.js';
 import { icon } from './icons.js';
 import { symbolFor, colour, evalLabel, mainColour } from './qgis-style.js';
-import { HACHURE_LAYER, hachureParts } from './hachures.js';
+import { HACHURE_LAYER, SLOPE_LAYER, isHachures, hachureParts } from './hachures.js';
 import { registerForms } from './custom-forms.js';
 import { recordNo, OWN_COLUMN, recordToShapes, bulkRecordKeys, bulkShapeKey, PLACED_BY_CONTEXT, surveyCheck } from './shape-fields.js';
 import { munsellHex } from './munsell.js';
@@ -383,7 +383,7 @@ function initMap() {
   setupGridRef();
   // Editing the map: hazards (team), and QGIS shapes (supervisors and admins)
   S.ed = setupEditing({ S, $, esc, toast, ask, okToLeave, showPanel, panel, wirePanel, showSummary, openShape, editShape, openRecord, editRecord,
-    drawMap, drawLayerList, layerTitle, featureLabel, fromRow, toLeaflet, isSupervisor });
+    drawMap, drawLayerList, slopesChanged, layerTitle, featureLabel, fromRow, toLeaflet, isSupervisor });
   S.editBtn = mapButton('topleft', 'edit-btn', () => { S.timeline?.player.close(); S.ed.openEditPanel(); });
   S.editBtn.textContent = '✎';
   S.editBtn.title = 'Edit the map: draw hazards (and, for supervisors, site plan shapes)';
@@ -599,14 +599,14 @@ function setupHeader() {
 
 // Layers listed (and drawn) in this order: big areas at the bottom, points on top
 const ORDER = ['site_boundary', 'fieldwalking_areas', 'watching_brief_area_monitored', 'limit_of_excavation', 'trench_location',
-  'site_plan', 'excavated_slots', 'break_of_slope', 'hachures', 'plan_digitisation_template', 'section_drawing_template',
+  'site_plan', 'excavated_slots', 'break_of_slope', 'slope_hachures', 'hachures', 'plan_digitisation_template', 'section_drawing_template',
   'levels', 'ground_control_points', 'drawing_points', 'enviro_samples', 'bulk_finds', 'small_finds', 'context_labels',
   'borehole_transects', 'boreholes', 'buried_services'];
 const OFF = new Set(['plan_digitisation_template', 'section_drawing_template', 'ground_control_points']);
 const NICE = {
   site_boundary: 'Site boundary', trench_location: 'Trenches', limit_of_excavation: 'Limit of excavation',
   watching_brief_area_monitored: 'Watching brief: area monitored', site_plan: 'Site plan', excavated_slots: 'Excavated slots',
-  break_of_slope: 'Break of slope', hachures: 'Hachures', levels: 'Levels', small_finds: 'Small finds (surveyed)', bulk_finds: 'Bulk finds (surveyed)',
+  break_of_slope: 'Break of slope', hachures: 'Hachures', slope_hachures: 'Hachures from slopes', levels: 'Levels', small_finds: 'Small finds (surveyed)', bulk_finds: 'Bulk finds (surveyed)',
   enviro_samples: 'Samples (surveyed)', drawing_points: 'Drawing points', ground_control_points: 'Survey control',
   context_labels: 'Context labels', fieldwalking_areas: 'Fieldwalking areas', boreholes: 'Boreholes (surveyed)', borehole_transects: 'Borehole transects', buried_services: 'Buried services',
   plan_digitisation_template: 'Plan digitising', section_drawing_template: 'Section drawing',
@@ -729,9 +729,9 @@ function drawMap(fit) {
         const pts = g.type === 'Point' ? [g.ll] : g.ll;
         lyr = L.layerGroup(pts.map((p) => L.circleMarker(p, st).on('click', open)));
       } else if (/LineString/.test(g.type)) {
-        const st = name === HACHURE_LAYER ? { color: mainColour(sym) || '#111827', weight: 2 } : leafletStyle(sym, fallback, 'line');
+        const st = isHachures(name) ? { color: mainColour(sym) || '#111827', weight: 2 } : leafletStyle(sym, fallback, 'line');
         legend ||= { kind: 'line', stroke: st.color, dash: st.dashArray, weight: st.weight };
-        lyr = (name === HACHURE_LAYER ? hachureLayer(f, g.ll, st) : L.polyline(g.ll, st)).on('click', open);
+        lyr = (isHachures(name) ? hachureLayer(f, g.ll, st) : L.polyline(g.ll, st)).on('click', open);
       } else {
         // No QGIS style: the red line of a site boundary is an outline, not a fill
         const st = !sym && name === 'site_boundary' ? { color: '#d7191c', weight: 3, fill: false, dashArray: '8 5' } : leafletStyle(sym, fallback, 'poly');
@@ -1368,7 +1368,7 @@ async function openShape(name, i) {
   const links = recordsForShape(props);
   const rows = Object.entries(props).filter(([k, v]) => !NOT_SHOWN.has(k) && v !== '' && v != null && !(S.client && ['edited_by', 'edited_at'].includes(k)))
     .map(([k, v]) => `<dt>${esc(alias(k))}</dt><dd>${esc(/_at$/.test(k) ? whenText(v) : optLabel(k, v))}</dd>`).join('');
-  const editable = canEdit() && form?.columns?.some((c) => c.edit);
+  const editable = canEdit() && name !== SLOPE_LAYER && form?.columns?.some((c) => c.edit);
   panel().innerHTML = `
     <div class="sheet">
       <div class="sheet-top">
@@ -1377,10 +1377,11 @@ async function openShape(name, i) {
         ${name === 'borehole_transects' || name === 'boreholes' ? '<button class="btn" id="dm">Deposit model</button><button class="btn" id="dm-3d">3D model</button>' : ''}
         ${editable ? '<button class="btn primary" id="edit">Edit details</button>' : ''}
       </div>
-      ${canEdit() && isSupervisor() ? '<p class="row wrap shape-tools"><button class="btn small" id="reshape">✎ Change outline</button> <button class="btn small danger" id="del-shape">Delete</button></p>' : ''}
+      ${name === SLOPE_LAYER ? '<p class="muted small">Worked out from the top and base of slope lines: change those and it is redrawn.</p>' : ''}
+      ${canEdit() && isSupervisor() && name !== SLOPE_LAYER ? '<p class="row wrap shape-tools"><button class="btn small" id="reshape">✎ Change outline</button> <button class="btn small danger" id="del-shape">Delete</button></p>' : ''}
       <p class="kicker">${esc(layerTitle(name))}</p>
       <h2>${esc(label || layerTitle(name))}</h2>
-      ${measureText(f.geom)}
+      ${name === SLOPE_LAYER ? '' : measureText(f.geom)}
       ${links.length ? `<h3>Records</h3><ul class="links">${links.map((l) => l.list
         ? (l.list.length ? `<li>${esc(l.title)}: ${l.list.map((c) => `<button class="link" data-open="${esc(c.id)}">${esc(recName(l.type, c))}</button>${(() => { try { const s = TYPES[l.type].summary?.(c); return s ? ` <span class="muted">${esc(s)}</span>` : ''; } catch { return ''; } })()}`).join(', ')}</li>`
           : `<li>${esc(TYPES[l.type].label)}, ${esc(l.value)} <span class="muted">(not recorded in the app yet)</span></li>`)
@@ -1627,6 +1628,16 @@ async function reloadLayers() {
   if (data) { S.layers = data; drawMap(false); drawLayerList(); }
 }
 
+// The database redraws the worked-out hachures when a slope line changes: fetch them
+async function slopesChanged(name) {
+  if (name !== 'break_of_slope') return;
+  const site = S.project.siteCode;
+  const { data } = await S.sb.rpc('fw_site_layers', { p_site_code: site });
+  if (!data || S.project?.siteCode !== site) return;
+  S.layers[SLOPE_LAYER] = data[SLOPE_LAYER] || [];
+  drawMap(false); drawLayerList();
+}
+
 // ---------- editing a shape's details (team) ----------
 // opts.geom: a shape just drawn (supervisors): fill in its details, then it is saved (webgis-edit.js)
 function editShape(name, i, opts = {}) {
@@ -1686,6 +1697,7 @@ function editShape(name, i, opts = {}) {
     f.props = data;
     S.dirty = false;
     toast('Saved');
+    slopesChanged(name);
     drawMap(false);
     drawLayerList();
     openShape(name, i);

@@ -357,6 +357,21 @@ Each project has a **Site plan** tab. It shows every layer in the `gis` schema (
 - To add it to a QGIS project: Browser → your Supabase connection → `gis` → `hachures`. The style and dropdown load with it.
 - To see it: the demo excavation has a row round pit 102 and single hachures in pit 104.
 
+**Hachures from slopes** (`gis.slope_hachures`): worked out for you from the lines in `break_of_slope`. Draw or survey the **Top of Slope** and the **Base of Slope**, and the database draws the hachures between them, and draws them again whenever either line changes. The layer is read only, and separate from the hachures you draw yourself.
+
+| What | Worked out from |
+| --- | --- |
+| Direction | Each hachure runs from the top to the nearest point on the base, whichever way the lines were drawn |
+| Length | The gap between the two lines there |
+| Spacing | The angle there: closer the steeper it is |
+| Look | The slope's average angle: **Steep** (45° or more) solid wedges, **Moderate** (20° to 45°) heads with tails, **Gentle** (under 20°) small heads with long tails |
+
+- **Heights:** the angle needs heights on both lines, as RTK gives. Without them the hachures are evenly spaced with open heads (**Slope (no heights)**).
+- **Which base goes with which top:** the nearest one within 15 m that is lower and not on the far side of another top. If it picks the wrong one, give the top and its base the same **Slope number**.
+- **Base stops short:** the hachures past its end go straight down the slope at the usual length. **No base:** no hachures, so draw a row by hand.
+- **QField:** needs signal. New hachures show once the lines have reached the database.
+- To see it: the ditch terminus in the demo excavation.
+
 - **Chips** turn each layer on and off. **Zoom to…** jumps to one layer. **Fit all** shows everything.
 - **＋ / －**, pinch or scroll to zoom. You can zoom out to the whole country; features too small to see become dots, so far-away layers are easy to find.
 - **QGIS styles:** each layer is drawn with the style saved from QGIS (colours, line widths, dashes, categories, labels). Save styles in QGIS with *Layer Properties → Style → Save as Default → Datasource Database*, then tap **↻ Update layers**. Untick **QGIS styles** to use the app's simple colours.
@@ -575,8 +590,9 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `supabase/linked-views.sql` | Builds the QGIS `gis.*_linked` views: every app field joined onto each survey layer |
 | `js/shape-fields.js` | Which QGIS shape attributes fill which app record fields |
 | `js/qgis-style.js` | Draws layers with their saved QGIS styles |
-| `js/hachures.js` | Draws the `gis.hachures` lines from their type, on the Site plan and the web map |
+| `js/hachures.js` | Draws the `gis.hachures` and `gis.slope_hachures` lines from their type, on the Site plan and the web map |
 | `supabase/hachures.sql` | The `gis.hachures` layer and its QGIS style, built by `tools/make-hachures.py` (`--test` checks that QGIS and the app draw the same shapes) |
+| `supabase/slope-hachures.sql` | Hachures worked out from the top and base of slope lines, built by `tools/make-hachures.py` from `tools/slope-hachures.in.sql`. Run after `hachures.sql` and `survey-attributes.sql` |
 | `supabase/gis-edit.sql` | Edit stamps on GIS layers, and editing feature attributes from the app |
 | `supabase/gis-tidy.sql` | Tidies the QGIS layer names and links them to the app records |
 | `js/osgb.js` | WGS84 → British National Grid conversion |

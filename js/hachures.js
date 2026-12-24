@@ -9,6 +9,10 @@
 // flip turns either round. length_m sets how long a row's hachures are (metres on the ground).
 
 export const HACHURE_LAYER = 'hachures';
+// gis.slope_hachures: worked out by the database from the top and base of slope lines (supabase/slope-hachures.sql),
+// one shape per slope with a line for each hachure. Read only.
+export const SLOPE_LAYER = 'slope_hachures';
+export const isHachures = (layer) => layer === HACHURE_LAYER || layer === SLOPE_LAYER;
 
 // head: length of the triangle, wide: its half width (both as a share of the hachure's length);
 // len: a row's hachure length in metres; gap: spacing as a share of len; alt: every other one is shorter
@@ -20,6 +24,11 @@ export const HACHURES = {
   'Row: moderate slope': { row: true, head: 0.3, wide: 0.1, len: 0.4, gap: 0.45 },
   'Row: gentle slope': { row: true, head: 0.22, wide: 0.07, len: 0.7, gap: 0.4, alt: 0.6 },
   'Row: uncertain slope': { row: true, head: 0.3, wide: 0.1, len: 0.4, gap: 0.6, open: true },
+  // the slope_hachures layer's types
+  'Steep slope': { head: 1, wide: 0.12 },
+  'Moderate slope': { head: 0.3, wide: 0.1 },
+  'Gentle slope': { head: 0.22, wide: 0.08 },
+  'Slope (no heights)': { head: 0.3, wide: 0.1, open: true },
 };
 const MAX_ROW = 1000; // hachures on one line, so a very long line can't freeze a phone
 

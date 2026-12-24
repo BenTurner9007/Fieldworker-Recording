@@ -1,7 +1,8 @@
 # OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
-"""Builds supabase/hachures.sql: the gis.hachures line layer and its QGIS style.
+"""Builds supabase/hachures.sql (the gis.hachures line layer and its QGIS style) and supabase/slope-hachures.sql
+(hachures worked out from the break of slope lines; its SQL is in tools/slope-hachures.in.sql).
 
-    python3 tools/make-hachures.py                  write supabase/hachures.sql
+    python3 tools/make-hachures.py                  write both files
     python3 tools/make-hachures.py --test OUTDIR    also (needs PyQGIS and node) check that QGIS and
                                                     js/hachures.js make the same shapes, and save a picture
 
@@ -21,6 +22,13 @@ TYPES = [
     ('Row: gentle slope', dict(row=1, head=.22, wide=.07, len=.7, gap=.4, alt=.6)),
     ('Row: uncertain slope', dict(row=1, head=.3, wide=.1, len=.4, gap=.6, open=1)),
 ]
+# gis.slope_hachures: every part of the shape is one hachure
+SLOPES = [
+    ('Steep slope', dict(head=1, wide=.12)),
+    ('Moderate slope', dict(head=.3, wide=.1)),
+    ('Gentle slope', dict(head=.22, wide=.08)),
+    ('Slope (no heights)', dict(head=.3, wide=.1, open=1)),
+]
 FLIP = 'coalesce("flip", false)'
 
 
@@ -35,9 +43,14 @@ def triangle(p, a, wide, head):
     return f'make_polygon(make_line({left}, project({p}, {wide}, {a} + pi()/2), project({p}, {head}, {a}), {left}))'
 
 
-def expressions(t):
+def expressions(t, multi=False):
     """(heads, tails or None) as QGIS geometry generator expressions."""
     head, wide = t['head'], t['wide']
+    if multi:
+        names = dict(hg='geometry_n($geometry, @element)', hl='length(@hg)', p0='start_point(@hg)', nk=f'line_interpolate_point(@hg, @hl * {head})')
+        each = lambda shape: f'collect_geometries(array_foreach(generate_series(1, num_geometries($geometry)), {let(shape, **names)}))'
+        return (each(triangle('@p0', 'azimuth(@p0, @nk)', f'@hl * {wide}', 'distance(@p0, @nk)')),
+                each(f'line_substring(@hg, @hl * {head}, @hl)') if head < 1 else None)
     if not t.get('row'):
         names = dict(hg=f'if({FLIP}, reverse($geometry), $geometry)',
                      hl='length(@hg)', p0='start_point(@hg)', nk=f'line_interpolate_point(@hg, @hl * {head})')
@@ -76,12 +89,12 @@ def generator(kind, expr, name, inner):
             + f'<symbol type="{kind.lower()}" name="{name}">{inner}</symbol></layer>')
 
 
-def symbol(i, t):
+def symbol(i, t, multi=False):
     layers = ''
     if t is None:
         layers = line_layer()
     else:
-        heads, tails = expressions(t)
+        heads, tails = expressions(t, multi)
         if t.get('row'):
             layers += line_layer(t.get('open'))
         if tails:
@@ -118,6 +131,25 @@ def qml():
  <reuseLastValue>{''.join(f'<field name="{f}" reuseLastValue="{int(f in ("hachure_type", "length_m"))}"/>' for f in fields)}</reuseLastValue>
  <layerGeometryType>1</layerGeometryType>
 </qgis>"""
+
+
+def slope_qml():
+    cats = ''.join(f'<category render="true" symbol="{i}" value={quoteattr(n)} label={quoteattr(n)}/>' for i, (n, _) in enumerate(SLOPES))
+    symbols = ''.join(symbol(i, t, True) for i, (_, t) in enumerate(SLOPES))
+    alias = {'hachure_type': 'Slope', 'slope_deg': 'Angle (degrees)', 'height_m': 'Height, base to top (m)', 'width_m': 'Width on plan (m)', 'slope_no': 'Slope number', 'notes': 'Notes'}
+    return f"""<!DOCTYPE qgis PUBLIC 'http://mrcc.com/qgis.dtd' 'SYSTEM'>
+<qgis version="3.34.0" styleCategories="AllStyleCategories" labelsEnabled="0" readOnly="1">
+ <renderer-v2 type="categorizedSymbol" attr="hachure_type" symbollevels="0" enableorderby="0" forceraster="0" referencescale="-1">
+  <categories>{cats}</categories>
+  <symbols>{symbols}</symbols>
+ </renderer-v2>
+ <aliases>{''.join(f'<alias field="{f}" name={quoteattr(a)}/>' for f, a in alias.items())}</aliases>
+ <layerGeometryType>1</layerGeometryType>
+</qgis>"""
+
+
+def slope_sql():
+    return open(f'{ROOT}/tools/slope-hachures.in.sql').read().replace('@@QML@@', slope_qml())
 
 
 def sql():
@@ -218,6 +250,25 @@ def test(out):
                 a = [(v.x(), v.y()) for v in p.vertices()]; assert len(a) == len(q), (f['hachure_type'], a, q)
                 worst = max([worst] + [abs(u - v) for r, s in zip(a, q) for u, v in zip(r, s)]); n += 1
     print(f'{n} shapes match js/hachures.js to {worst:.2g} m'); assert worst < 1e-4
+    # The worked-out slopes: one shape of several hachures for each type
+    open(f'{out}/slopes.qml', 'w').write(slope_qml())
+    sl = QgsVectorLayer('MultiLineString?crs=EPSG:27700&field=hachure_type:string', 'slopes', 'memory')
+    msg, ok = sl.loadNamedStyle(f'{out}/slopes.qml'); assert ok and len(sl.renderer().categories()) == len(SLOPES), msg
+    lines = [[(E, N), (E + .5, N - 1)], [(E + 1, N), (E + 1.2, N - .7)], [(E + 2, N), (E + 2, N - 1.4)]]
+    got = json.loads(subprocess.run(['node', '--input-type=module', '-e', js], input=json.dumps([(l, dict(hachure_type=n)) for n, _ in SLOPES for l in lines]),
+                                    capture_output=True, text=True, check=True).stdout)
+    for i, (n, t) in enumerate(SLOPES):
+        f = QgsFeature(sl.fields()); f['hachure_type'] = n
+        f.setGeometry(QgsGeometry.fromWkt('MultiLineString(' + ','.join('(' + ','.join(f'{x} {y}' for x, y in l) + ')' for l in lines) + ')'))
+        ctx = QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(sl)); ctx.setFeature(f)
+        for expr, key in zip(expressions(t, True), ('heads', 'tails')):
+            theirs = [r for h in got[i * 3:i * 3 + 3] for r in h[key]]
+            if expr is None: assert not theirs; continue
+            g = QgsExpression(expr).evaluate(ctx).asGeometryCollection(); assert len(g) == len(theirs) == 3
+            for p, r in zip(g, theirs):
+                a = [(v.x(), v.y()) for v in p.vertices()]; assert len(a) == len(r)
+                assert max(abs(u - v) for x, y in zip(a, r) for u, v in zip(x, y)) < 1e-4
+    print('worked-out slopes match too')
     s = QgsMapSettings(); s.setLayers([lay]); s.setBackgroundColor(QColor('white')); s.setOutputSize(QSize(1300, 1450)); s.setOutputDpi(192)
     s.setDestinationCrs(lay.crs()); s.setExtent(QgsRectangle(E - .4, N - 9.9, E + 9.4, N + .8))
     j = QgsMapRendererParallelJob(s); j.start(); j.waitForFinished(); j.renderedImage().save(f'{out}/qgis.png')
@@ -226,4 +277,5 @@ def test(out):
 
 if __name__ == '__main__':
     with open(f'{ROOT}/supabase/hachures.sql', 'w') as fh: fh.write(sql())
+    with open(f'{ROOT}/supabase/slope-hachures.sql', 'w') as fh: fh.write(slope_sql())
     if '--test' in sys.argv: test(sys.argv[sys.argv.index('--test') + 1])
