@@ -428,6 +428,24 @@ export async function boreholeTransect(project, action, { fid = null, transectNo
 }
 
 /**
+ * Draw slope: save a top and base of slope drawn on the Site plan (gis.break_of_slope), or delete
+ * a slope drawn there. Needs signal. The database works out the hachures between them, and the
+ * phone's copy of both layers follows. action: 'add' | 'delete'. Returns the new slope's fid.
+ */
+export async function slope(project, action, { top = null, base = null, depth = null, method = null, fid = null } = {}) {
+  if (!cloud.enabled || !cloud.user) throw new Error('Sign in with team sharing to draw slopes');
+  if (!navigator.onLine) throw new Error(`No signal: slopes are saved straight to the GIS database.${action === 'add' ? ' Your lines are kept here: save when you have signal.' : ' Try again when you have signal.'}`);
+  const { data, error } = await cloud.client.rpc('fw_slope', {
+    p_site_code: project.siteCode, p_action: action, p_top: top, p_base: base, p_depth: depth, p_method: method, p_fid: fid,
+  });
+  if (error) throw new Error(/function .*fw_slope/.test(error.message) ? 'The database needs updating: run supabase/slope-hachures.sql' : error.message);
+  const rec = (await db.get('layers', project.siteCode)) || { siteCode: project.siteCode, layers: {}, styles: {}, forms: {} };
+  rec.layers = { ...rec.layers, break_of_slope: data.break_of_slope, slope_hachures: data.slope_hachures };
+  await db.put('layers', rec);
+  return data.fid;
+}
+
+/**
  * Change attributes of QGIS features after an app record was edited, e.g. a
  * slot's intervention_no after the intervention was renumbered, or a find's
  * context. edits = [{ layer, key, changes: { column: value } }].

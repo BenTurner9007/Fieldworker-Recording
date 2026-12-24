@@ -366,9 +366,11 @@ Each project has a **Site plan** tab. It shows every layer in the `gis` schema (
 | Spacing | The angle there: closer the steeper it is |
 | Look | The slope's average angle: **Steep** (45° or more) solid wedges, **Moderate** (20° to 45°) heads with tails, **Gentle** (under 20°) small heads with long tails |
 
-- **Heights:** the angle needs heights on both lines, as RTK gives. Without them the hachures are evenly spaced with open heads (**Slope (no heights)**).
+- **Heights:** the angle needs heights on both lines, as RTK gives. For lines without heights, type the **Depth, top to base (m)** on the top line instead (in QGIS, QField, the web map or the app). With neither, the hachures are evenly spaced with open heads (**Slope (no heights)**).
 - **Which base goes with which top:** the nearest one within 15 m that is lower and not on the far side of another top. If it picks the wrong one, give the top and its base the same **Slope number**.
 - **Base stops short:** the hachures past its end go straight down the slope at the usual length. **No base:** no hachures, so draw a row by hand.
+- **On the phones: Draw slope** (the hachures button on the Site plan; anyone on the team, needs signal). Tap along the top, **Next**, tap along the base, **Done**, type the depth if you know it, **Save to GIS**. Tap the first point again to close a ring round a pit. If there's no signal the lines stay on screen until you save. Tap the hachures afterwards for **Edit depth** or **Delete slope** (only for slopes drawn in the app).
+- **On the web map:** **✎** → **Break of slope** (supervisors and admins). Draw the top and the base, and put the depth on the top line.
 - **QField:** needs signal. New hachures show once the lines have reached the database.
 - To see it: the ditch terminus in the demo excavation.
 

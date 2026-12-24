@@ -137,6 +137,7 @@ async function drawNewShape(name) {
   const type = S.shapeTypes[name].type;
   const layer = await drawOne(toolFor(type), name === 'hachures'
     ? 'Click down the slope from the top for one hachure, or along the top with the slope on your right for a row. Click the last point again to finish'
+    : name === 'break_of_slope' ? 'Click along the top or the base of the slope. Draw both and the hachures are worked out. Click the last point again to finish'
     : `Draw the new ${kindWord(type)} on ${A.layerTitle(name)}`);
   const geom = toBNG(geomOf(layer));
   // Fill in its details, then it is saved (Cancel takes the drawing away)

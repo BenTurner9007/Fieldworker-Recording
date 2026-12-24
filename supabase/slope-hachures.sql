@@ -8,6 +8,7 @@
 --   length    the gap between the two lines there
 --   spacing   closer the steeper it is, from the heights (Z) of the lines; an even spacing without heights
 --   type      Steep (45° or more), Moderate (20° to 45°), Gentle (under 20°), or Slope (no heights)
+-- Lines without heights (traced, or drawn in the app) can have the depth typed in instead: depth_m.
 -- It is worked out again for the site whenever a line is added, changed or deleted.
 --
 -- Which base goes with which top:
@@ -17,12 +18,15 @@
 -- Where a base stops short of its top, the hachures past its end go straight down at the usual length.
 -- A top with no base gets no hachures: draw a row by hand on gis.hachures.
 --
--- To remove: drop table gis.slope_hachures; drop function gis.fw_slope_changed() cascade; drop function
+-- To remove: drop function public.fw_slope(text, text, jsonb, jsonb, numeric, text, bigint); drop table
+-- gis.slope_hachures; drop function gis.fw_slope_changed() cascade; drop function
 -- gis.fw_slope_hachures(text), gis.fw_slope_guard(), gis.fw_line_has_z(extensions.geometry); and the
 -- layer_styles row for slope_hachures.
 
 alter table gis.break_of_slope add column if not exists slope_no text;
 comment on column gis.break_of_slope.slope_no is 'Only needed where slopes are close together: give the top and the base of one slope the same number, so the hachures join the right two lines.';
+alter table gis.break_of_slope add column if not exists depth_m numeric check (depth_m > 0);
+comment on column gis.break_of_slope.depth_m is 'Height from the base of the slope up to the top, in metres, measured with a tape or level. Used for the hachures when the lines have no heights of their own.';
 create index if not exists break_of_slope_geom_idx on gis.break_of_slope using gist (geom);
 
 create table if not exists gis.slope_hachures (
@@ -42,8 +46,8 @@ create index if not exists slope_hachures_site_code_idx on gis.slope_hachures (s
 comment on table gis.slope_hachures is 'Hachures worked out from the top and base of slope lines (break_of_slope): one shape per slope. Read only: change the lines and it is redrawn.';
 comment on column gis.slope_hachures.fid is 'The fid of the Top of Slope line it was worked out from.';
 comment on column gis.slope_hachures.hachure_type is 'Steep (45° or more), Moderate (20° to 45°), Gentle (under 20°), or no heights to tell.';
-comment on column gis.slope_hachures.slope_deg is 'Average angle of the slope in degrees, from the heights of the two lines. Empty without heights.';
-comment on column gis.slope_hachures.height_m is 'Average height from base to top, in metres. Empty without heights.';
+comment on column gis.slope_hachures.slope_deg is 'Average angle of the slope in degrees, from the heights of the two lines or the depth typed in. Empty without either.';
+comment on column gis.slope_hachures.height_m is 'Average height from base to top, in metres. Empty without heights or a depth.';
 comment on column gis.slope_hachures.width_m is 'Average distance between the top and base lines on plan, in metres.';
 comment on column gis.slope_hachures.date_added is 'The day the later of the two lines joined the site plan, for the timeline.';
 
@@ -61,6 +65,7 @@ declare
   bases geometry[];
   base_day date;
   heights boolean;
+  depth float8;               -- typed in, for lines with no heights
   len float8; usual float8;   -- the top's length; the usual gap to the base
   side float8;                -- which side of the top the slope is: +1 right, -1 left, looking along it
   az float8; past boolean;    -- the way the top runs here; are we past the end of the base?
@@ -74,18 +79,18 @@ declare
 begin
   perform set_config('fw.slopes', 'on', true);
   for t in
-    select fid, st_force4d(geom) as geom, nullif(trim(slope_no), '') as no, date_added, st_length(geom) as len
+    select fid, st_force4d(geom) as geom, nullif(trim(slope_no), '') as no, depth_m, date_added, st_length(geom) as len
       from break_of_slope
      where site_code = p_site and slope_type = 'Top of Slope' and geom is not null and st_length(geom) > 0.02
   loop
     len := t.len;
     bases := null; note := null;
     if t.no is not null then
-      select array_agg(b.geom), max(b.date_added) into bases, base_day from break_of_slope b
+      select array_agg(b.geom), max(b.date_added), max(b.depth_m) into bases, base_day, depth from break_of_slope b
        where b.site_code = p_site and b.slope_type = 'Base of Slope' and lower(trim(b.slope_no)) = lower(t.no) and st_length(b.geom) > 0;
     else
-      select array[c.geom], c.date_added into bases, base_day from (
-        select b.geom, b.date_added, avg(st_distance(s.pt, b.geom)) as gap,
+      select array[c.geom], c.date_added, c.depth_m into bases, base_day, depth from (
+        select b.geom, b.date_added, b.depth_m, avg(st_distance(s.pt, b.geom)) as gap,
                avg(st_z(s.pt) - st_z(st_lineinterpolatepoint(b.geom, st_linelocatepoint(b.geom, s.pt)))) as fall,
                -- how many of the lines across are cut by another top of slope
                count(*) filter (where exists (select 1 from break_of_slope o
@@ -95,12 +100,13 @@ begin
           cross join (select st_lineinterpolatepoint(t.geom, i / 10.0) as pt from generate_series(1, 9) i) s
          where b.site_code = p_site and b.slope_type = 'Base of Slope' and nullif(trim(b.slope_no), '') is null
            and st_length(b.geom) > 0 and st_dwithin(b.geom, t.geom, 15)
-         group by b.fid, b.geom, b.date_added) c
+         group by b.fid, b.geom, b.date_added, b.depth_m) c
        where c.cut < 5 and c.gap <= 15 and not (fw_line_has_z(t.geom) and fw_line_has_z(c.geom) and c.fall <= 0) order by c.gap limit 1;
     end if;
     continue when bases is null;
 
     heights := fw_line_has_z(t.geom) and (select bool_and(fw_line_has_z(x)) from unnest(bases) x);
+    depth := case when not heights then coalesce(t.depth_m, depth) end;
     select percentile_cont(0.5) within group (order by st_length(x.l)) filter (where abs(x.s) > 0.7),
            case when sum(x.s) < 0 then -1 else 1 end into usual, side
       from (select y.l, sin(st_azimuth(st_startpoint(y.l), st_endpoint(y.l)) - y.az) as s from (
@@ -124,7 +130,7 @@ begin
         w := usual;
         q := st_translate(p, usual * sin(az + side * pi() / 2), usual * cos(az + side * pi() / 2));
       end if;
-      z := case when heights and not past then st_z(p) - st_z(q) end;
+      z := case when past then null when heights then st_z(p) - st_z(q) else depth end;
       -- a gap of 0.3 of the hachure's length at 60° or more, up to 0.75 of it at 10° or less
       deg := case when z > 0 and w > 0 then degrees(atan2(z, w)) end;
       ratio := case when deg is null then 0.45 else 0.75 - 0.45 * greatest(0, least(1, (deg - 10) / 50)) end;
@@ -143,14 +149,14 @@ begin
     continue when m = 0;
 
     deg := null;
-    if heights and sum_z > 0 then deg := degrees(atan2(sum_z, sum_w));
+    if sum_z > 0 then deg := degrees(atan2(sum_z, sum_w));
     elsif heights then heights := false; note := 'Check the heights: the base is not lower than the top.';
     end if;
     done := done || t.fid;
     insert into slope_hachures as h (fid, site_code, hachure_type, slope_deg, height_m, width_m, slope_no, notes, date_added, geom)
     values (t.fid, p_site,
       case when deg is null then 'Slope (no heights)' when deg >= 45 then 'Steep slope' when deg >= 20 then 'Moderate slope' else 'Gentle slope' end,
-      round(deg::numeric), case when heights then round((sum_z / m)::numeric, 2) end,
+      round(deg::numeric), case when deg is not null then round((sum_z / m)::numeric, 2) end,
       round((sum_w / m)::numeric, 2), t.no, note, greatest(t.date_added, base_day), st_multi(st_collect(segs)))
     on conflict (fid) do update set (site_code, hachure_type, slope_deg, height_m, width_m, slope_no, notes, date_added, geom) =
       (excluded.site_code, excluded.hachure_type, excluded.slope_deg, excluded.height_m, excluded.width_m, excluded.slope_no, excluded.notes, excluded.date_added, excluded.geom)
@@ -213,6 +219,61 @@ end $$;
 select gis.fw_style_field('break_of_slope', 'slope_no',
   '<editWidget type="TextEdit"><config><Option type="Map"><Option name="IsMultiline" type="bool" value="false"/><Option name="UseHtml" type="bool" value="false"/></Option></config></editWidget>',
   'Slope number (same on its top and base; only if slopes are close together)');
+
+select gis.fw_style_field('break_of_slope', 'depth_m',
+  '<editWidget type="TextEdit"><config><Option type="Map"><Option name="IsMultiline" type="bool" value="false"/><Option name="UseHtml" type="bool" value="false"/></Option></config></editWidget>',
+  'Depth, top to base (m): only for lines without heights');
+
+-- Draw slope on the phones' Site plan: a top and its base saved together, or a slope drawn there taken away.
+-- Anyone on the team. The two lines share a new slope_no, so they always go with each other.
+-- Returns the site's slope lines and worked-out hachures, for the phone's copy.
+create or replace function public.fw_slope(p_site_code text, p_action text, p_top jsonb default null, p_base jsonb default null,
+  p_depth numeric default null, p_method text default null, p_fid bigint default null)
+returns jsonb language plpgsql security definer set search_path = public, extensions, gis as $$
+declare
+  editor text;
+  no text;
+  top_line gis.break_of_slope;
+  lines geometry[] := '{}';
+  c jsonb;
+begin
+  if not public.fw_is_member() then raise exception 'Not on the team' using errcode = '42501'; end if;
+  if not exists (select 1 from public.fw_projects where site_code = p_site_code and not deleted) then raise exception 'Unknown site %', p_site_code; end if;
+  select coalesce(nullif(trim(name), ''), email) into editor from public.fw_team where lower(email) = lower(auth.jwt() ->> 'email');
+  perform set_config('fw.editor', coalesce(editor, 'app') || ' (app)', true);
+  if p_action = 'add' then
+    if p_depth <= 0 or p_depth > 100 then raise exception 'The depth must be more than 0 and no more than 100 m'; end if;
+    foreach c in array array[p_top, p_base] loop
+      if jsonb_typeof(c) is distinct from 'array' or jsonb_array_length(c) not between 2 and 2000 then raise exception 'Each line needs at least 2 points'; end if;
+      if exists (select 1 from jsonb_array_elements(c) x where coalesce((x ->> 0)::float8 not between 0 and 700000 or (x ->> 1)::float8 not between 0 and 1300000, true)) then
+        raise exception 'That position is not on the British National Grid';
+      end if;
+      lines := lines || (select st_setsrid(st_makeline(st_makepoint((x ->> 0)::float8, (x ->> 1)::float8) order by i), 27700) from jsonb_array_elements(c) with ordinality e(x, i));
+    end loop;
+    -- the next free number: App 1, App 2...
+    perform pg_advisory_xact_lock(hashtext('fw_slope'), hashtext(p_site_code));
+    select 'App ' || coalesce(max(substring(slope_no from '^App ([0-9]{1,9})$')::bigint), 0) + 1 into no from gis.break_of_slope where site_code = p_site_code;
+    insert into gis.break_of_slope (site_code, slope_type, slope_no, depth_m, survey_method, survey_date, source_layer, geom)
+    select p_site_code, v.t, no, case when v.t = 'Top of Slope' then p_depth end, p_method, localtimestamp, 'Drawn in the app', st_force4d(lines[v.i])
+      from (values (1, 'Top of Slope'), (2, 'Base of Slope')) v(i, t);
+    select * into top_line from gis.break_of_slope where slope_no = no and slope_type = 'Top of Slope' and source_layer = 'Drawn in the app' order by fid desc limit 1;
+    if not exists (select 1 from gis.slope_hachures where fid = top_line.fid) then
+      raise exception 'No hachures fit between those two lines. Draw the base alongside the top';
+    end if;
+  elsif p_action = 'delete' then
+    select * into top_line from gis.break_of_slope where fid = p_fid and site_code = p_site_code and source_layer = 'Drawn in the app';
+    if top_line.fid is null then raise exception 'That slope was not found, or was not drawn in the app'; end if;
+    delete from gis.break_of_slope where site_code = p_site_code and source_layer = 'Drawn in the app' and (fid = p_fid or slope_no = top_line.slope_no);
+  else
+    raise exception 'Unknown action %', p_action;
+  end if;
+  return jsonb_build_object(
+    'fid', case when p_action = 'add' then top_line.fid end,
+    'break_of_slope', (select coalesce(jsonb_agg(jsonb_build_object('props', jsonb_strip_nulls(to_jsonb(s) - 'geom'), 'geom', st_asgeojson(s.geom, 2)::jsonb)), '[]') from gis.break_of_slope s where s.site_code = p_site_code and s.geom is not null),
+    'slope_hachures', (select coalesce(jsonb_agg(jsonb_build_object('props', jsonb_strip_nulls(to_jsonb(s) - 'geom'), 'geom', st_asgeojson(s.geom, 2)::jsonb)), '[]') from gis.slope_hachures s where s.site_code = p_site_code));
+end $$;
+revoke all on function public.fw_slope(text, text, jsonb, jsonb, numeric, text, bigint) from public, anon;
+grant execute on function public.fw_slope(text, text, jsonb, jsonb, numeric, text, bigint) to authenticated;
 
 -- The QGIS style
 delete from public.layer_styles where f_table_schema = 'gis' and f_table_name = 'slope_hachures';

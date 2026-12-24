@@ -320,6 +320,7 @@ export async function renderPlan($el, ctx) {
         <button type="button" class="fab plan-bh" id="plan-tp" aria-label="Place a new test pit" title="Place a new test pit" ${ctx.canAdd?.('testpit') ? '' : 'hidden'}>＋TP</button>
         <button type="button" class="fab plan-hazard" id="plan-hazard" aria-label="Add a hazard here" title="Add a hazard here" ${ctx.href && TYPES.hazard && (ctx.canAdd?.('hazard') ?? true) ? '' : 'hidden'}>⚠</button>
         <button type="button" class="fab" id="plan-label" aria-label="Add a context label" title="Add a context label" ${ctx.cloud ? '' : 'hidden'}><svg class="tag-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l10 10-8 8L3 12z"/><circle cx="7.5" cy="8.5" r="1.6"/></svg></button>
+        <button type="button" class="fab" id="plan-slope" aria-label="Draw slope" title="Draw slope: the top and base, and the hachures are worked out" ${ctx.cloud ? '' : 'hidden'}><svg class="tag-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h20"/><path d="M4 5h4l-2 14zM10 5h4l-2 14zM16 5h4l-2 14z" fill="currentColor" stroke="none"/></svg></button>
       </div>
       ${ctx.snapFor ? `<div class="plan-banner snap" id="plan-snapbar"><span>Move the map to what you want, then add it to <strong>${esc(ctx.snapFor)}</strong></span><span class="snap-btns"><button type="button" class="btn small" id="plan-snapbar-x">Cancel</button><button type="button" class="btn primary" id="plan-snapbar-go">${icon('camera')} Add this view</button></span></div>` : ''}
       <div class="plan-banner" id="plan-banner" hidden><span id="plan-banner-msg"></span>
@@ -579,6 +580,10 @@ export async function renderPlan($el, ctx) {
       }
     }
     // A line or area being drawn
+    // A slope being drawn: the top line while the base is drawn, then both while the depth is typed
+    for (const [k, pts] of Object.entries(state.placing?.top ? { top: state.placing.top } : state.slope || {})) {
+      shapes += `<path class="slope-draft ${k}" d="${pathOf(pts.map((q) => q.xy), false)}"/>`;
+    }
     if (state.placing?.kind === 'draw' && state.drawPts?.length) {
       const pts = state.drawPts, area = state.placing.shape === 'Area';
       if (pts.length > 1) shapes += `<path class="hz-shape drawing" d="${pathOf(pts.map((p) => p.xy), area && pts.length > 2)}" stroke="${hzColour}"${area ? ` fill="${hzColour}" fill-opacity=".22"` : ' fill="none"'}/>`;
@@ -720,7 +725,7 @@ export async function renderPlan($el, ctx) {
 
     const rows = [];
     if (f.area) rows.push(['Area', `${f.area.toFixed(2)} m²`]);
-    if (f.lines.length) {
+    if (f.lines.length && layer.name !== SLOPE_LAYER) {
       const len = f.lines.reduce((a, l) => a + l.slice(1).reduce((b, pt, i) => b + Math.hypot(pt[0] - l[i][0], pt[1] - l[i][1]), 0), 0);
       rows.push(['Length', `${len.toFixed(2)} m`]);
     }
@@ -765,6 +770,8 @@ export async function renderPlan($el, ctx) {
       : `${esc(layer.label)}${layer.tag && val(p, layer.tag) ? ' · ' + esc(layer.name === 'context_labels' ? bracketed(val(p, layer.tag)) : val(p, layer.tag)) : ''}`;
 
     const form = state.forms?.[layer.name];
+    // Hachures worked out from slope lines: their top line holds the depth
+    const slopeTop = ctx.cloud && layer.name === SLOPE_LAYER ? state.layers.find((l) => l.name === 'break_of_slope')?.feats.find((x) => String(x.props.fid) === String(p.fid)) : null;
     const canEdit = ctx.cloud && form?.key && p[form.key] != null && layer.name !== SLOPE_LAYER;
     if (state.editing && canEdit) return editForm(layer, f, form, title);
     const edited = p.edited_by ? `<p class="muted small">Last edited by ${esc(p.edited_by)}${p.edited_at ? ' · ' + esc(new Date(p.edited_at).toLocaleString([], { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })) : ''}</p>` : '';
@@ -778,6 +785,8 @@ export async function renderPlan($el, ctx) {
         ${isSlot && intv ? `<a class="btn small primary" href="${ctx.href('intervention', intv.id)}" data-link="${esc(linkData(layer, f, 'intervention_no', intv))}">${icon('pencil')} Intervention ${esc(n)}</a>`
           : isSlot && n ? `<button type="button" class="btn small primary" id="plan-checkout">Check out intervention ${esc(n)}</button>` : ''}
         ${canEdit ? `<button type="button" class="btn small" id="plan-edit">${icon('pencil')} Edit attributes</button>` : ''}
+        ${slopeTop && state.forms?.break_of_slope ? `<button type="button" class="btn small" id="plan-slope-depth">${icon('pencil')} Edit depth</button>` : ''}
+        ${slopeTop?.props.source_layer === 'Drawn in the app' ? '<button type="button" class="btn small" id="plan-slope-del">Delete slope</button>' : ''}
         ${layer.name === 'context_labels' && ctx.cloud && p.fid != null ? `<button type="button" class="btn small" id="plan-label-move">${icon('move')} Move</button><button type="button" class="btn small danger" id="plan-label-del">Delete label</button>` : ''}
         ${links.join('')}
         <button type="button" class="btn small" id="plan-zoomto">Zoom to this</button>
@@ -792,6 +801,15 @@ export async function renderPlan($el, ctx) {
     if (editBtn) editBtn.onclick = () => { state.editing = true; showInfo(); };
     const moveBtn = document.getElementById('plan-label-move');
     if (moveBtn) moveBtn.onclick = () => startPlacing({ kind: 'move', fid: p.fid });
+    const slopeDel = document.getElementById('plan-slope-del');
+    if (slopeDel) slopeDel.onclick = async () => {
+      if (!confirm('Delete this slope (its top line, base line and hachures) from the GIS for everyone?')) return;
+      slopeDel.disabled = true;
+      try { await sync.slope(project, 'delete', { fid: p.fid }); await reloadSlopes(); ctx.toast?.('Slope deleted'); }
+      catch (err) { slopeDel.disabled = false; ctx.toast?.(err.message, 'err'); }
+    };
+    const depthBtn = document.getElementById('plan-slope-depth');
+    if (depthBtn) depthBtn.onclick = () => { state.selected = { kind: 'gis', layer: 'break_of_slope', i: slopeTop.i }; state.editing = true; draw(); showInfo(); };
     const delBtn = document.getElementById('plan-label-del');
     if (delBtn) delBtn.onclick = async () => {
       if (!confirm(`Delete the label ${val(p, 'context_no') || ''} from the GIS for everyone?`)) return;
@@ -895,12 +913,16 @@ export async function renderPlan($el, ctx) {
     }
     state.placing = mode;
     state.pending = null;
-    if (mode.kind === 'draw') state.drawPts = [];
+    state.slope = null;
+    if (mode.kind === 'draw') state.drawPts = mode.pts || [];
     document.getElementById('plan-banner-shapes').hidden = !(mode.kind === 'hazard' || (mode.kind === 'draw' && mode.isNew));
     document.querySelectorAll('#plan-banner-shapes [data-shape]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.shape === (mode.kind === 'draw' ? mode.shape : 'Point'))));
     document.getElementById('plan-banner-draw').hidden = mode.kind !== 'draw';
+    document.getElementById('plan-draw-done').textContent = mode.slope === 'top' ? 'Next' : 'Done';
     $banner.classList.toggle('drawing', mode.kind === 'draw' || mode.kind === 'hazard');
     document.getElementById('plan-banner-msg').textContent = mode.kind === 'move' ? 'Tap the new spot'
+      : mode.slope === 'top' ? '1 of 2: tap along the TOP of the slope. Tap the first point again to close a ring'
+      : mode.slope === 'base' ? '2 of 2: now tap along the BASE of the slope'
       : mode.kind === 'draw' ? (mode.shape === 'Line' ? 'Tap along the line (or walk it: Here)' : 'Tap round the edge (or walk it: Here)')
       : mode.kind === 'hazard' ? 'Tap where the hazard is'
       : mode.kind === 'new' ? `Tap where the new ${lowerLabel(TYPES[mode.type].label)} is`
@@ -917,6 +939,7 @@ export async function renderPlan($el, ctx) {
   }
   document.getElementById('plan-banner-x').onclick = () => { stopPlacing(); state.pending = null; draw(); showInfo(); };
   document.getElementById('plan-label').onclick = () => (state.placing ? (stopPlacing(), draw()) : startPlacing({ kind: 'add' }));
+  document.getElementById('plan-slope').onclick = () => { if (state.placing) stopPlacing(); else startPlacing({ kind: 'draw', shape: 'Line', slope: 'top' }); draw(); };
   document.getElementById('plan-hazard').onclick = () => (state.placing ? (stopPlacing(), draw()) : startPlacing({ kind: 'hazard' }));
   document.getElementById('plan-bh').onclick = () => (state.placing ? (stopPlacing(), draw()) : startPlacing({ kind: 'new', type: 'borehole' }));
   document.getElementById('plan-tp').onclick = () => (state.placing ? (stopPlacing(), draw()) : startPlacing({ kind: 'new', type: 'testpit' }));
@@ -952,8 +975,23 @@ export async function renderPlan($el, ctx) {
   });
   // Once drawing has started, the shape can't change: hide the chooser to leave more of the plan to tap on
   const drawChanged = () => { document.getElementById('plan-banner-shapes').hidden = !state.placing?.isNew || state.drawPts?.length > 0; draw(); };
-  const addVertex = (xy, acc = null) => { state.drawPts.push({ xy, acc }); drawChanged(); };
-  document.getElementById('plan-draw-undo').onclick = () => { state.drawPts?.pop(); drawChanged(); };
+  const isRing = (pts) => pts.length > 3 && pts[0].xy.join() === pts.at(-1).xy.join();
+  const addVertex = (xy, acc = null) => {
+    const pts = state.drawPts;
+    if (state.placing.slope) {
+      if (isRing(pts)) { ctx.toast?.(`The ring is closed: tap ${state.placing.slope === 'top' ? 'Next' : 'Done'}, or Undo`); return; }
+      // The first point tapped again (within a fingertip) closes a ring, e.g. round a pit
+      if (acc == null && pts.length > 2 && Math.hypot(xy[0] - pts[0].xy[0], xy[1] - pts[0].xy[1]) * state.view.k < 18) { xy = [...pts[0].xy]; acc = pts[0].acc; }
+      if (pts.length && xy.join() === pts.at(-1).xy.join()) return;
+    }
+    pts.push({ xy, acc }); drawChanged();
+  };
+  document.getElementById('plan-draw-undo').onclick = () => {
+    const m = state.placing;
+    if (m?.slope === 'base' && !state.drawPts.length) startPlacing({ kind: 'draw', shape: 'Line', slope: 'top', pts: m.top }); // back to the top line
+    else state.drawPts?.pop();
+    drawChanged();
+  };
   document.getElementById('plan-draw-gps').onclick = () => {
     if (!state.me) { document.getElementById('plan-me').click(); ctx.toast?.('Finding your position… tap Here again once it shows'); return; }
     addVertex([state.me.e, state.me.n], Math.round(state.me.acc * 10) / 10);
@@ -964,6 +1002,8 @@ export async function renderPlan($el, ctx) {
     const need = mode.shape === 'Line' ? 2 : 3;
     if (pts.length < need) { ctx.toast?.(`Add at least ${need} points`, 'err'); return; }
     stopPlacing();
+    if (mode.slope === 'top') { startPlacing({ kind: 'draw', shape: 'Line', slope: 'base', top: pts }); draw(); return; }
+    if (mode.slope === 'base') { slopeForm(mode.top, pts); return; }
     const coords = pts.map((p) => p.xy.map((v) => Math.round(v * 100) / 100));
     const accs = pts.map((p) => p.acc).filter((a) => a != null);
     const outline = { coords, accuracy: accs.length ? Math.max(...accs) : null };
@@ -996,6 +1036,52 @@ export async function renderPlan($el, ctx) {
     drawLayerChips(); draw(); showInfo();
     ctx.toast?.(`${recName(r.type, r)}: ${mode.shape.toLowerCase()} saved`);
     if (mode.back) window.location.hash = mode.back;
+  }
+
+  // Draw slope: both lines are drawn, now its depth, then save
+  function slopeForm(top, base) {
+    state.slope = { top, base };
+    draw();
+    $info.innerHTML = `<form class="panel plan-card plan-edit" id="slope-form" novalidate>
+      <button type="button" class="info-close" aria-label="Cancel">✕</button>
+      <h3>New slope</h3>
+      <div class="field"><label for="slope-depth">Depth, top to base (m)</label>
+        <input id="slope-depth" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 0.45"></div>
+      <p class="muted small">Measured straight down with a tape or level. It sets steep, moderate or gentle. Leave it empty if you don’t know.</p>
+      <p class="err-msg" id="slope-err" hidden></p>
+      <div class="row wrap"><button type="submit" class="btn primary" id="slope-save">Save to GIS</button>
+        <button type="button" class="btn" id="slope-back">Change the base line</button>
+        <button type="button" class="btn" id="slope-cancel">Cancel</button></div>
+    </form>`;
+    const $f = document.getElementById('slope-form'), $err = document.getElementById('slope-err'), $save = document.getElementById('slope-save');
+    const cancel = () => { state.slope = null; $info.innerHTML = ''; draw(); };
+    $f.querySelector('.info-close').onclick = document.getElementById('slope-cancel').onclick = cancel;
+    document.getElementById('slope-back').onclick = () => { startPlacing({ kind: 'draw', shape: 'Line', slope: 'base', top, pts: base }); draw(); };
+    document.getElementById('slope-depth').focus({ preventScroll: true });
+    $f.onsubmit = async (e) => {
+      e.preventDefault();
+      const typed = document.getElementById('slope-depth').value.trim().replace(',', '.').replace(/\s*m$/i, '');
+      const depth = typed === '' ? null : Number(typed);
+      const fail = (msg) => { $err.textContent = msg; $err.hidden = false; $save.disabled = false; $save.textContent = 'Save to GIS'; };
+      if (depth != null && !(depth > 0 && depth <= 100)) return fail('Type the depth in metres, e.g. 0.45, or leave it empty');
+      $save.disabled = true; $save.textContent = 'Saving…'; $err.hidden = true;
+      const xy = (pts) => pts.map((q) => q.xy.map((v) => Math.round(v * 1000) / 1000));
+      const method = [...top, ...base].every((q) => q.acc != null) ? 'GNSS (handheld)' : 'Digitised from a plan';
+      try {
+        const fid = await sync.slope(project, 'add', { top: xy(top), base: xy(base), depth, method });
+        state.slope = null;
+        await reloadSlopes(fid);
+        ctx.toast?.('Slope saved to GIS');
+      } catch (err) { fail(err.message); }
+    };
+  }
+  // The slope lines or their hachures changed: redraw, and select the slope (if any)
+  async function reloadSlopes(fid = null) {
+    setLayers(await db.get('layers', project.siteCode));
+    if (!state.forms?.break_of_slope || !state.layers.some((x) => x.name === SLOPE_LAYER)) sync.refreshSiteLayers(project, true).then((r) => { if (r?.forms) state.forms = r.forms; }).catch(() => {});
+    const f = fid != null && state.layers.find((x) => x.name === SLOPE_LAYER)?.feats.find((x) => String(x.props.fid) === String(fid));
+    state.selected = f ? { kind: 'gis', layer: SLOPE_LAYER, i: f.i } : null;
+    drawLayerChips(); draw(); showInfo();
   }
 
   async function placeAt([x, y]) {
@@ -1194,6 +1280,13 @@ export async function renderPlan($el, ctx) {
       try {
         const saved = await sync.updateGisFeature(project, layer.name, p[form.key], changes);
         f.props = saved;
+        if (layer.name === 'break_of_slope') { // the database has redrawn its hachures
+          state.editing = false;
+          await sync.refreshSiteLayers(project, true);
+          await reloadSlopes(saved.fid);
+          ctx.toast?.('Saved to GIS');
+          return;
+        }
         // A number typed here that has no app record yet: create the record
         const made = [], madeIds = new Set();
         for (const [key, type] of LINKS) {
