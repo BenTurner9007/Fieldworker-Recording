@@ -818,6 +818,13 @@ Other points:
 - **Text size** scales the root font size: use rem or em for text, not px (map and matrix labels are px on purpose).
 - **Movement:** use `glide()` for scrolling and `still()` before anything that plays by itself.
 
+### Kit tracker (v161, `js/kit.js`, `js/kit-store.js`, `js/qr-scan.js`, `supabase/kit.sql`)
+
+- **Company-wide, not per project,** so it is not a record type. It has its own IndexedDB database, `opentrowel-kit` (stores `items` and `moves`), wiped by `sync.signOut()`. Not in project backups.
+- **Scans are only ever added** (`fw_kit_moves`). A trigger sets `fw_kit.is_out` / `project_id` from the latest scan by time; one arriving late goes in the history only. Column grants stop anyone setting those by hand, and the scanner's name and email come from the login, not the phone.
+- **Offline:** `kitItems()` lays the waiting scans over the downloaded list. `syncKit()` pushes scans, then pulls rows changed since its cursor. Changing the list itself needs signal.
+- **Labels** hold `OPENTROWEL:KIT:<code>`, and nothing else. A code always contains a number, so it can't clash with the page names (`#/kit/out`), and is never reused.
+
 ### Change history (v82, `js/history.js`, `supabase/record-history.sql`)
 
 - **On the phone:**
