@@ -50,3 +50,28 @@ To think about when this is planned:
 - What it might hold: who issued and accepted it, the area and depth it covers, start and expiry,
   the service plans and CAT scan it relies on, and signatures.
 - Whether trenches without a current permit should be flagged, and on which projects.
+
+## 5. Neurodivergent-friendly OpenTrowel
+
+Making the app easier for people with ADHD, autism or dyslexia, and for anyone tired, cold or interrupted.
+Drafts and **Carry on where you left off** were built first (Dec 2026). Still to do, in order of value:
+
+1. **Focus mode:** one section of a form at a time, with Next and Back and "Step 2 of 6". A "Just the
+   essentials" option hides optional fields, which stay in "To finish" for later.
+2. **My list for today:** one short list of your own unfinished records, with the next one suggested.
+3. **Park a thought:** a button on every screen that saves a quick note without leaving the form.
+4. **Reading settings:** text size, wider spacing, a choice of font, a soft cream or tinted background,
+   and "read aloud" on the help prompts. (Voice typing already works through the phone's own keyboard.)
+5. **Calm mode:** softer colours, no movement, fewer warning colours.
+6. **Messages that stay until tapped.** They vanish after 2.8 seconds now, including errors.
+7. **Undo after deleting** a record, rather than relying on the warning beforehand.
+8. **Choose your tiles:** hide the Records tiles you don't use, and keep the rest in a fixed order.
+9. **Examples of a good answer** beside open questions such as Interpretation.
+
+To think about when this is planned:
+- Everything optional and saved per phone, in one "Make it work for me" panel. Needs can conflict:
+  high contrast helps some people and hurts others.
+- Don't label settings by diagnosis ("Focus mode", not "ADHD mode"): nobody should have to disclose anything.
+- No streaks, badges or nagging reminders: they add pressure and can feed burnout.
+- Ask two or three neurodivergent fieldworkers to try each step on site. This list comes from the code
+  and general good practice, not from testing with users.

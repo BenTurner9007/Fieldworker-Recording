@@ -26,6 +26,7 @@ import * as sync from './sync.js';
 import { startCombos } from './combo.js';
 import { termsFieldHTML } from './terms.js';
 import { attachFieldHelp } from './field-help.js';
+import { drafts, attachDraft, sameValue, mergeRels } from './drafts.js';
 import * as cforms from './custom-forms.js';
 import * as bh from './boreholes.js';
 import * as tp from './testpits.js';
@@ -275,12 +276,15 @@ async function takenIn(pid, type) {
 }
 
 /** The next number for a new record: from this person's block if they have one. */
-async function nextNumber(project, type, run) {
+async function nextNumber(project, type, run, ownId) {
   const def = TYPES[type];
+  // Numbers on unsaved drafts are spoken for as well
+  const pending = (await drafts.list(project.id).catch(() => [])).filter((d) => d.isNew && d.type === type && d.id !== ownId)
+    .map((d) => ({ ...d.record, ...d.values })).filter((r) => String(r.number ?? '').trim());
   if (def.runField) {
     // Each camera keeps its own run of JPEG numbers: the next shot follows that camera's last one
     const k = String(run ?? '').trim().toLowerCase();
-    const shots = (await db.records(project.id, type)).filter((r) => String(r[def.runField] ?? '').trim().toLowerCase() === k)
+    const shots = [...await db.records(project.id, type), ...pending].filter((r) => String(r[def.runField] ?? '').trim().toLowerCase() === k)
       .map((r) => String(r.number ?? '').trim()).filter((v) => /^\d+$/.test(v));
     if (!shots.length) return { n: '' };
     // Counter rolled over (9999 → 0001)? Then carry on from the new low run
@@ -292,7 +296,7 @@ async function nextNumber(project, type, run) {
     if (next.length > last.length && last.length === 4) next = '0001';
     return { n: next, last };
   }
-  return blocks.nextNumber(project, type, await takenIn(project.id, type), me(), TYPES[type].startNumber);
+  return blocks.nextNumber(project, type, [...await takenIn(project.id, type), ...pending], me(), TYPES[type].startNumber);
 }
 
 // A reference to a number inside a field: "1050", "C1050" or a list "1049, 1050"
@@ -337,8 +341,11 @@ function pickDialog({ title, intro, items, checked, ok }) {
 async function viewProjects() {
   setHeader('OpenTrowel');
   const projects = (await db.projects()).sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')));
+  const siteOf = (d) => projects.find((p) => p.id === d.projectId)?.siteCode;
+  const unfinished = (await drafts.list().catch(() => [])).filter((d) => TYPES[d.type] && siteOf(d) !== undefined && (!TYPES[d.type].supervisorOnly || isSupervisor()));
   $app.innerHTML = `
     <section class="stack">
+      ${draftsHTML(unfinished, siteOf)}
       <div class="row wrap">
         <a class="btn primary" href="#/project/new">+ New project</a>
         <label class="btn">Import backup<input type="file" accept=".json,application/json" id="import" hidden></label>
@@ -409,6 +416,7 @@ async function viewProjectEdit(id) {
     const typed = prompt(`This deletes ${project.siteCode} and ALL its records and photos ${where}.\n\nType the site code to confirm:`);
     if (typed !== project.siteCode) return;
     await db.deleteProject(project.id);
+    for (const d of await drafts.list(project.id).catch(() => [])) await drafts.remove(d.id);
     sync.syncSoon();
     toast('Project deleted');
     location.hash = '#/';
@@ -449,7 +457,7 @@ async function viewProject(pid, tab) {
 
   $app.innerHTML = `<section id="tab"></section>`;
   const $tab = document.getElementById('tab');
-  if (tab === 'records') return renderTiles($tab, project, counts, all);
+  if (tab === 'records') return renderTiles($tab, project, counts, all, (await drafts.list(pid).catch(() => [])).filter((d) => canSee(d.type)));
   if (tab === 'safety') return renderSafety($tab, project, counts, all);
   if (tab === 'more') return renderMore($tab, project, counts, all);
   if (tab === 'matrix') return renderMatrix($tab, project, all.filter((r) => r.type === 'context'), all.filter((r) => ['find', 'bulk', 'intervention'].includes(r.type)));
@@ -655,6 +663,31 @@ function whenText(t) {
   return `${d.toLocaleDateString()} (${days} days ago)`;
 }
 
+// "10 minutes ago", for something you were just doing
+function agoText(t) {
+  const mins = Math.floor((Date.now() - Date.parse(t)) / 60000);
+  return mins < 1 ? 'just now' : mins < 60 ? `${plural(mins, 'minute')} ago` : whenText(t);
+}
+
+// ---------- Drafts: "Carry on where you left off" ----------
+const DRAFT_KEPT = '✓ Draft kept on this phone';
+const draftName = (d) => {
+  const t = TYPES[d.type], r = { ...d.record, ...d.values };
+  if (!t) return 'Record';
+  return t.noNumber || t.name ? `${d.isNew ? 'New ' + lowerLabel(t.label) : `${t.label} ${recName(d.type, d.record)}`}` : `${d.isNew ? 'New ' : ''}${d.isNew ? lowerLabel(t.label) : t.label} ${t.prefix || ''}${r.number ?? ''}`.trim();
+};
+/** The records left part-way through: the latest one large, any others folded away. site: show which project. */
+function draftsHTML(list, site) {
+  if (!list.length) return '';
+  const row = (d) => {
+    const sum = TYPES[d.type].summary?.({ ...d.record, ...d.values });
+    return `<a class="draft-row" href="#/p/${d.projectId}/${d.type}/${d.id}"><span><strong>${esc(draftName(d))}</strong>${sum ? ` <span class="muted">· ${esc(sum)}</span>` : ''}
+      <small class="muted">${site ? esc(site(d)) + ' · ' : ''}Not saved yet · ${esc(agoText(d.at))}</small></span><span class="btn small primary" aria-hidden="true">Carry on</span></a>`;
+  };
+  return `<div class="carry-on drafts"><span class="muted">Carry on where you left off</span>${row(list[0])}
+    ${list.length > 1 ? `<details><summary>${plural(list.length - 1, 'other unfinished record')}</summary>${list.slice(1).map(row).join('')}</details>` : ''}</div>`;
+}
+
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 async function saveBackup(project, includePhotos = true) {
@@ -666,7 +699,7 @@ async function saveBackup(project, includePhotos = true) {
 }
 
 // Records: one big tile per register, with its count and a quick "+ New"
-function renderTiles($el, project, counts, records = []) {
+function renderTiles($el, project, counts, records = [], unfinished = []) {
   const pid = project.id;
   const bk = backupState(project, records);
   let snoozed = false;
@@ -683,6 +716,7 @@ function renderTiles($el, project, counts, records = []) {
     </div>
     ${canSee('walk') ? walkPanel(project) : ''}
     ${monuments.applies(project) ? '<div id="sm-slot"></div>' : ''}
+    ${draftsHTML(unfinished)}
     ${carryOn()}
     ${tiles(Object.entries(TYPES).filter(([t, d]) => !d.group && canSee(t)))}
     ${Object.entries(TYPES).some(([t, d]) => d.group === 'custom' && canSee(t)) ? `<h2 class="sect-title">Custom forms</h2>
@@ -698,7 +732,7 @@ function renderTiles($el, project, counts, records = []) {
     const d = TYPES[last.type];
     const sum = d.summary?.(last);
     return `<div class="carry-on">
-      <span class="muted">Carry on</span>
+      <span class="muted">Last saved</span>
       <a class="carry-last" href="#/p/${pid}/${last.type}/${last.id}"><strong>${esc(recName(last.type, last))}</strong>${sum ? ` <span class="muted">· ${esc(sum)}</span>` : ''}</a>
       ${d.noNew ? '' : `<a class="btn small primary" href="#/p/${pid}/${last.type}/new">＋ New ${esc(lowerLabel(d.label))}</a>`}
     </div>`;
@@ -1542,21 +1576,28 @@ async function viewRecord(pid, type, rid) {
       : `${def.plural} aren't used on ${String(project.projectType).toLowerCase()} projects`, 'err');
     location.hash = `#/p/${pid}/records`; return;
   }
-  const isNew = rid === 'new';
+  // Left part-way through? The draft goes back on the form. A new record that was never saved is only a draft.
+  let draft = rid === 'new' ? null : await drafts.get(rid).catch(() => null);
+  if (draft && (draft.type !== type || draft.projectId !== pid)) draft = null;
+  const saved = rid === 'new' ? null : await db.get('records', rid);
+  const gone = !saved || saved.deleted;
+  const isNew = rid === 'new' || (!!draft && gone);
+  // Deleted by the team while this phone had unsaved changes: they come back as a new record
+  const wasDeleted = !!draft && gone && !draft.isNew;
   if (isNew && def.noNew) { location.hash = `#/p/${pid}/${type}`; return; }
   const recorder = pref.get('recorder') || cloud.member?.initials || '';
   const run = def.runField ? (pref.get('run:' + type) || '1') : undefined;
-  const issue = isNew ? await nextNumber(project, type, run) : null;
-  const record = isNew
-    ? { id: uid(), projectId: pid, type, number: issue.n, recorder, date: today(), relationships: [], ...(def.runField ? { [def.runField]: run } : {}),
+  const issue = isNew && !draft ? await nextNumber(project, type, run) : null;
+  const record = isNew && draft ? { ...draft.record, id: wasDeleted ? uid() : draft.id }
+    : isNew ? { id: uid(), projectId: pid, type, number: issue.n, recorder, date: today(), relationships: [], ...(def.runField ? { [def.runField]: run } : {}),
         ...(type === 'note' ? { time: new Date().toTimeString().slice(0, 5) } : {}),
         ...(type === 'conditions' && project.projectType === 'Metal detecting' ? { survey: 'detecting' } : {}),
         ...(def.fields.some((f) => f.key === 'site') ? { site: [project.siteCode, project.name].filter(Boolean).join(' — ') } : {}) }
-    : await db.get('records', rid);
+    : saved;
   if (!record || record.deleted) return notFound();
   record.relationships ||= [];
   // "+ Small find" etc. from a context sheet: start filled in
-  if (isNew) {
+  if (isNew && !draft) {
     try {
       const pre = JSON.parse(sessionStorage.getItem('fw:prefill') || 'null');
       if (pre?.type === type) Object.assign(record, pre.fields);
@@ -1566,6 +1607,13 @@ async function viewRecord(pid, type, rid) {
   if (record.sondage && !record.intervention) record.intervention = record.sondage; // renamed field
   for (const f of def.fields) if (f.renamed?.[record[f.key]]) record[f.key] = f.renamed[record[f.key]]; // renamed choice
   const original = isNew ? null : structuredClone(record);
+  const clashes = []; // fields on the draft that someone else has changed since
+  if (draft) for (const [k, v] of Object.entries(draft.values)) {
+    if (k.startsWith('~') || k === 'sheetDrawings') continue; // put back on the form itself, below
+    if (k === 'relationships') { record.relationships = isNew ? v || [] : mergeRels(record.relationships, draft.base[k] || [], v || []); continue; }
+    if (original && !sameValue(original[k], draft.base[k]) && !sameValue(original[k], v)) clashes.push(k === 'number' ? 'Number' : def.fields.find((f) => f.key === k)?.label || k);
+    if (k !== 'number' || isNew) record[k] = v;
+  }
 
   // Opened from the Site plan? Back and Save return there.
   let backTo = `#/p/${pid}/${type}`;
@@ -1583,8 +1631,10 @@ async function viewRecord(pid, type, rid) {
   // A drawing sheet: every drawing, and the ones on it when the form opened
   const allDrawings = type === 'sheet' ? await db.records(pid, 'drawing') : [];
   const sheetHas = isNew ? [] : allDrawings.filter((d) => bareNo(d.sheet) && bareNo(d.sheet) === bareNo(record.number)).sort((a, b) => numericSort(a.number, b.number));
-  const pendingImages = []; // images added before save
-  const removedImages = [];
+  // images added before save
+  const pendingImages = draft ? (await drafts.photos(draft.id).catch(() => [])).map((f) => ({ ...f, recordId: record.id })) : [];
+  const removedImages = [...(draft?.values['~removed'] || [])];
+  if (draft?.values['~pics']) record.pics = { ...record.pics, ...draft.values['~pics'] };
   const existingImages = isNew ? [] : await db.filesFor(record.id);
   // A record made on this phone stays quiet the first time it's reopened (it won't be surveyed yet)
   const quiet = !isNew && surveyFresh.take(record.id);
@@ -1620,6 +1670,10 @@ async function viewRecord(pid, type, rid) {
     ${wantsPeople ? `<datalist id="people-list">${peopleOptions().map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist>` : ''}
     ${regs.length ? `<datalist id="vehicle-list">${regs.map(([reg, v]) => `<option value="${esc(reg)}">${esc(v)}</option>`).join('')}</datalist>` : ''}
     <form class="form" id="form" novalidate>
+      ${draft ? `<div class="panel draft-panel"><p><strong>Back where you left off.</strong> This has what you typed ${esc(agoText(draft.at))}. It isn’t saved until you tap <strong>Save</strong>.</p>
+        ${wasDeleted ? '<p class="warn-text">This record was deleted by the team in the meantime. Saving makes it again as a new record.</p>' : ''}
+        ${clashes.length ? `<p class="warn-text">Also changed by someone else since: ${esc(clashes.join(', '))}. Yours is shown here: check before saving.</p>` : ''}
+        <button type="button" class="btn small" id="draft-discard">Discard these changes</button></div>` : ''}
       ${def.intro ? `<p class="form-intro">${esc(def.intro)}</p>` : ''}
       ${surveyNote}
       ${def.check && !isNew ? '<div class="panel todo-panel" id="todo-panel" aria-live="polite" hidden></div>' : ''}
@@ -1717,6 +1771,7 @@ async function viewRecord(pid, type, rid) {
       ${isNew ? '' : historyHTML(type, record)}
 
       <div class="actions sticky">
+        <span class="draft-note" id="draft-note" role="status">${draft ? DRAFT_KEPT : ''}</span>
         ${isNew ? '' : '<button type="button" class="btn danger" id="del">Delete</button>'}
         ${def.noNew ? '' : '<button type="button" class="btn" id="save-new">Save &amp; new</button>'}
         <button class="btn primary">Save</button>
@@ -1724,6 +1779,43 @@ async function viewRecord(pid, type, rid) {
     </form>`;
 
   const form = document.getElementById('form');
+  if (draft) {
+    if ('number' in draft.values) field(form, 'number').value = draft.values.number ?? '';
+    if ('sheetDrawings' in draft.values && field(form, 'sheetDrawings')) field(form, 'sheetDrawings').value = draft.values.sheetDrawings ?? '';
+    const rel = draft.values['~rel'];
+    if (rel && document.getElementById('rel-target')) ['rel-target', 'rel-type', 'rel-cert'].forEach((id, i) => { document.getElementById(id).value = rel[i]; });
+  }
+  // Keep a draft as the form is filled in (js/drafts.js). "~" keys are the parts that aren't record fields.
+  const draftId = draft?.id || record.id;
+  const startHash = location.hash;
+  const keep = attachDraft(form, {
+    draft,
+    snapshot: () => {
+      // Looked up in the form, not the page: when leaving, the page may already have moved on
+      const target = form.querySelector('#rel-target')?.value.trim() || '';
+      const pics = Object.fromEntries(pendingImages.filter((f) => record.pics?.[f.id]).map((f) => [f.id, record.pics[f.id]]));
+      return { ...readForm(form, def.fields, {}), number: field(form, 'number').value.trim(),
+        ...(type === 'context' ? { relationships: record.relationships, '~rel': target ? [target, form.querySelector('#rel-type').value, form.querySelector('#rel-cert').value] : null } : {}),
+        ...(type === 'sheet' ? { sheetDrawings: field(form, 'sheetDrawings').value } : {}),
+        '~photos': pendingImages.map((f) => f.id), '~removed': [...removedImages], '~pics': Object.keys(pics).length ? pics : null };
+    },
+    details: () => ({ id: draftId, projectId: pid, type, isNew: isNew && !wasDeleted, record: original || record }),
+    files: () => pendingImages,
+    onState: (state) => {
+      const $n = form.querySelector('#draft-note');
+      const text = state === 'kept' ? DRAFT_KEPT : state === 'failed' ? '⚠ Couldn’t keep a draft: save soon' : '';
+      if ($n.textContent !== text) $n.textContent = text;
+      $n.classList.toggle('warn-text', state === 'failed');
+      // From now on the page's address is the draft, so reopening the app here brings it back
+      if (state === 'kept' && rid === 'new' && location.hash === startHash) history.replaceState(history.state, '', `#/p/${pid}/${type}/${draftId}`);
+    },
+    onLeave: () => toast('Draft kept. Carry on with it from the Records page'),
+  });
+  if (draft) document.getElementById('draft-discard').onclick = async () => {
+    if (!(await ask('Discard these changes?', { body: isNew ? 'This record was never saved, so all of it goes.' : 'The record goes back to how it was last saved.', ok: 'Discard', danger: true }))) return;
+    await keep.done();
+    if (isNew) location.hash = backTo; else route();
+  };
   enhanceSections(form);
   attachFieldHelp(form, type, [...def.fields, { key: 'sheetDrawings', label: 'Drawing numbers' }], { custom: !!def.custom });
   form.querySelectorAll('[data-survey]').forEach((b) => (b.onclick = () => {
@@ -1734,13 +1826,7 @@ async function viewRecord(pid, type, rid) {
     document.querySelector(hide ? '[data-survey="open"]' : '[data-survey="close"]')?.focus();
   }));
   // "Show on the map": the link goes to the Site plan, which zooms to this record's shapes
-  let edited = false;
-  form.addEventListener('input', () => (edited = true));
-  form.addEventListener('change', () => (edited = true));
-  form.querySelector('[data-survey-map]')?.addEventListener('click', (e) => {
-    if (edited && !confirm('Leave this form without saving your changes?')) return e.preventDefault();
-    setMapFocus(type, record, ctxIvn);
-  });
+  form.querySelector('[data-survey-map]')?.addEventListener('click', () => setMapFocus(type, record, ctxIvn));
   if (type === 'trench') await trenchPlan(form, project, record, isNew);
   // Opened from a shape on the Site plan: the shape follows this record if its number changes
   let shapeLink = null;
@@ -1753,10 +1839,10 @@ async function viewRecord(pid, type, rid) {
   if ($numNote && def.runField) {
     // Photos: the next JPEG number on this camera, until the archaeologist types their own
     const $run = field(form, def.runField);
-    let touched = !isNew;
+    let touched = !isNew || !!draft;
     const showRun = async (renumber) => {
       const cam = $run.value.trim();
-      const next = await nextNumber(project, type, cam);
+      const next = await nextNumber(project, type, cam, record.id);
       if (renumber && !touched) field(form, 'number').value = next.n;
       $numNote.textContent = !isNew ? '' : !cam ? 'Pick the camera first'
         : next.last === undefined ? `First shot on camera ${cam}: type the JPEG number from the camera screen`
@@ -1947,7 +2033,7 @@ async function viewRecord(pid, type, rid) {
   const walkedFind = type === 'fieldwalk' || type === 'detect';
   if (walkedFind || type === 'conditions') {
     const w = walk.activeWalk();
-    if (isNew && walkedFind && w?.projectId === pid && field(form, 'walkId')) field(form, 'walkId').value = w.id;
+    if (isNew && !draft && walkedFind && w?.projectId === pid && field(form, 'walkId')) field(form, 'walkId').value = w.id;
     const $area = field(form, 'area');
     let typed = !isNew || !!$area?.value;
     $area?.addEventListener('input', () => { typed = true; });
@@ -2295,6 +2381,7 @@ async function viewRecord(pid, type, rid) {
       const pic = { ...record.pics?.[f.id] };
       if (marks) pic.marks = marks; else delete pic.marks;
       record.pics = { ...record.pics, [f.id]: pic };
+      if (pendingImages.includes(f)) keep.touch();
       // Already saved: keep the drawing straight away (the rest of the form still waits for Save)
       if (!isNew && !pendingImages.includes(f)) {
         const stored = await db.get('records', record.id);
@@ -2327,6 +2414,7 @@ async function viewRecord(pid, type, rid) {
       }
       e.target.value = '';
       drawThumbs();
+      keep.touch();
     };
     document.getElementById('img').onchange = addImages;
     document.getElementById('img-file').onchange = addImages;
@@ -2522,6 +2610,7 @@ async function viewRecord(pid, type, rid) {
     await db.save('records', record);
     for (const f of pendingImages) await db.save('files', f);
     for (const id of removedImages) await db.removeFile(id);
+    await keep.done();
     if (type === 'context') await syncReciprocals(pid, original, record, siblings);
 
     const madeDrawings = onSheet ? await saveSheetDrawings(project, record, onSheet) : [];
@@ -2564,16 +2653,19 @@ async function viewRecord(pid, type, rid) {
     if (type === 'bulk') try { sessionStorage.setItem('fw:prefill', JSON.stringify({ type, fields: { context: record.context, intervention: record.intervention } })); } catch {}
     // Next shot (e.g. the same view without the board) keeps everything but the JPEG number
     if (type === 'photo') try { sessionStorage.setItem('fw:prefill', JSON.stringify({ type, fields: { subject: record.subject, contexts: record.contexts, facing: record.facing, scales: record.scales, recorder: record.recorder } })); } catch {}
-    location.hash = `#/p/${pid}/${type}/new`; if (isNew) route();
+    const next = `#/p/${pid}/${type}/new`;
+    if (location.hash === next) route(); else location.hash = next;
   };
   const del = document.getElementById('del');
   if (del) del.onclick = async () => {
     if (!(await ask(`Delete ${lowerLabel(def.label)} ${def.noNumber || def.name ? recName(type, record) : def.prefix + record.number}${cloud.enabled ? ' for the whole team' : ''}?`, { ok: 'Delete', danger: true }))) return;
     await db.deleteRecord(record.id);
+    await keep.done();
     sync.syncSoon();
     toast('Deleted');
     location.hash = backTo;
   };
+  keep.ready();
 }
 
 // Record types that go in a labelled finds bag or sample tub
@@ -2871,6 +2963,7 @@ async function trenchPlan(form, project, record, isNew) {
   const btn = document.getElementById('trench-measure');
   if (btn) btn.onclick = () => {
     for (const k of ['length', 'width', 'area', 'orientation']) { const el = field(form, k); if (el) el.value = m[k]; }
+    form.dispatchEvent(new CustomEvent('filled'));
     toast('Dimensions filled from the outline: check them, then Save');
   };
   const all = await db.records(project.id);
@@ -3263,7 +3356,9 @@ async function unsyncedList() {
   if (photoDeletes) items.push(plural(photoDeletes, 'photo deletion'));
   const gis = sync.gisPendingCount();
   if (gis) items.push(plural(gis, 'change') + ' to map shapes (cannot go in a backup file)');
-  const total = u.projects.length + u.records.length + u.files.length + gis;
+  const unfinished = await drafts.list().catch(() => []);
+  for (const x of unfinished) items.push(`Unfinished draft: ${draftName(x)}${projects[x.projectId]?.siteCode ? ` · ${projects[x.projectId].siteCode}` : ''} (doesn’t upload: open it and Save first)`);
+  const total = u.projects.length + u.records.length + u.files.length + gis + unfinished.length;
   // Projects that have something not uploaded: these get a backup file each
   const ids = new Set([...u.projects, ...u.records, ...u.files].map((x) => x.projectId || x.id));
   const backupProjects = Object.values(projects).filter((p) => !p.deleted && ids.has(p.id));

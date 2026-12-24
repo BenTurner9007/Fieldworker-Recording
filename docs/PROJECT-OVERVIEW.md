@@ -803,6 +803,14 @@ Other points:
 - **CSP and caching:** `img-src` allows `https://tile.openstreetmap.org`. The service worker ignores cross-origin requests, so tiles are never kept for offline use.
 - **Accuracy:** the Helmert WGS84 → BNG conversion (about 5 m) and OSM's own accuracy mean the background can sit a few metres off surveyed layers.
 
+### Drafts (v157, `js/drafts.js`)
+
+- **Storage:** a separate IndexedDB database, `opentrowel-drafts` (stores `drafts` and `photos`), so `fieldworker-recording` keeps its version. On this phone only: never synced or backed up. `sync.signOut()` wipes it.
+- **What is kept:** only the fields that differ from when the form opened (`values`), with what they held before (`base`), so a team edit to another field isn't overwritten. Relationships are merged (`mergeRels`). "~" keys are parts of the form that aren't record fields.
+- **When:** 0.4 s after a change, on leaving the form, and when the app goes to the background. Only after the person has done something: a GPS fix or an auto-filled field alone doesn't make a draft.
+- **Addresses:** a new record's page changes from `/new` to `/<id>` once it has a draft, so reopening the app brings it back.
+- **For new form parts:** anything not in a named input must be added to `snapshot()` in `viewRecord`, and read from the form, not the page (the page has already changed when the form is left).
+
 ### Change history (v82, `js/history.js`, `supabase/record-history.sql`)
 
 - **On the phone:**

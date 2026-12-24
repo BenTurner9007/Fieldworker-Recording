@@ -9,6 +9,7 @@
 //   - If two people edit the same record, the most recent edit wins.
 //   - Photos upload to private storage; other phones download them only when
 //     someone opens that record (saves mobile data).
+import { drafts } from './drafts.js';
 import { db, session } from './db.js';
 
 const CFG = window.FIELDWORKER_CONFIG || {};
@@ -129,6 +130,7 @@ export async function signOut() {
   await cloud.client.auth.signOut({ scope: 'local' }).catch(() => {});
   setUser(null);
   await db.wipe();
+  await drafts.wipe().catch(() => {});
   const drop = [];
   try {
     for (let i = 0; i < localStorage.length; i++) {

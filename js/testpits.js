@@ -343,7 +343,7 @@ export function logEditor(form, { taken = new Map(), pitNo = () => '', get = () 
   });
   $list.addEventListener('click', (e) => {
     const b = e.target.closest('button'), li = e.target.closest('[data-i]');
-    if (b?.dataset.sheet) { if (!dirty || confirm('Leave the test pit without saving? Save it first to keep your changes.')) openSheet?.(b.dataset.sheet); return; }
+    if (b?.dataset.sheet) { openSheet?.(b.dataset.sheet); return; } // unsaved changes stay as a draft
     if (!b || !li || b.disabled) return;
     const i = Number(li.dataset.i);
     if (b.hasAttribute('data-del')) {
@@ -372,9 +372,7 @@ export function logEditor(form, { taken = new Map(), pitNo = () => '', get = () 
     log.push({ ctx: ctxNo(last), spit: num(last.spit) + 1, top: t, base: t + 10, deposit: last.deposit || '', desc: '', munsell: last.munsell || '', sieved: last.sieved ?? '', finds: {} });
     save(); draw(); focusLast('[data-k="base"]');
   };
-  let dirty = false;
-  form.addEventListener('input', (e) => { dirty = true; if (['finalDepth', 'date', 'number'].includes(e.target.name)) section(); });
-  form.addEventListener('change', () => { dirty = true; });
+  form.addEventListener('input', (e) => { if (['finalDepth', 'date', 'number'].includes(e.target.name)) section(); });
   if ($make) $make.onclick = async () => {
     const have = new Set(sheetMap().keys());
     const list = contextSheetsFrom(pit(), have);
