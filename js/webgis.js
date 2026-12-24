@@ -9,6 +9,7 @@
 // history, newer-edit-wins), so the phones pick the edits up at their next sync.
 // The map: Leaflet on OpenStreetMap tiles; site plan shapes come in British National
 // Grid and are converted to latitude/longitude here.
+import { glide } from './comfort.js';
 import { TYPES, RELATIONSHIPS, VOCAB, PROJECT_FIELDS, recName, checkList, niceDate, findGroup, hazardShape } from './schema.js';
 import { logChanges, labelOf, whenText } from './history.js';
 import { bngToWgs84, ATTRIBUTION, COPYRIGHT_URL } from './basemap.js';
@@ -2251,7 +2252,7 @@ async function progressDialog(jump = null) {
         links: { project: '#pg-settings', list: (t) => `#reg:${t}`, backlog: '#pg-backlog', pipeline: '#pg-pipeline' },
       })))}
     </div>`;
-  const go = (id) => { const d = $(id); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
+  const go = (id) => { const d = $(id); if (d) { d.open = true; d.scrollIntoView({ behavior: glide(), block: 'start' }); } };
   dlg.onclick = (e) => {
     const a = e.target.closest('a[href]');
     if (!a) return;

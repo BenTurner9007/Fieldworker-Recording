@@ -2,6 +2,7 @@
 // Site plan: every QGIS layer in the gis schema (slots, levels, trenches, section
 // lines…) plus the app's own GPS-tagged records, drawn in British National Grid
 // on a plain background. Works offline from the copy saved at the last sync.
+import { glide } from './comfort.js';
 import { db } from './db.js';
 import { icon } from './icons.js';
 import { TYPES, recName, bulkMaterialFor, findGroup, hazardShape } from './schema.js';
@@ -834,7 +835,7 @@ export async function renderPlan($el, ctx) {
     document.getElementById('plan-zoomto').onclick = () => {
       zoomToFeature(f, cardHeight());
       draw();
-      $plan.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      $plan.scrollIntoView({ block: 'nearest', behavior: glide() });
     };
   }
 
@@ -1312,7 +1313,7 @@ export async function renderPlan($el, ctx) {
         btn.disabled = false; btn.textContent = 'Save to GIS';
       }
     };
-    $info.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    $info.scrollIntoView({ block: 'nearest', behavior: glide() });
   }
 
   // Which shape a record was opened from, so renumbering the record updates that shape

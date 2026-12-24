@@ -811,6 +811,13 @@ Other points:
 - **Addresses:** a new record's page changes from `/new` to `/<id>` once it has a draft, so reopening the app brings it back.
 - **For new form parts:** anything not in a named input must be added to `snapshot()` in `viewRecord`, and read from the form, not the page (the page has already changed when the form is left).
 
+### Make it work for me (v159, `js/comfort.js`, `css/comfort.css`)
+
+- **How:** each setting is a `data-` attribute on `<html>`, kept in `localStorage` (`fr:comfort`). Add a setting to `SETTINGS` and style its attribute.
+- **Light or dark:** colours stay in ordinary `@media (prefers-color-scheme: …)` rules. Choosing one by hand switches those rules on or off (`applyScheme`), so write that media query on its own, not combined with others.
+- **Text size** scales the root font size: use rem or em for text, not px (map and matrix labels are px on purpose).
+- **Movement:** use `glide()` for scrolling and `still()` before anything that plays by itself.
+
 ### Change history (v82, `js/history.js`, `supabase/record-history.sql`)
 
 - **On the phone:**

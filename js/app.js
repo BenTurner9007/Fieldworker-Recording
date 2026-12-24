@@ -33,6 +33,7 @@ import * as bh from './boreholes.js';
 import * as tp from './testpits.js';
 import { matchPanel } from './unitmatch.js';
 import { safetySummaryHTML, inductedNames, isInducted, setPeople, peopleOptions } from './safety.js';
+import { SETTINGS, applyComfort, setComfort, renderComfort, glide } from './comfort.js';
 import { showWeather } from './weather.js';
 
 const { cloud } = sync;
@@ -213,7 +214,7 @@ function enhanceSections(form) {
     if (!b) return;
     const el = document.getElementById(b.dataset.jump);
     if (el.tagName === 'DETAILS') el.open = true;
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    el.scrollIntoView({ behavior: glide(), block: 'start' });
   };
 }
 
@@ -829,14 +830,21 @@ function renderMore($el, project, counts, records = []) {
     </section>
 
     <section data-pane="display">
-      <div class="panel more-list">
+      <h2 class="sect-title">${icon('settings')} Make it work for me</h2>
+      <p class="muted">Change whatever helps, and leave the rest. This phone only.</p>
+      <div class="panel more-list" id="comfort-panel">
+        <div id="comfort"></div>
         <label class="field check sun-switch"><input type="checkbox" id="sun-mode" ${sunMode() ? 'checked' : ''}> <span>${icon('sun')} Sun mode: extra contrast for bright light</span></label>
         <div class="field"><label for="cvd-mode">${icon('eye')} Colour vision</label>
           <select id="cvd-mode">
             ${[['', 'Standard colours'], ['rg', 'Red–green colour blind (deuteranopia / protanopia)'], ['by', 'Blue–yellow colour blind (tritanopia)']]
               .map(([v, l]) => `<option value="${v}"${cvdMode() === v ? ' selected' : ''}>${l}</option>`).join('')}
           </select>
-          <small class="muted">Safer colours for warnings and the Site plan, with shapes and line patterns so colour isn’t the only clue. This phone only.</small></div>
+          <small class="muted">Safer colours for warnings and the Site plan, with shapes and line patterns so colour isn’t the only clue.</small></div>
+        <div class="row wrap"><button type="button" class="btn small" id="comfort-reset">Back to standard for all of these</button></div>
+      </div>
+      <h2 class="sect-title">${icon('map')} Maps</h2>
+      <div class="panel more-list">
         <label class="field check"><input type="checkbox" id="osm-base" ${basemapOn() ? 'checked' : ''}> <span>${icon('map')} OpenStreetMap background on the maps</span>
           <small class="muted">Streets, fields and buildings under the Site plan and trench maps. Needs signal; map data © OpenStreetMap contributors. This phone only.</small></label>
       </div>
@@ -851,6 +859,18 @@ function renderMore($el, project, counts, records = []) {
   };
   $el.querySelectorAll('[data-more]').forEach((b) => (b.onclick = () => show(b.dataset.more)));
   show(cur);
+  const $comfort = document.getElementById('comfort');
+  renderComfort($comfort);
+  document.getElementById('comfort-reset').onclick = async () => {
+    if (!(await ask('Back to the standard look?', { body: 'This puts every setting in this panel back, including sun mode and colour vision. Your app colours stay.', ok: 'Back to standard' }))) return;
+    setComfort(Object.fromEntries(SETTINGS.map((x) => [x.key, ''])));
+    if (sunMode()) setSunMode(false);
+    if (cvdMode()) setCvdMode('');
+    document.getElementById('sun-mode').checked = false;
+    document.getElementById('cvd-mode').value = '';
+    renderComfort($comfort);
+    toast('Standard look');
+  };
   document.getElementById('sun-mode').onchange = (e) => setSunMode(e.target.checked);
   document.getElementById('cvd-mode').onchange = (e) => setCvdMode(e.target.value);
   document.getElementById('osm-base').onchange = (e) => { setBasemap(e.target.checked); toast(e.target.checked ? 'Map background on' : 'Map background off'); };
@@ -1028,6 +1048,8 @@ async function renderBlocks($el, project) {
     await saveBlocks(all.filter((x) => x.id !== b.id), 'Block removed');
   }));
 }
+
+applyComfort();
 
 // Sun mode: high contrast for bright daylight, remembered on this phone
 const sunMode = () => pref.get('sun') === '1';
@@ -1971,7 +1993,7 @@ async function viewRecord(pid, type, rid) {
         const el = k === 'rels' ? document.getElementById('rel-target') : form.querySelector(`[name="${k}"]`) || form.querySelector(`[data-key="${k}"]`);
         if (!el) return;
         el.closest('details')?.setAttribute('open', '');
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.scrollIntoView({ behavior: glide(), block: 'center' });
         if (el.focus) el.focus({ preventScroll: true });
       }));
     };
