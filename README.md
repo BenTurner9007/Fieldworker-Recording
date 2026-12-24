@@ -363,6 +363,7 @@ Each project has a **Site plan** tab. It shows every layer in the `gis` schema (
 | --- | --- |
 | Direction | Each hachure runs from the top to the nearest point on the base, whichever way the lines were drawn |
 | Length | The gap between the two lines there |
+| Triangles | The top edge of each is a piece of the top line, so they follow the outline round bends and corners |
 | Spacing | The angle there: closer the steeper it is |
 | Look | The slope's average angle: **Steep** (45° or more) solid wedges, **Moderate** (20° to 45°) heads with tails, **Gentle** (under 20°) small heads with long tails |
 

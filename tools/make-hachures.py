@@ -22,12 +22,13 @@ TYPES = [
     ('Row: gentle slope', dict(row=1, head=.22, wide=.07, len=.7, gap=.4, alt=.6)),
     ('Row: uncertain slope', dict(row=1, head=.3, wide=.1, len=.4, gap=.6, open=1)),
 ]
-# gis.slope_hachures: every part of the shape is one hachure
+# gis.slope_hachures: every part of the shape is one hachure, its points in order: the triangle's top edge along
+# the outline, the triangle's tip, then the end of its tail if it has one (sizes: fw_slope_hachures in slope-hachures.in.sql)
 SLOPES = [
-    ('Steep slope', dict(head=1, wide=.12)),
-    ('Moderate slope', dict(head=.3, wide=.1)),
-    ('Gentle slope', dict(head=.22, wide=.08)),
-    ('Slope (no heights)', dict(head=.3, wide=.1, open=1)),
+    ('Steep slope', dict(tail=0)),
+    ('Moderate slope', dict(tail=1)),
+    ('Gentle slope', dict(tail=1)),
+    ('Slope (no heights)', dict(tail=1, open=1)),
 ]
 FLIP = 'coalesce("flip", false)'
 
@@ -43,14 +44,18 @@ def triangle(p, a, wide, head):
     return f'make_polygon(make_line({left}, project({p}, {wide}, {a} + pi()/2), project({p}, {head}, {a}), {left}))'
 
 
+def points(line, n):
+    return f'array_foreach(generate_series(1, {n}), point_n({line}, @element))'
+
+
 def expressions(t, multi=False):
     """(heads, tails or None) as QGIS geometry generator expressions."""
-    head, wide = t['head'], t['wide']
     if multi:
-        names = dict(hg='geometry_n($geometry, @element)', hl='length(@hg)', p0='start_point(@hg)', nk=f'line_interpolate_point(@hg, @hl * {head})')
+        names = dict(hg='geometry_n($geometry, @element)', hn='num_points(@hg)')
         each = lambda shape: f'collect_geometries(array_foreach(generate_series(1, num_geometries($geometry)), {let(shape, **names)}))'
-        return (each(triangle('@p0', 'azimuth(@p0, @nk)', f'@hl * {wide}', 'distance(@p0, @nk)')),
-                each(f'line_substring(@hg, @hl * {head}, @hl)') if head < 1 else None)
+        return (each(f"make_polygon(make_line(array_append({points('@hg', '@hn - 1' if t['tail'] else '@hn')}, start_point(@hg))))"),
+                each('make_line(point_n(@hg, @hn - 1), point_n(@hg, @hn))') if t['tail'] else None)
+    head, wide = t['head'], t['wide']
     if not t.get('row'):
         names = dict(hg=f'if({FLIP}, reverse($geometry), $geometry)',
                      hl='length(@hg)', p0='start_point(@hg)', nk=f'line_interpolate_point(@hg, @hl * {head})')
@@ -62,14 +67,17 @@ def expressions(t, multi=False):
     each = lambda shape: let('collect_geometries(array_foreach(generate_series(0, @hn - 1), ' + let(
         shape, hk='@element', hd='@hl * (@hk + 0.5) / @hn', hp='line_interpolate_point($geometry, @hd)',
         ha='radians(line_interpolate_angle($geometry, @hd) + @ht)') + '))', **names)
-    heads = each(triangle('@hp', '@ha', f'@hs * {wide}', f'@hs * {head}'))
+    # the triangle's top edge is a piece of the line itself, so it follows bends and corners
+    heads = each(let(f'make_polygon(make_line(array_cat(@hr, array(project(@hp, @hs * {head}, @ha), @hr[0]))))',
+                     he=f'line_substring($geometry, max(0, @hd - @hs * {wide}), min(@hl, @hd + @hs * {wide}))', hr=points('@he', 'num_points(@he)')))
     full = f'@hs * if(@hk % 2 = 1, {t["alt"]}, 1)' if t.get('alt') else '@hs'
     tails = each(f'make_line(project(@hp, @hs * {head}, @ha), project(@hp, {full}, @ha))') if head < 1 else None
     return heads, tails
 
 
 INK = '17,24,39,255'
-opt = lambda **o: '<Option type="Map">' + ''.join(f'<Option name="{k}" value={quoteattr(str(v))}/>' for k, v in o.items()) + '</Option>'
+# type="QString" matters: without it QGIS reads the value as nothing and draws the plain line
+opt = lambda **o: '<Option type="Map">' + ''.join(f'<Option type="QString" name="{k}" value={quoteattr(str(v))}/>' for k, v in o.items()) + '</Option>'
 
 
 def line_layer(dashed=False):
@@ -108,7 +116,7 @@ def qml():
     cats = ''.join(f'<category render="true" symbol="{i}" value={quoteattr(n)} label={quoteattr(n)}/>' for i, n in enumerate(names))
     cats += f'<category render="true" symbol="{len(names)}" value="" label="No type picked yet"/>'
     symbols = ''.join(symbol(i, t) for i, (_, t) in enumerate(TYPES)) + symbol(len(TYPES), None)
-    values = ''.join(f'<Option type="Map"><Option name={quoteattr(n)} value={quoteattr(n)}/></Option>' for n in names)
+    values = ''.join(f'<Option type="Map"><Option type="QString" name={quoteattr(n)} value={quoteattr(n)}/></Option>' for n in names)
     site = "coalesce(array_first(overlay_intersects('site_boundary', \"site_code\")), @site_code)"
     fields = ['hachure_type', 'length_m', 'flip', 'notes']
     alias = {'hachure_type': 'Hachure type', 'length_m': 'Hachure length (m), rows only', 'flip': 'Flip (point the other way)', 'notes': 'Notes'}
@@ -209,6 +217,17 @@ values (current_database(), 'gis', 'hachures', 'geom', 'hachures_style', $qml${q
 """
 
 
+def loaded(lay, types, multi):
+    """The style as QGIS has loaded it: every symbol has its formulas and its colour."""
+    for c, (n, t) in zip(lay.renderer().categories(), types):
+        assert c.value() == n
+        gens = [y for y in c.symbol().symbolLayers() if y.layerType() == 'GeometryGenerator']
+        assert sorted(y.properties().get('geometryModifier') for y in gens) == sorted(e for e in expressions(t, multi) if e), (n, 'formulas not loaded')
+        for y in gens:
+            p = y.subSymbol().symbolLayer(0).properties()
+            assert (p.get('line_color') or p.get('color')).startswith(INK), (n, p)
+
+
 def test(out):
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
     from qgis.core import (QgsApplication, QgsVectorLayer, QgsFeature, QgsGeometry, QgsExpression, QgsExpressionContext,
@@ -221,6 +240,9 @@ def test(out):
     lay = QgsVectorLayer('LineString?crs=EPSG:27700&field=hachure_type:string&field=length_m:double&field=flip:bool&field=notes:string', 'hachures', 'memory')
     msg, ok = lay.loadNamedStyle(f'{out}/hachures.qml'); assert ok, msg
     assert len(lay.renderer().categories()) == len(TYPES) + 1
+    loaded(lay, TYPES, False)
+    choices = lay.editorWidgetSetup(lay.fields().indexOf('hachure_type')).config()['map']
+    assert [list(c.items())[0] for c in choices] == [(n, n) for n, _ in TYPES], choices
     E, N = 445000, 335000
     feats = []
     for i, (n, t) in enumerate(TYPES + [('', {})]):
@@ -254,11 +276,12 @@ def test(out):
     open(f'{out}/slopes.qml', 'w').write(slope_qml())
     sl = QgsVectorLayer('MultiLineString?crs=EPSG:27700&field=hachure_type:string', 'slopes', 'memory')
     msg, ok = sl.loadNamedStyle(f'{out}/slopes.qml'); assert ok and len(sl.renderer().categories()) == len(SLOPES), msg
-    lines = [[(E, N), (E + .5, N - 1)], [(E + 1, N), (E + 1.2, N - .7)], [(E + 2, N), (E + 2, N - 1.4)]]
-    got = json.loads(subprocess.run(['node', '--input-type=module', '-e', js], input=json.dumps([(l, dict(hachure_type=n)) for n, _ in SLOPES for l in lines]),
+    loaded(sl, SLOPES, True)
+    made = lambda t: [[(E + x, N), (E + x + .05, N + .02), (E + x + .1, N), (E + x + .07, N - .3)] + [(E + x + .08, N - 1)] * t['tail'] for x in (0, 1, 2)]
+    got = json.loads(subprocess.run(['node', '--input-type=module', '-e', js], input=json.dumps([(l, dict(hachure_type=n)) for n, t in SLOPES for l in made(t)]),
                                     capture_output=True, text=True, check=True).stdout)
     for i, (n, t) in enumerate(SLOPES):
-        f = QgsFeature(sl.fields()); f['hachure_type'] = n
+        f = QgsFeature(sl.fields()); f['hachure_type'] = n; lines = made(t)
         f.setGeometry(QgsGeometry.fromWkt('MultiLineString(' + ','.join('(' + ','.join(f'{x} {y}' for x, y in l) + ')' for l in lines) + ')'))
         ctx = QgsExpressionContext(QgsExpressionContextUtils.globalProjectLayerScopes(sl)); ctx.setFeature(f)
         for expr, key in zip(expressions(t, True), ('heads', 'tails')):
@@ -269,7 +292,11 @@ def test(out):
                 a = [(v.x(), v.y()) for v in p.vertices()]; assert len(a) == len(r)
                 assert max(abs(u - v) for x, y in zip(a, r) for u, v in zip(x, y)) < 1e-4
     print('worked-out slopes match too')
-    s = QgsMapSettings(); s.setLayers([lay]); s.setBackgroundColor(QColor('white')); s.setOutputSize(QSize(1300, 1450)); s.setOutputDpi(192)
+    for i, (n, t) in enumerate(SLOPES):
+        f = QgsFeature(sl.fields()); f['hachure_type'] = n
+        f.setGeometry(QgsGeometry.fromWkt('MultiLineString(' + ','.join('(' + ','.join(f'{x + 5} {y - i * 1.3 - .1}' for x, y in l) + ')' for l in made(t)) + ')'))
+        sl.dataProvider().addFeature(f)
+    s = QgsMapSettings(); s.setLayers([lay, sl]); s.setBackgroundColor(QColor('white')); s.setOutputSize(QSize(1300, 1450)); s.setOutputDpi(192)
     s.setDestinationCrs(lay.crs()); s.setExtent(QgsRectangle(E - .4, N - 9.9, E + 9.4, N + .8))
     j = QgsMapRendererParallelJob(s); j.start(); j.waitForFinished(); j.renderedImage().save(f'{out}/qgis.png')
     json.dump(feats, open(f'{out}/feats.json', 'w'))
