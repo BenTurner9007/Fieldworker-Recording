@@ -23,6 +23,10 @@ Third-party components (used under their own licences, which are kept with them)
 - Leaflet 1.9.4 (js/vendor/leaflet/, used by the web map webgis.html): BSD 2-Clause
   licence, Copyright (c) 2010-2023 Volodymyr Agafonkin, (c) 2010-2011 CloudMade.
   The licence is in js/vendor/leaflet/LICENSE.
+- jsQR 1.4.0 (js/vendor/qr/jsQR.js): Apache License 2.0, Copyright Cosmo Wolfe and Jefff Nelson.
+  The licence is in js/vendor/qr/jsQR-LICENSE. https://github.com/cozmo/jsQR
+- qrcode-generator 2.0.4 (js/vendor/qr/qrcode.js): MIT licence, Copyright (c) 2009 Kazuhiko Arase.
+  https://github.com/kazuhikoarase/qrcode-generator
 - Atkinson Hyperlegible (fonts/): SIL Open Font Licence 1.1, Copyright 2020 Braille Institute of
   America, Inc. The licence is in fonts/atkinson-hyperlegible-LICENSE.txt.
 - OpenDyslexic (fonts/): SIL Open Font Licence 1.1, Copyright (c) 2019 Abbie Gonzalez, with Reserved

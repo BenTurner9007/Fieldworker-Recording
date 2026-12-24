@@ -24,6 +24,8 @@ import { logChanges, historyHTML, dbHistoryHTML, changeRows } from './history.js
 import { depositPack, archiveTypes } from './archive.js';
 import * as sync from './sync.js';
 import { readingCard, renderReading } from './reading.js';
+import { kitCard, viewKit, refreshKit } from './kit.js';
+import { kitPending } from './kit-store.js';
 import { startCombos } from './combo.js';
 import { termsFieldHTML } from './terms.js';
 import { attachFieldHelp } from './field-help.js';
@@ -352,6 +354,7 @@ async function viewProjects() {
       <div class="row wrap">
         <a class="btn primary" href="#/project/new">+ New project</a>
         <label class="btn">Import backup<input type="file" accept=".json,application/json" id="import" hidden></label>
+        ${cloud.enabled ? `<a class="btn" href="#/kit">${icon('box')} Kit</a>` : ''}
         ${cloud.enabled ? `<a class="btn" href="#/team">${icon('users')} Team &amp; account</a>` : ''}
       </div>
       ${projects.length ? '' : `<div class="empty">
@@ -719,6 +722,7 @@ function renderTiles($el, project, counts, records = [], unfinished = []) {
       <a class="btn" href="#/project/${pid}">Edit</a>
     </div>
     <div id="reading-slot"></div>
+    <div id="kit-slot"></div>
     ${canSee('walk') ? walkPanel(project) : ''}
     ${monuments.applies(project) ? '<div id="sm-slot"></div>' : ''}
     ${draftsHTML(unfinished)}
@@ -744,6 +748,7 @@ function renderTiles($el, project, counts, records = [], unfinished = []) {
   }
   function tiles(list) { return tilesHTML(pid, counts, list); }
   readingCard(pid).then((html) => { const slot = $el.querySelector('#reading-slot'); if (slot) slot.innerHTML = html; }).catch(() => {});
+  kitCard(pid).then((html) => { const slot = $el.querySelector('#kit-slot'); if (slot) slot.innerHTML = html; }).catch(() => {});
   attachWalkPanel($el, project);
   if (monuments.applies(project)) {
     monuments.panelHTML(project).then((html) => {
@@ -3390,9 +3395,11 @@ async function unsyncedList() {
   if (photoDeletes) items.push(plural(photoDeletes, 'photo deletion'));
   const gis = sync.gisPendingCount();
   if (gis) items.push(plural(gis, 'change') + ' to map shapes (cannot go in a backup file)');
+  const kit = await kitPending().catch(() => 0);
+  if (kit) items.push(plural(kit, 'kit scan') + ' (cannot go in a backup file)');
   const unfinished = await drafts.list().catch(() => []);
   for (const x of unfinished) items.push(`Unfinished draft: ${draftName(x)}${projects[x.projectId]?.siteCode ? ` · ${projects[x.projectId].siteCode}` : ''} (doesn’t upload: open it and Save first)`);
-  const total = u.projects.length + u.records.length + u.files.length + gis + unfinished.length;
+  const total = u.projects.length + u.records.length + u.files.length + gis + kit + unfinished.length;
   // Projects that have something not uploaded: these get a backup file each
   const ids = new Set([...u.projects, ...u.records, ...u.files].map((x) => x.projectId || x.id));
   const backupProjects = Object.values(projects).filter((p) => !p.deleted && ids.has(p.id));
@@ -3570,6 +3577,7 @@ window.addEventListener('offline', drawSyncStatus);
 window.addEventListener('fw:changed', async () => {
   await cforms.loadForms(db).catch(() => {}); // a form someone else made or changed
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  if (parts[0] === 'kit') return refreshKit(); // the kit pages redraw themselves
   const editing = parts[0] === 'project' || (parts[0] === 'p' && parts.length === 4) || (parts[0] === 'p' && parts[2] === 'plan');
   if (!editing && parts[0] !== 'team') route({ keepScroll: true });
 });
@@ -3588,6 +3596,11 @@ async function route(opts = {}) {
   try {
     if (cloud.enabled && !cloud.user) return viewSignIn();
     if (parts[0] === 'team' && cloud.enabled) return await viewTeam();
+    if (parts[0] === 'kit' && cloud.enabled) {
+      $app.innerHTML = '<section></section>';
+      return await viewKit($app.firstElementChild, parts.slice(1), { client: cloud.client, isSupervisor: isSupervisor(), toast, ask, setHeader,
+        me: { email: cloud.user.email, name: cloud.member?.name || '' }, syncSoon: sync.syncSoon });
+    }
     if (!parts.length) return await viewProjects();
     if (parts[0] === 'project') return await viewProjectEdit(parts[1] || 'new');
     if (parts[0] === 'p' && parts.length <= 3) return await viewProject(parts[1], parts[2]);

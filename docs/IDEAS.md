@@ -35,8 +35,10 @@ To think about when this is planned:
 - Keep the written label too: codes fade and tear, and archives need readable text.
 - Waterproof labels from a small thermal printer may suit wet sieving and tubs better than A4 sheets.
 
-Smaller QR ideas: a site gate poster (toolbox talk sign-in, RAMS), stickers on vehicles and kit that
-open their checks or records, a code on the photo board to match camera photos to contexts, and a
+The kit tracker (built Dec 2026) already has the scanner (`js/qr-scan.js`) and label sheets (`js/kit.js`) to build on.
+
+Smaller QR ideas: a site gate poster (toolbox talk sign-in, RAMS), stickers on vehicles that
+open their checks, a code on the photo board to match camera photos to contexts, and a
 link to the web map in client reports.
 
 ## 4. Permit to dig

@@ -12,6 +12,7 @@
 import { drafts } from './drafts.js';
 import { db, session } from './db.js';
 import { pullReading, TABLE as READING } from './reading.js';
+import { syncKit, kitPending, wipeKit, TABLE as KIT } from './kit-store.js';
 
 const CFG = window.FIELDWORKER_CONFIG || {};
 const BUCKET = 'fieldwork-photos';
@@ -44,7 +45,7 @@ function setStatus(state, error = '') {
 }
 
 async function refreshPending() {
-  status.pending = await db.pendingCount();
+  status.pending = await db.pendingCount() + await kitPending().catch(() => 0);
   emit('fw:status', status);
 }
 
@@ -132,6 +133,7 @@ export async function signOut() {
   setUser(null);
   await db.wipe();
   await drafts.wipe().catch(() => {});
+  await wipeKit().catch(() => {});
   const drop = [];
   try {
     for (let i = 0; i < localStorage.length; i++) {
@@ -251,10 +253,14 @@ async function doSync() {
     let changed = await pull();
     // The project reading list (older databases won't have the table yet: carry on without)
     if (await pullReading(cloud.client).catch((err) => console.warn('Reading list:', err.message))) changed++;
+    // Kit scans go up after the projects they name
+    let kitTrouble = null;
+    if (await syncKit(cloud.client).catch((err) => { console.warn('Kit list:', err.message); kitTrouble = err; })) changed++;
     await flushGisPending().catch(() => {});
     for (const p of await db.projects()) await refreshSiteLayers(p).catch(() => {});
-    setStatus('ok');
     if (changed) emit('fw:changed', { changed });
+    if (kitTrouble && await kitPending()) throw kitTrouble; // only worth reporting if scans are waiting
+    setStatus('ok');
   } catch (err) {
     console.error('Sync failed', err);
     const msg = err?.message || String(err);
@@ -516,7 +522,7 @@ function startAutoSync() {
   document.addEventListener('visibilitychange', onVisible);
   // Live updates: when someone else saves, pull it straight away.
   channel = cloud.client.channel('fieldwork');
-  for (const t of [...Object.values(TABLE), READING]) {
+  for (const t of [...Object.values(TABLE), READING, KIT]) {
     channel.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => syncSoon(800));
   }
   channel.subscribe();

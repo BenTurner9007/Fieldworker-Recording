@@ -1,0 +1,57 @@
+/* OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
+/* Kit tracker (js/kit.js) and the QR scanner's view (js/qr-scan.js) */
+.kit-scan-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .7rem; margin-bottom: 1rem; }
+.kit-scan-buttons .btn { min-height: 68px; font-size: 1.1rem; }
+.kit-list .num { min-width: 5.5em; }
+.kit-list .sum { white-space: normal; overflow-wrap: anywhere; color: var(--text); }
+.kit-list .sum small { display: block; }
+.kit-to { margin-bottom: 1rem; }
+
+.qr-view { position: relative; width: min(100%, 420px); aspect-ratio: 1; margin: 0 auto 1rem; border-radius: var(--radius); overflow: hidden; background: #111; color: #fff; display: grid; place-items: center; }
+.qr-view video { width: 100%; height: 100%; object-fit: cover; }
+.qr-view::after { content: ''; position: absolute; inset: 14%; border: 3px solid #fff; border-radius: 14px; opacity: .75; pointer-events: none; }
+.qr-view:has(p) { aspect-ratio: auto; }
+.qr-view:has(p)::after { display: none; }
+.qr-view p { margin: 0; padding: 1.4rem; text-align: center; }
+
+/* The answer to the last scan: stays until the next one. ✓ • ✕ as well as colour. */
+.kit-now { min-height: 4.4rem; margin-bottom: 1rem; padding: .8rem 1rem; border: 2px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.kit-now strong { display: block; font-size: 1.15rem; overflow-wrap: anywhere; }
+.kit-now.done { background: var(--good-bg); border-color: var(--good); }
+.kit-now.same { background: var(--warn-bg); border-color: var(--warn); }
+.kit-now.bad { background: var(--bad-bg); border-color: var(--danger); }
+.kit-done { list-style: none; margin: 0 0 1rem; padding: 0; }
+.kit-done li { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+.kit-done span { min-width: 0; overflow-wrap: anywhere; }
+.kit-done small { display: block; }
+.kit-finish { width: 100%; }
+
+.kit-name { margin: 0 0 .4rem; overflow-wrap: anywhere; }
+.kit-place { font-size: 1.15rem; font-weight: 700; margin: 0 0 .3rem; }
+.kit-place::before { content: '✓ '; }
+.kit-place.out::before { content: '→ '; }
+.kit-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
+#kit-move { display: grid; gap: .8rem; margin-top: 1rem; }
+#kit-history { margin-bottom: 1rem; }
+.kit-pick { list-style: none; margin: 0; padding: 0; }
+.kit-pick label { display: flex; align-items: center; gap: .7rem; min-height: var(--tap); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.kit-pick input { flex: none; width: 22px; height: 22px; }
+
+/* Printed labels: always black on white, whatever the app's colours */
+#kit-print { display: none; }
+@media print {
+  body.kit-printing { margin: 0; padding: 0; background: #fff; }
+  body.kit-printing > :not(#kit-print) { display: none !important; }
+  body.kit-printing > #kit-print { display: block; }
+}
+.kit-sheet { position: relative; width: 210mm; height: 296.5mm; overflow: hidden; break-after: page; color: #000; background: #fff; }
+.kit-sheet:last-child { break-after: auto; }
+.kit-label { position: absolute; box-sizing: border-box; padding: 0 2mm; display: flex; align-items: center; gap: 1.5mm; overflow: hidden; }
+.kit-qr { flex: none; }
+.kit-qr svg { display: block; width: 100%; height: 100%; }
+.kit-words { min-width: 0; font: 9pt/1.2 system-ui, sans-serif; letter-spacing: 0; word-spacing: 0; }
+.kit-words strong { display: block; font-size: 12pt; overflow-wrap: anywhere; }
+.kit-words span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.small .kit-label { padding: 0 1mm; gap: .5mm; }
+.small .kit-words { font-size: 5.5pt; }
+.small .kit-words strong { font-size: 7.5pt; }

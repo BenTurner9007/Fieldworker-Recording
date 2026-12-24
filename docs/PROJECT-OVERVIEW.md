@@ -818,12 +818,19 @@ Other points:
 - **Text size** scales the root font size: use rem or em for text, not px (map and matrix labels are px on purpose).
 - **Movement:** use `glide()` for scrolling and `still()` before anything that plays by itself.
 
-### Focus mode and landscape (v161, `js/focus.js`, `css/landscape.css`)
+### Focus mode and landscape (v162, `js/focus.js`, `css/landscape.css`)
 - **What:** a record form one step at a time (Back, Next, Save on every step), with an optional **Just the essentials**; and a layout for phones held sideways.
 - **Steps** are worked out from the form each time: every `details.sect` or plain `.grid`, then panels matching `OWN_STEP`; all other panels, To finish and the history make up "Check and save". A step with no visible field is skipped. Nothing leaves the form: other steps get `.focus-hide`, so saving, `showIf`, drafts and validation work as on the whole form. Code that focuses a field must call `focus.reveal(el)` first.
 - **Essentials:** the `ESSENTIALS` lists in `js/focus.js`, by record type. Required, filled-in and To finish fields always show. No list means no switch (health and safety, diary and staff forms); custom forms with a required field use their required fields. Add a new field's key to the list if it matters on site.
 - **Landscape:** phones only (`orientation: landscape`, up to 500 px high, 560 px wide or more, so an upright phone with its keyboard open doesn't count). `--bar` and `--nav` are the header and tab heights: use them, not 56 and 64 px. `--rail` and `--rail-r` are the side columns.
 - **Not tested** on a real phone yet, only in an emulated browser.
+
+### Kit tracker (v161, `js/kit.js`, `js/kit-store.js`, `js/qr-scan.js`, `supabase/kit.sql`)
+
+- **Company-wide, not per project,** so it is not a record type. It has its own IndexedDB database, `opentrowel-kit` (stores `items` and `moves`), wiped by `sync.signOut()`. Not in project backups.
+- **Scans are only ever added** (`fw_kit_moves`). A trigger sets `fw_kit.is_out` / `project_id` from the latest scan by time; one arriving late goes in the history only. Column grants stop anyone setting those by hand, and the scanner's name and email come from the login, not the phone.
+- **Offline:** `kitItems()` lays the waiting scans over the downloaded list. `syncKit()` pushes scans, then pulls rows changed since its cursor. Changing the list itself needs signal.
+- **Labels** hold `OPENTROWEL:KIT:<code>`, and nothing else. A code always contains a number, so it can't clash with the page names (`#/kit/out`), and is never reused.
 
 ### Change history (v82, `js/history.js`, `supabase/record-history.sql`)
 
