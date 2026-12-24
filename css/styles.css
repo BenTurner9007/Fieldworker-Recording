@@ -24,6 +24,8 @@
   --hl: #ffd60a;
   --radius: 10px;
   --tap: 48px;
+  --bar: 56px; /* height of the header, and of the tabs under the page: both change in landscape (css/landscape.css) */
+  --nav: 64px;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -64,7 +66,7 @@ p { margin: .3em 0 .8em; }
 .bar {
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center; gap: .5rem;
-  min-height: 56px; padding: env(safe-area-inset-top) 16px 0;
+  min-height: var(--bar); padding: env(safe-area-inset-top) 16px 0;
   background: var(--head); color: var(--head-text); box-shadow: inset 0 -3px 0 var(--accent);
 }
 .bar h1 { font-size: 1.15rem; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -391,7 +393,7 @@ details.sect > .grid { padding: 0 16px 16px; margin: 0; }
 .plan-wrap { position: relative; height: min(62vh, 620px); min-height: 360px; }
 body.fullmap main { padding: 0; max-width: none; }
 body.fullmap .plan-wrap.full {
-  height: calc(100dvh - 56px - 64px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height: 300px;
+  height: calc(100dvh - var(--bar) - var(--nav) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height: 300px;
 }
 body.fullmap .plan-wrap.full .plan { border: 0; border-radius: 0; }
 .fab {
@@ -737,7 +739,7 @@ body.sketching { overflow: hidden; }
 
 /* Walked routes (fieldwalking): the bar while a walk is logged, the panel, the route on the plan */
 .walk-bar {
-  position: sticky; top: calc(56px + env(safe-area-inset-top)); z-index: 9;
+  position: sticky; top: calc(var(--bar) + env(safe-area-inset-top)); z-index: 9;
   display: flex; align-items: center; gap: .6rem; padding: .4rem 16px; min-height: 44px;
   background: #e8f0fc; color: #2b2e33; border-bottom: 1px solid #b6cbef; font-size: .92rem;
 }
@@ -748,7 +750,7 @@ body.sketching { overflow: hidden; }
 .walk-bar[data-q="fair"] .walk-dot { background: #d29922; }
 .walk-bar[data-q="poor"] .walk-dot { background: #cf222e; }
 @media (prefers-reduced-motion: reduce) { .walk-bar .walk-dot { animation: none; } }
-body.fullmap.walking .plan-wrap.full { height: calc(100dvh - 56px - 44px - 64px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+body.fullmap.walking .plan-wrap.full { height: calc(100dvh - var(--bar) - 44px - var(--nav) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 .walk-panel { margin-bottom: .8rem; }
 .walk-panel p { margin: 0 0 .6rem; }
 .walk-panel small { display: block; margin-top: .5rem; }
@@ -762,11 +764,11 @@ body.fullmap.walking .plan-wrap.full { height: calc(100dvh - 56px - 44px - 64px 
 
 /* Scheduled monuments (js/monuments.js): the alert while your position is inside or near one, the project panel */
 .sm-alert {
-  position: sticky; top: calc(56px + env(safe-area-inset-top)); z-index: 10;
+  position: sticky; top: calc(var(--bar) + env(safe-area-inset-top)); z-index: 10;
   display: flex; align-items: center; gap: .6rem; padding: .6rem 16px; min-height: 44px;
   font-size: .95rem; line-height: 1.3;
 }
-body.walking .sm-alert { top: calc(100px + env(safe-area-inset-top)); }
+body.walking .sm-alert { top: calc(var(--bar) + 44px + env(safe-area-inset-top)); }
 .sm-alert div { flex: 1; min-width: 0; }
 .sm-alert b { display: block; font-size: 1.05rem; }
 .sm-alert[data-state="inside"] { background: #b3261e; color: #fff; border-bottom: 3px solid #6e0f0a; }
@@ -807,7 +809,7 @@ dialog.ask .row.end { justify-content: flex-end; margin-top: 12px; }
 
 /* Long forms: jump bar and section ticks (enhanceSections in js/app.js) */
 .jump {
-  position: sticky; top: calc(56px + env(safe-area-inset-top)); z-index: 8;
+  position: sticky; top: calc(var(--bar) + env(safe-area-inset-top)); z-index: 8;
   display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none;
   margin: -16px -16px .8rem; padding: .5rem 16px; background: var(--bg); border-bottom: 1px solid var(--line);
 }

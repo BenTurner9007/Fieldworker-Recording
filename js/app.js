@@ -34,6 +34,7 @@ import * as tp from './testpits.js';
 import { matchPanel } from './unitmatch.js';
 import { safetySummaryHTML, inductedNames, isInducted, setPeople, peopleOptions } from './safety.js';
 import { SETTINGS, applyComfort, setComfort, renderComfort, glide } from './comfort.js';
+import { attachFocus } from './focus.js';
 import { showWeather } from './weather.js';
 
 const { cloud } = sync;
@@ -1814,6 +1815,7 @@ async function viewRecord(pid, type, rid) {
   // Keep a draft as the form is filled in (js/drafts.js). "~" keys are the parts that aren't record fields.
   const draftId = draft?.id || record.id;
   const startHash = location.hash;
+  let focus = null; // focus mode (js/focus.js), once the sections are ready
   const keep = attachDraft(form, {
     draft,
     snapshot: () => {
@@ -1825,7 +1827,7 @@ async function viewRecord(pid, type, rid) {
         ...(type === 'sheet' ? { sheetDrawings: field(form, 'sheetDrawings').value } : {}),
         '~photos': pendingImages.map((f) => f.id), '~removed': [...removedImages], '~pics': Object.keys(pics).length ? pics : null };
     },
-    details: () => ({ id: draftId, projectId: pid, type, isNew: isNew && !wasDeleted, record: original || record }),
+    details: () => ({ id: draftId, projectId: pid, type, isNew: isNew && !wasDeleted, step: focus?.current() || null, record: original || record }),
     files: () => pendingImages,
     onState: (state) => {
       const $n = form.querySelector('#draft-note');
@@ -1843,6 +1845,9 @@ async function viewRecord(pid, type, rid) {
     if (isNew) location.hash = backTo; else route();
   };
   enhanceSections(form);
+  focus = attachFocus(form, { type, def, start: draft?.step,
+    values: () => readForm(form, def.fields, {}),
+    flagged: () => (def.check ? checkList(type, readForm(form, def.fields, { ...record, relationships: record.relationships })).map((x) => x.key) : []) });
   attachFieldHelp(form, type, [...def.fields, { key: 'sheetDrawings', label: 'Drawing numbers' }], { custom: !!def.custom });
   form.querySelectorAll('[data-survey]').forEach((b) => (b.onclick = () => {
     const hide = b.dataset.survey === 'close';
@@ -1992,6 +1997,7 @@ async function viewRecord(pid, type, rid) {
         const k = b.dataset.jump;
         const el = k === 'rels' ? document.getElementById('rel-target') : form.querySelector(`[name="${k}"]`) || form.querySelector(`[data-key="${k}"]`);
         if (!el) return;
+        focus.reveal(el);
         el.closest('details')?.setAttribute('open', '');
         el.scrollIntoView({ behavior: glide(), block: 'center' });
         if (el.focus) el.focus({ preventScroll: true });
@@ -2457,12 +2463,13 @@ async function viewRecord(pid, type, rid) {
       toast(`Relationship added: ${typed}`);
     }
     const number = String(field(form, "number").value).trim();
-    if (!number) { toast('Number is required', 'err'); field(form, "number").focus(); return false; }
+    if (!number) { toast('Number is required', 'err'); focus.reveal(field(form, 'number')); field(form, "number").focus(); return false; }
     for (const f of def.fields) {
       const el = field(form, f.key);
       const hidden = el && el.closest('.field')?.hidden;
       if (f.required && el && !hidden && !el.value.trim()) {
         toast(`${f.label} is required`, 'err');
+        focus.reveal(el);
         el.closest('details')?.setAttribute('open', '');
         el.focus();
         return false;
@@ -2571,6 +2578,7 @@ async function viewRecord(pid, type, rid) {
       const t = TYPES[f.refType];
       if (!(await ask(`${t.label} ${t.prefix}${n} hasn’t been issued yet`, {
         body: `Check it out of the ${lowerLabel(t.label)} register now? You can fill in its details later.`, ok: 'Check it out' }))) {
+        focus.reveal(el);
         el.focus();
         return false;
       }
@@ -2581,7 +2589,7 @@ async function viewRecord(pid, type, rid) {
     let onSheet = null;
     if (type === 'sheet') {
       onSheet = sheetPlan(field(form, 'sheetDrawings').value, await db.records(pid, 'drawing'), sheetHas, original?.number ?? number, number);
-      if (onSheet.bad.length) { toast(`Not a drawing number: ${onSheet.bad.join(', ')}`, 'err'); field(form, 'sheetDrawings').focus(); return false; }
+      if (onSheet.bad.length) { toast(`Not a drawing number: ${onSheet.bad.join(', ')}`, 'err'); focus.reveal(field(form, 'sheetDrawings')); field(form, 'sheetDrawings').focus(); return false; }
       if (onSheet.move.length && !(await ask(`Move to sheet ${number}?`, {
         items: onSheet.move.map((d) => `D${d.number} is on sheet ${d.sheet}`), body: 'A drawing can only be on one sheet.', ok: 'Move' }))) return false;
     }
@@ -3594,7 +3602,11 @@ async function route(opts = {}) {
 
 // Never fail silently in the field: surface any unexpected error.
 window.addEventListener('unhandledrejection', (e) => toast(`Error: ${e.reason?.message || e.reason}`, 'err'));
-window.addEventListener('error', (e) => toast(`Error: ${e.message}`, 'err'));
+window.addEventListener('error', (e) => {
+  // A browser notice, not a fault: something changed size while sizes were being read, and is dealt with next frame
+  if (/^ResizeObserver loop/.test(e.message)) return;
+  toast(`Error: ${e.message}`, 'err');
+});
 
 startCombos();
 window.addEventListener('hashchange', () => route());

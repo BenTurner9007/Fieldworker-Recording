@@ -4,9 +4,10 @@
 // saved or the draft is discarded. Drafts never upload and are not in backups: they aren't records yet.
 //
 // They have their own small database, so the records database never has to change for them:
-//   drafts  { id, projectId, type, isNew, at, values, base, record }
+//   drafts  { id, projectId, type, isNew, at, step, values, base, record }
 //     id      the record's id (a new record already has the id it will be saved with)
 //     values  only the fields that were changed; base = what those fields held before
+//     step    where focus mode was up to
 //     record  the whole record as it was when the form opened (what a new one is built from)
 //   photos  { id, draftId, file }   pictures added to the form and not saved yet
 
@@ -121,7 +122,7 @@ export function attachDraft(form, { draft, snapshot, details, files, onState, on
   form.addEventListener('change', heard);
   form.addEventListener('filled', touch); // filled in by a button outside the form
   // The app's own buttons (tap lists, relationships, picture tools) count too; finding your way round doesn't
-  form.addEventListener('click', (e) => { if (e.isTrusted && !e.target.closest('.jump, summary, a, .actions')) touch(); });
+  form.addEventListener('click', (e) => { if (e.isTrusted && !e.target.closest('.jump, .focusbar, .focus-tools, .focus-enter, summary, a, .actions')) touch(); });
 
   // Leaving the form, or the app going to the background (phones can close it without warning)
   const hidden = () => { if (document.visibilityState === 'hidden') flush(); };

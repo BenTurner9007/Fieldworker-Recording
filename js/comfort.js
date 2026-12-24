@@ -15,6 +15,8 @@ export const SETTINGS = [
   { key: 'scheme', label: 'Light or dark', choices: [['', 'Same as phone'], ['light', 'Light'], ['dark', 'Dark']] },
   { key: 'tint', label: 'Background', hint: 'A soft tint instead of white, on light screens.', choices: [['', 'Standard'], ['cream', 'Cream'], ['blue', 'Pale blue'], ['green', 'Pale green']] },
   { key: 'calm', label: 'Calm mode', hint: 'Softer colours and no movement. “To finish” prompts turn grey; errors and safety warnings keep their colours.', choices: [['', 'Off'], ['on', 'On']] },
+  { key: 'focus', label: 'Focus mode', hint: 'Record forms show one step at a time, with Back and Next. You can also switch it on any form.', choices: [['', 'Off'], ['on', 'On']] },
+  { key: 'essentials', label: 'Just the essentials', hint: 'In focus mode, optional fields stay out of the way until you want them. Health and safety forms always show everything.', choices: [['', 'Off'], ['on', 'On']] },
 ];
 
 export function comfort() {

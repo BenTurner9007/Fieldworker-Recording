@@ -1,0 +1,121 @@
+/* OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
+/* Focus mode (js/focus.js), and landscape: height is what a sideways phone is short of, so the bars that
+   sit above and below the page upright move to its sides. Loaded after styles.css and comfort.css. */
+
+/* ---------- Focus mode ---------- */
+.focus-hide, .ess-hide { display: none !important; }
+.focusbar, .focus-tools { display: none; }
+.focus-on .focusbar {
+  position: sticky; top: calc(var(--bar) + env(safe-area-inset-top)); z-index: 8;
+  display: flex; align-items: center; gap: .6rem; margin: -16px -16px .8rem; padding: .5rem 16px .7rem;
+  background: var(--bg); border-bottom: 1px solid var(--line);
+}
+.fb-text { flex: 1; min-width: 0; line-height: 1.25; }
+.fb-text small { display: block; color: var(--muted); font-weight: 600; }
+.fb-text strong { font-size: 1.1rem; outline: none; }
+.fb-line { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--line); }
+.fb-line i { display: block; height: 100%; background: var(--brand); }
+.focus-on .focus-tools:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .8rem; margin: 0 0 .6rem; }
+.focus-tools .check { display: flex; align-items: center; gap: .6rem; min-height: var(--tap); font-weight: 600; cursor: pointer; }
+.focus-tools input { flex: none; width: 24px; height: 24px; min-height: 0; margin: 0; }
+.focus-on .jump { display: none; }
+.focus-enter[hidden], .actions [hidden] { display: none; }
+.focus-enter.btn { margin-bottom: .8rem; }
+.jump .focus-enter { border-color: var(--brand); color: var(--brand); }
+.focus-on details.sect > summary { cursor: default; }
+.focus-on details.sect > summary::after { content: none; }
+/* The buttons stay in the same place from step to step, however short the step */
+.focus-on { display: flex; flex-direction: column; min-height: calc(100dvh - var(--bar) - 32px - env(safe-area-inset-top)); }
+.focus-on > * { flex-shrink: 0; }
+.focus-on > .actions.sticky { margin-top: auto; }
+/* Delete goes on a row of its own on the last step, away from Back and Save */
+.focus-last .actions:has(#del)::before { content: ''; order: -1; flex-basis: 100%; }
+.focus-last .actions #del, .focus-last .actions .draft-note { order: -2; }
+.focus-on .actions .btn { min-width: 0; }
+.focus-on .focus-back { margin-right: auto; }
+.focus-on .focus-next { flex: 0 1 auto; }
+/* Until the last step, Next is the main button and Save waits quietly beside it */
+.focus-on:not(.focus-last) .actions :is(#del, #save-new) { display: none; }
+.focus-on:not(.focus-last) .actions .primary:not(.focus-next) { background: var(--surface); color: var(--text); border-color: var(--line); }
+
+/* ---------- Landscape phones (min-width: a keyboard squashing an upright phone doesn't count) ---------- */
+@media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
+  :root { --bar: 48px; --nav: 0px; --rail: 0px; --rail-r: 0px; --edge: max(16px, env(safe-area-inset-left)); }
+  body { padding-left: var(--rail); padding-right: var(--rail-r); }
+  .bar { margin-left: calc(-1 * var(--rail)); margin-right: calc(-1 * var(--rail-r)); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+  main { max-width: none; padding: 12px max(16px, env(safe-area-inset-right)) 16px var(--edge); }
+
+  /* The tabs go down the left */
+  body.has-nav { --edge: 16px; --rail: calc(84px + env(safe-area-inset-left)); }
+  body.has-nav main { padding-bottom: 16px; }
+  .bottom-nav {
+    top: calc(var(--bar) + env(safe-area-inset-top)); right: auto; width: var(--rail);
+    grid-auto-flow: row; grid-auto-columns: auto; grid-auto-rows: 1fr; overflow-y: auto;
+    border-top: 0; border-right: 1px solid var(--line); padding: 0 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .bottom-nav a { min-height: 48px; gap: 0; font-size: .75rem; }
+  .bottom-nav .ico { font-size: 1.15rem; }
+  .bottom-nav a.active { box-shadow: inset 4px 0 0 var(--brand); }
+  .toast { bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .tiles, :root:is([data-size], [data-font], [data-space]) .tiles { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+  :root:is([data-font="dyslexic"], [data-space]) .tiles { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+
+  /* Forms: the sections down the left, the buttons down the right */
+  body:has(.form > :is(.jump, .focusbar)) { --edge: 16px; --rail: calc(9.5rem + env(safe-area-inset-left)); }
+  body:has(.form > .actions.sticky) { --rail-r: calc(8.5rem + env(safe-area-inset-right)); }
+  body:has(.form > .actions.sticky) main { padding-right: 16px; }
+  .jump, .focus-on .focusbar {
+    position: fixed; left: 0; bottom: 0; width: var(--rail); margin: 0; overflow: hidden auto;
+    padding: 10px 10px calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+    flex-direction: column; border-bottom: 0; border-right: 1px solid var(--line);
+  }
+  .jump button { min-height: 44px; padding: .3rem .7rem; border-radius: 10px; text-align: left; line-height: 1.2; }
+  .jump button { overflow-wrap: anywhere; }
+  :root:is([data-font="dyslexic"], [data-space]) .jump button { font-size: .72rem; padding: .3rem .5rem; }
+  :root:is([data-font="dyslexic"], [data-space]) .fb-text strong { font-size: .85rem; }
+  .focus-on .focusbar { align-items: stretch; }
+  .focus-on .focusbar .fb-text { flex: none; overflow-wrap: anywhere; }
+  .focus-on .focusbar .btn { order: 3; margin-top: auto; padding: 0 .5em; }
+  .fb-line { position: static; flex: none; }
+  .form > .actions.sticky {
+    position: fixed; top: calc(var(--bar) + env(safe-area-inset-top)); right: 0; bottom: 0; z-index: 8; width: var(--rail-r); margin: 0;
+    padding: 10px calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) 10px;
+    flex-flow: column nowrap; justify-content: flex-end; overflow-y: auto; border-top: 0; border-left: 1px solid var(--line);
+  }
+  .form > .actions.sticky .btn { width: 100%; margin: 0; padding: .3em .5em; white-space: normal; text-align: center; line-height: 1.2; }
+  .form > .actions.sticky .btn.danger { margin-bottom: auto; }
+  .form > .actions.sticky::before { content: none !important; }
+  .form > .actions.sticky .draft-note { flex: none; order: -1; }
+  details.sect, .form fieldset.panel { scroll-margin-top: calc(var(--bar) + 12px + env(safe-area-inset-top)); }
+  /* Room for two or three boxes in a row again */
+  .grid { grid-template-columns: repeat(6, 1fr); align-items: end; }
+  .grid > .field { grid-column: span 3; }
+  .grid > .field.num { grid-column: span 2; }
+  .grid > .field.wide { grid-column: 1 / -1; }
+
+  /* Site plan: panels open at the side, so the map stays in view beside them */
+  body.fullmap main { padding: 0 env(safe-area-inset-right) 0 0; }
+  body.fullmap .plan-wrap.full { min-height: 200px; }
+  .plan-sheet { right: auto; bottom: 0; width: min(60%, 30rem); max-height: none; align-content: start; border-right: 1px solid var(--line); }
+  .plan-info { left: auto; width: min(48%, 26rem); max-height: calc(100% - 16px); }
+  .sketch-pad { display: grid; grid-template: auto minmax(0, 1fr) / 13.5rem minmax(0, 1fr); column-gap: 8px; }
+  .sketch-tip { overflow-y: auto; }
+  .sketch-stage { grid-column: 2; grid-row: 1 / 3; }
+  dialog.pick { max-height: calc(100dvh - 16px); }
+}
+
+/* ---------- Tablets and computers on their side: the sections of a form stay in view on the left ---------- */
+@media (orientation: landscape) and (min-width: 1000px) and (min-height: 501px) {
+  body:has(.form > .jump) { --rail: calc(13rem + env(safe-area-inset-left)); padding-left: var(--rail); }
+  body:has(.form > .jump) .bar { margin-left: calc(-1 * var(--rail)); }
+  .jump, .focus-on .jump ~ .focusbar, .focus-on .focusbar:has(~ .jump) {
+    position: fixed; left: 0; bottom: 0; width: var(--rail); margin: 0; overflow: hidden auto;
+    padding: 16px 12px 16px calc(16px + env(safe-area-inset-left));
+    flex-direction: column; align-items: stretch; border-bottom: 0; border-right: 1px solid var(--line);
+  }
+  .jump button { min-height: 48px; padding: .4rem .9rem; border-radius: 10px; text-align: left; font-size: .95rem; }
+  .focus-on .focusbar:has(~ .jump) .fb-text { flex: none; }
+  .focus-on .focusbar:has(~ .jump) .fb-line { position: static; flex: none; }
+  .focus-on .focusbar:has(~ .jump) .btn { order: 3; margin-top: 1rem; }
+  .form > details.sect, .form fieldset.panel { scroll-margin-top: calc(var(--bar) + 16px); }
+}
