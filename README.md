@@ -97,6 +97,7 @@ An offline-first app for recording archaeological fieldwork on a phone or tablet
   - **Pictures:** supervisors add a photo from the item's page or when adding kit. A small square copy shows beside the item in every list, with or without signal.
   - **No signal needed** to take kit out, bring it back or report damage: changes are kept on the phone and upload later. If two people move the same item, the latest one counts, and both stay in its history.
   - **Supervisors and admins** (with signal) add kit, several the same at once if needed, edit or remove it, print ID labels on A4 sticker sheets (21 or 65 a sheet, starting part-way down a used one), and download the list as a spreadsheet.
+  - **On the web map** (team only): the **Kit…** button in the top bar opens the same pages in a window, with everything the phone has. Its changes go straight to the database, and other people's show within half a minute while it's open. A project's summary has **Kit on this project** when some is signed out to it. Nothing is kept on the computer; if the connection drops, keep the page open until **Not saved yet** goes.
   - **Database:** [`supabase/kit.sql`](supabase/kit.sql) (already run on the live database) adds `fw_kit` (the list), `fw_kit_moves` (every time out, in, damaged or fixed; rows can't be changed or deleted from the app) and `fw_kit_pictures`.
 - **Notebook** (✎ Notebook in the bottom bar): notes for the project (title, name, date, time, free text) with pictures. Notes sync to the project team like other records, newest first.
   - **Site plan snapshots:** on the Site plan, tap **📷 Snapshot** (top, beside Layers & find) and pick ＋ New note or a recent note. Or, in a note, tap **🗺️ Site plan snapshot**, move the map, then tap **📷 Add this view** in the blue bar. The picture has the site code, date and time, and the British National Grid centre printed along the bottom, plus the north arrow and scale bar.
@@ -600,6 +601,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `js/client-report.js` | The client report from the web map's **Progress…** window: one self-contained page with a plan of the site and photos |
 | `js/reading.js` | Project reading on the phone: the list, downloads for offline reading, and saving a copy |
 | `js/kit.js`, `css/kit.css` | Kit tracker pages: the list, taking kit out and bringing it back by its ID, one item with its damage, calibration, picture and history, adding kit, printing ID labels |
+| `js/kit-web.js`, `css/kit-web.css` | The kit tracker on the web map: the same pages in a window |
 | `js/kit-store.js` | Kit tracker data: the list, pictures and waiting changes kept on the phone, their sync, and the IDs |
 | `supabase/kit.sql` | Kit tracker: `fw_kit`, `fw_kit_moves` and `fw_kit_pictures`, with their access rules |
 | `js/webgis-reading.js` | Project reading on the web map: supervisors upload, edit, replace and remove the PDFs |

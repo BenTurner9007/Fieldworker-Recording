@@ -832,6 +832,7 @@ Other points:
 - **Offline:** `kitItems()` lays the waiting changes over the downloaded list. `syncKit()` pushes them, then pulls rows changed since its cursor. Changing the list, dates or pictures needs signal.
 - **Pictures** are 480 px square JPEGs kept as text in `fw_kit_pictures`, apart from `fw_kit` so that moving an item doesn't send its picture again. A trigger sets `fw_kit.picture_at`; phones fetch a picture when that differs from the one they have.
 - **IDs** (`fw_kit.code`) always contain a number, so they can't clash with the page names (`#/kit/out`), and are never reused.
+- **On the web map (v165, `js/kit-web.js`):** the same `viewKit()` pages in a dialog. `kit.js` moves between pages only through links (`#/kit/…`) and `ctx.go()`, which the dialog handles itself. `keepInMemory()` swaps the IndexedDB stores for ones in the page, so it never touches a phone app open in the same browser.
 - **QR codes** were tried in v161 and taken out in v163: staff type the ID instead. The scanner is in the git history (`js/qr-scan.js`).
 
 ### Change history (v82, `js/history.js`, `supabase/record-history.sql`)

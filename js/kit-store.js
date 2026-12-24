@@ -6,6 +6,7 @@
 //   moves  { id, kit_id, action: 'out'|'in'|'damaged'|'fixed', project_id, note, at }   not uploaded yet
 // What the app shows is the downloaded list with the waiting changes laid on top, so signing kit
 // out and in and reporting damage work with no signal. Database: supabase/kit.sql.
+// The web map uses the same code but keeps nothing on the computer: see keepInMemory().
 
 import { uid } from './db.js';
 
@@ -29,8 +30,21 @@ function open() {
   });
   return dbPromise;
 }
+/** The web map: hold the list in the open page only, apart from any phone app used in the same browser. */
+let memory = null;
+export function keepInMemory() {
+  const store = () => {
+    const rows = new Map();
+    const put = (x) => { rows.set(x.id, x); return {}; };
+    return { getAll: () => ({ result: [...rows.values()] }), get: (id) => ({ result: rows.get(id) }), count: () => ({ result: rows.size }),
+      put, delete: (id) => { rows.delete(id); return {}; }, clear: () => { rows.clear(); return {}; } };
+  };
+  memory ||= { items: store(), moves: store(), cursor: null };
+}
+
 /** Run fn(items store, moves store) in one go; resolves once it is safely saved. */
 async function run(mode, fn) {
+  if (memory) return fn(memory.items, memory.moves)?.result;
   const tx = (await open()).transaction(['items', 'moves'], mode);
   return new Promise((resolve, reject) => {
     const req = fn(tx.objectStore('items'), tx.objectStore('moves'));
@@ -83,8 +97,8 @@ async function pushMoves(client) {
 
 /** Fetch what has changed on the kit list. True if anything has. */
 export async function pullKit(client) {
-  let cursor = null;
-  try { cursor = localStorage.getItem(CURSOR); } catch { /* fetch it all */ }
+  let cursor = memory?.cursor || null;
+  if (!memory) try { cursor = localStorage.getItem(CURSOR); } catch { /* fetch it all */ }
   const since = cursor ? new Date(Date.parse(cursor) - OVERLAP_MS).toISOString() : '1970-01-01T00:00:00Z';
   const had = new Map((await run('readonly', (i) => i.getAll())).map((x) => [x.id, x]));
   let changed = false;
@@ -97,7 +111,8 @@ export async function pullKit(client) {
     if (data.length) cursor = data[data.length - 1].updated_at;
     if (data.length < 1000) break;
   }
-  try { if (cursor) localStorage.setItem(CURSOR, cursor); } catch { /* fetched again next time */ }
+  if (memory) memory.cursor = cursor;
+  else try { if (cursor) localStorage.setItem(CURSOR, cursor); } catch { /* fetched again next time */ }
   return await pullPictures(client) || changed;
 }
 

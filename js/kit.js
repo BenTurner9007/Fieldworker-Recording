@@ -7,7 +7,8 @@
 //   #/kit/new           add kit             #/kit/labels   print ID labels
 //   #/kit/<ID>          one item (an ID always has a number in it, so it can't clash with the words)
 //
-// The data side is js/kit-store.js; the database is supabase/kit.sql.
+// The data side is js/kit-store.js; the database is supabase/kit.sql. The web map shows these same
+// pages in a window (js/kit-web.js).
 
 import { db } from './db.js';
 import { csvCell, download } from './export.js';
@@ -35,7 +36,8 @@ const pref = {
 let sites = new Map(); // project id → project, for names
 const siteName = (id) => (sites.has(id) ? sites.get(id).siteCode || sites.get(id).name : 'a project no longer in the app');
 const siteFull = (p) => [p.siteCode, p.name].filter(Boolean).join(' · ');
-const loadSites = async () => { sites = new Map((await db.projects()).map((p) => [p.id, p])); };
+let projects = () => db.projects(); // the web map gives its own list
+const loadSites = async () => { sites = new Map((await projects()).map((p) => [p.id, p])); };
 const place = (x) => (x.is_out ? `Out: ${siteName(x.project_id)}` : 'In the store');
 const byWhom = (x) => x.moved_name || x.moved_by || '';
 const nice = (d) => (d ? new Date(`${d}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -68,9 +70,10 @@ export async function kitCard(projectId) {
     <span class="muted">${count(here.length)} signed out</span></a>` : '';
 }
 
-/** ctx: { client, me, isSupervisor, toast, ask, setHeader, syncSoon } */
+/** ctx: { client, me, isSupervisor, toast, ask, setHeader, syncSoon, go(page address), projects() if not the phone's } */
 export async function viewKit($el, parts, ctx) {
   redraw = null;
+  if (ctx.projects) projects = ctx.projects;
   await loadSites();
   const [page, arg] = parts;
   if (page === 'out' || page === 'in') return movePage($el, page, ctx);
@@ -158,7 +161,7 @@ async function listPage($el, projectId, ctx) {
  */
 async function moveOne(id, action, projectId, ctx) {
   const item = findKit(await kitItems({ removed: true }), id);
-  if (!item) return { ok: 'bad', text: `${id} isn’t an ID on the kit list`, detail: 'Find it by name in the list below. If it was added today, this phone needs signal once to hear about it.' };
+  if (!item) return { ok: 'bad', text: `${id} isn’t an ID on the kit list`, detail: 'Find it by name in the list below. If it was added today, it may not have reached this device yet.' };
   const text = `${item.code} ${item.name}`;
   if (item.deleted) return { ok: 'bad', text, detail: 'This was taken off the kit list. Ask a supervisor.' };
   const out = action === 'out';
@@ -301,7 +304,7 @@ async function itemPage($el, code, ctx) {
       <p class="kit-place ${item.is_out ? 'out' : ''}">${esc(item.deleted ? 'Removed from the list' : place(item))}</p>
       ${item.moved_at ? `<p class="muted">${esc([when(item.moved_at), byWhom(item), item.waiting && 'waiting to upload'].filter(Boolean).join(' · '))}</p>` : ''}
       <p class="muted">${esc([item.kind, item.kept_at && `kept at ${item.kept_at}`].filter(Boolean).join(' · '))}</p>
-      ${item.calibrated_on || item.calibration_due ? `<p class="muted">${esc([item.calibrated_on && `Last calibrated ${nice(item.calibrated_on)}`, item.calibration_due && `due ${nice(item.calibration_due)}`].filter(Boolean).join(' · '))}</p>` : ''}
+      ${item.calibrated_on || item.calibration_due ? `<p class="muted">${esc([item.calibrated_on && `Last calibrated ${nice(item.calibrated_on)}`, item.calibration_due && `${item.calibrated_on ? 'due' : 'Calibration due'} ${nice(item.calibration_due)}`].filter(Boolean).join(' · '))}</p>` : ''}
       ${item.notes ? `<p class="kit-notes">${esc(item.notes)}</p>` : ''}
       ${item.deleted ? '' : `<form id="kit-move">
         ${item.is_out ? '<button class="btn primary" value="in">Back in the store</button>' : ''}
@@ -362,13 +365,13 @@ async function itemPage($el, code, ctx) {
     await setPicture(ctx.client, [item.id], '');
     await again();
   });
-  on('kit-label', async () => { picked = new Set([item.id]); location.hash = '#/kit/labels'; });
+  on('kit-label', async () => { picked = new Set([item.id]); ctx.go('#/kit/labels'); });
   on('kit-back', async () => { await changeKit(ctx.client, item.id, { deleted: false }); ctx.toast('Back on the list'); await again(); });
   on('kit-remove', async () => {
     if (!await ctx.ask(`Remove ${item.code}?`, { body: `${esc(item.name)} comes off the kit list for everyone.${item.is_out ? ` It is still signed out to <strong>${esc(siteName(item.project_id))}</strong>.` : ''} Its history is kept, and you can put it back.`, ok: 'Remove', danger: true })) return;
     await changeKit(ctx.client, item.id, { deleted: true });
     ctx.toast('Removed');
-    location.hash = '#/kit';
+    ctx.go('#/kit');
   });
   on('kit-edit', async () => {
     redraw = null; // don't redraw under someone typing
@@ -432,7 +435,7 @@ async function addPage($el, ctx) {
       // The kit is on the list by now, so a picture that fails mustn't look as if nothing was added
       const noPic = pic && picked.size && await setPicture(ctx.client, [...picked], pic).then(() => false, () => true);
       ctx.toast(noPic ? `${count(list.length)} added, but the picture didn’t save: add it from the item’s page` : `${count(list.length)} added`, noPic ? 'err' : 'ok');
-      location.hash = '#/kit/labels';
+      ctx.go('#/kit/labels');
     } catch (err) { ctx.toast(err.message, 'err'); btn.disabled = false; }
     return undefined;
   };
@@ -476,6 +479,12 @@ async function labelsPage($el, ctx) {
   tally();
 }
 
+/** Put the page back to normal after printing labels. */
+export function clearLabels() {
+  document.getElementById('kit-print')?.remove();
+  document.body.classList.remove('kit-printing');
+}
+
 function printLabels(items, s, from) {
   document.getElementById('kit-print')?.remove();
   const per = s.cols * s.rows;
@@ -492,7 +501,6 @@ function printLabels(items, s, from) {
   box.innerHTML = `<style>@page { size: A4; margin: 0 }</style>${pages.map((p) => `<div class="kit-sheet">${p.join('')}</div>`).join('')}`;
   document.body.append(box);
   document.body.classList.add('kit-printing');
-  const clear = () => { box.remove(); if (!document.getElementById('kit-print')) document.body.classList.remove('kit-printing'); };
-  window.addEventListener('hashchange', clear, { once: true }); // not afterprint: iPhones send that before the page is drawn
+  window.addEventListener('hashchange', clearLabels, { once: true }); // not afterprint: iPhones send that before the page is drawn
   window.print();
 }

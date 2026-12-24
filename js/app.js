@@ -3599,7 +3599,7 @@ async function route(opts = {}) {
     if (parts[0] === 'kit' && cloud.enabled) {
       $app.innerHTML = '<section></section>';
       return await viewKit($app.firstElementChild, parts.slice(1), { client: cloud.client, isSupervisor: isSupervisor(), toast, ask, setHeader,
-        me: { email: cloud.user.email, name: cloud.member?.name || '' }, syncSoon: sync.syncSoon });
+        me: { email: cloud.user.email, name: cloud.member?.name || '' }, syncSoon: sync.syncSoon, go: (to) => { location.hash = to; } });
     }
     if (!parts.length) return await viewProjects();
     if (parts[0] === 'project') return await viewProjectEdit(parts[1] || 'new');

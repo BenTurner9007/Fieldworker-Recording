@@ -13,6 +13,8 @@
   <link rel="stylesheet" href="css/webgis.css">
   <link rel="stylesheet" href="css/matrix.css">
   <link rel="stylesheet" href="css/timeline.css">
+  <link rel="stylesheet" href="css/kit.css">
+  <link rel="stylesheet" href="css/kit-web.css">
   <script src="config.js"></script>
   <script src="js/vendor/supabase.js"></script>
   <script src="js/vendor/leaflet/leaflet.js"></script>
@@ -32,6 +34,7 @@
     <button id="matrix-btn" class="btn" hidden title="The site's Harris matrix, grouped by intervention, with spot dates">Matrix…</button>
     <button id="research-btn" class="btn" hidden title="Search contexts and finds across every project">⌕ Research…</button>
     <button id="reading-btn" class="btn" hidden title="Project reading: PDFs for the team to download to their phones">Reading…</button>
+    <button id="kit-btn" class="btn" hidden title="Kit tracker: where the company's kit is, damage and calibration">Kit…</button>
     <button id="progress-btn" class="btn" hidden>Progress…</button>
     <button id="story-btn" class="btn" hidden title="Make a public web page about the site from the diary: text, photos and a map that moves as you scroll">Story…</button>
     <button id="archive-btn" class="btn" hidden title="Download the project archive: registers, context sheets, Harris matrices, map layers and photos">⬇ Archive…</button>
@@ -78,6 +81,7 @@
   <dialog id="dlg" class="dlg"></dialog>
   <dialog id="col-dlg" class="dlg col-dlg" aria-label="Your colours"></dialog>
   <dialog id="mx-dlg" class="dlg mx-dlg" aria-label="Harris matrix"></dialog>
+  <dialog id="kit-dlg" class="dlg kit-dlg" aria-label="Kit tracker"></dialog>
   <dialog id="rq-dlg" class="dlg rq-dlg" aria-label="Search across projects"></dialog>
 </body>
 </html>

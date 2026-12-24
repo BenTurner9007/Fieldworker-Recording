@@ -164,6 +164,9 @@ main { --side: 290px; --panel: 420px; flex: 1; display: grid; grid-template-colu
 @media (max-width: 1440px) {
   .top .btn .lbl { display: none; }   /* icons only; the full name is in each button's tooltip */
   .proj select { max-width: 14rem; }
+  .top { column-gap: 0.4rem; padding-inline: 0.7rem; }
+  .top .btn { padding-inline: 0.6rem; }
+  .proj > span { display: none; }
 }
 @media (max-width: 1100px) {
   main { --side: 240px; --panel: 360px; }

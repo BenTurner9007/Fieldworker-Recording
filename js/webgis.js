@@ -24,6 +24,7 @@ import { termsFieldHTML, termsOf } from './terms.js';
 import { depositPack, archiveTypes } from './archive.js';
 import { download, registerCSV, registerRows, staffRows } from './export.js';
 import { makePDF } from './pdf.js';
+import { openKit, kitOut } from './kit-web.js';
 import { numericSort } from './db.js';
 import { openResearch } from './research-ui.js';
 import { openColours } from './colours-ui.js';
@@ -160,6 +161,7 @@ async function start() {
     if (await okToLeave()) readingDialog({ sb: S.sb, dlg: $('dlg'), project: S.project, canEdit: isSupervisor(), ask, toast, busy });
   };
   $('matrix-btn').onclick = () => matrixDialog();
+  $('kit-btn').onclick = () => kitDialog();
   $('research-btn').onclick = () => openResearch({ sb: S.sb, toast, openRecordIn });
   $('colours-btn').onclick = openColours;
   // Colours chosen here go on the account too, so the phone app picks them up (as js/sync.js does)
@@ -284,6 +286,7 @@ async function openProject(id, { refresh = false } = {}) {
   $('clients-btn').hidden = !(S.me.team && isSupervisor());
   $('archive-btn').hidden = !S.me.team || S.client;
   $('story-btn').hidden = !(S.me.team && isSupervisor()) || S.client; // what gets published is the PM's decision
+  $('kit-btn').hidden = !S.me.team || S.client; // the company's kit: never clients
   $('reading-btn').hidden = !S.me.team || S.client; // WSI, RAMS…: team only
   $('progress-btn').hidden = !S.me.team || S.client; // project management: team only, never clients
   $('research-btn').hidden = !S.me.team || S.client; // team only: never clients, nor the client view
@@ -568,7 +571,7 @@ function setupTimeline() {
 
 // ---------- keys: Esc closes, ↑ ↓ step through the records list ----------
 function onKey(e) {
-  if ($('dlg').open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
   if (e.key === 'Escape') {
     if (S.measuring) { stopMeasure(); return; }
@@ -601,6 +604,7 @@ function setupHeader() {
   set('progress-btn', '<span class="ico" aria-hidden="true">▤</span>', 'Progress…');
   set('reading-btn', '<span class="ico" aria-hidden="true">▯</span>', 'Reading…');
   $('clients-btn').title = 'Clients who can see this project';
+  set('kit-btn', icon('box'), 'Kit…');
   set('clients-btn', icon('users'), 'Clients…');
   set('refresh-btn', '<span class="ico" aria-hidden="true">↻</span>', 'Refresh');
   set('matrix-btn', '<span class="ico" aria-hidden="true">⋮⋮</span>', 'Matrix…');
@@ -1100,7 +1104,7 @@ async function showSummary() {
       ${progress}
       ${S.records.some((x) => x.type === 'borehole' && !x.deleted) || (bh.transectsIn({ layers: S.layers }).length && !S.records.some((x) => x.type === 'testpit' && !x.deleted)) ? '<p class="row wrap"><button class="btn" id="dm-all">Borehole deposit models</button><button class="btn" id="dm-3d">3D model</button></p>' : ''}
       ${S.records.some((x) => x.type === 'testpit' && !x.deleted) ? '<p class="row wrap"><button class="btn" id="tp-dm">Test pit sections</button><button class="btn" id="tp-fence">Test pit fence diagram</button></p>' : ''}
-      ${S.me.team && !S.client ? '<p class="row wrap"><button class="btn" id="pg-open">▤ Project progress…</button></p>' : ''}
+      ${S.me.team && !S.client ? '<p class="row wrap"><button class="btn" id="pg-open">▤ Project progress…</button> <button class="btn" id="kit-here" hidden></button></p>' : ''}
       <h3>Records</h3>
       ${recCounts.length ? countList(recCounts) : '<p class="muted">Nothing recorded yet.</p>'}
       <p class="muted small">${S.client
@@ -1119,6 +1123,13 @@ async function showSummary() {
   if ($('tp-dm')) $('tp-dm').onclick = () => depositDialog(null, 'section', true);
   if ($('tp-fence')) $('tp-fence').onclick = () => depositDialog(null, 'fence', true);
   if ($('pg-open')) $('pg-open').onclick = () => progressDialog();
+  if ($('kit-here')) kitOut(S.sb, p.id).then((n) => { // signed out to this project, if anything is
+    const b = $('kit-here');
+    if (!b || !n || S.project !== p) return;
+    b.hidden = false;
+    b.textContent = `Kit on this project (${n})…`;
+    b.onclick = () => kitDialog(`#/kit/site/${p.id}`);
+  });
 }
 
 /** Save a transect drawn in the deposit model (team only): straight to gis.borehole_transects, then the map follows. */
@@ -2113,6 +2124,10 @@ async function archiveDialog() {
   };
   dlg.showModal();
 }
+
+// ---------- kit tracker (team) ----------
+const kitDialog = (to = '#/kit') => openKit({ sb: S.sb, dlg: $('kit-dlg'), ask, isSupervisor: isSupervisor(), to,
+  me: { email: S.me.email, name: S.me.name }, projects: () => S.projects });
 
 // ---------- project progress (team only; on the web map, not the phone app) ----------
 // js/progress.js: excavation targets, records day by day, person-days against the budget, the
