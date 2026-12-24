@@ -1,0 +1,61 @@
+/* OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE) */
+/* "Make it work for me" (js/comfort.js): each setting is an attribute on <html>. Loaded after styles.css.
+   Sun mode uses its own colours, so the colour settings here leave it alone. */
+@font-face { font-family: "Atkinson Hyperlegible"; font-weight: 400; font-display: swap; src: url("../fonts/atkinson-hyperlegible-400.woff2") format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible"; font-weight: 600 700; font-display: swap; src: url("../fonts/atkinson-hyperlegible-700.woff2") format("woff2"); }
+@font-face { font-family: "OpenDyslexic"; font-weight: 400; font-display: swap; src: url("../fonts/opendyslexic-400.woff2") format("woff2"); }
+@font-face { font-family: "OpenDyslexic"; font-weight: 600 700; font-display: swap; src: url("../fonts/opendyslexic-700.woff2") format("woff2"); }
+
+/* Text size: everything but map and matrix labels is in rem or em */
+:root[data-size="l"] { font-size: 112.5%; }
+:root[data-size="xl"] { font-size: 125%; }
+:root[data-size="xxl"] { font-size: 140%; }
+/* Big text needs room: let labels break and buttons wrap instead of running off the side */
+:root:is([data-size], [data-font], [data-space]) .tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
+:root:is([data-size], [data-font], [data-space]) :is(.tile-l, h2, h3, label, .btn, .seg button) { overflow-wrap: anywhere; min-width: 0; }
+:root:is([data-size], [data-font], [data-space]) :is([role="tablist"], .actions) { flex-wrap: wrap; }
+:root:is([data-size], [data-font], [data-space]) .actions .btn { padding: 0 .8em; }
+/* The tab bar has a fixed width to share between six tabs */
+:root[data-size] .bottom-nav a { font-size: 12px; }
+
+:root[data-font="clear"] { --font: "Atkinson Hyperlegible", system-ui, sans-serif; }
+:root[data-font="dyslexic"] { --font: "OpenDyslexic", system-ui, sans-serif; }
+:root[data-font="dyslexic"] body { font-size: 1rem; } /* its letters are wider and taller than the standard font's */
+:root[data-font="dyslexic"] .bottom-nav a { font-size: 10px; }
+.bottom-nav .ico { font-family: system-ui, sans-serif; } /* symbols, not letters */
+
+:root[data-space] :is(body, button, input, select, textarea) { letter-spacing: .035em; word-spacing: .12em; }
+:root[data-space][data-font="dyslexic"] :is(body, button, input, select, textarea) { letter-spacing: 0; word-spacing: 0; } /* it is spaced out already */
+:root[data-space] body { line-height: 1.75; }
+:root[data-space] p { margin-bottom: 1.1em; }
+:root[data-space] :is(.muted, small, .help) { line-height: 1.6; }
+:root[data-space] .grid { row-gap: 1.4rem; }
+:root[data-space] :is(svg, .bottom-nav, .plan) { letter-spacing: 0; word-spacing: 0; line-height: 1.3; }
+
+:root[data-scheme="light"]:not([data-sun]) { color-scheme: light; }
+:root[data-scheme="dark"]:not([data-sun]) { color-scheme: dark; }
+
+@media (prefers-color-scheme: light) {
+  :root[data-tint="cream"]:not([data-sun]) { --bg: #f9f2e1; --surface: #fffaee; --line: #d5c9ad; }
+  :root[data-tint="blue"]:not([data-sun]) { --bg: #eaf3fa; --surface: #f7fbff; --line: #bccddb; }
+  :root[data-tint="green"]:not([data-sun]) { --bg: #ecf5e8; --surface: #f8fcf6; --line: #c0cfb9; }
+}
+
+/* Calm mode. :where() keeps these as easy to override as the standard colours, so a person's own win. */
+:root[data-calm]:where(:not([data-sun])) { --brand: #3d5a87; --accent: #6f8bb0; --warn: #55585e; --warn-bg: color-mix(in srgb, var(--text) 7%, var(--surface)); --hl: #e6d9a0; }
+@media (prefers-color-scheme: dark) {
+  :root[data-calm]:where(:not([data-sun])) { --brand: #a9bfdd; --accent: #7f97b8; --warn: #b4b7bc; --warn-bg: color-mix(in srgb, var(--text) 7%, var(--surface)); --hl: #b5a869; }
+}
+:root[data-calm] *, :root[data-calm] ::before, :root[data-calm] ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+/* The panel itself */
+#comfort { display: grid; gap: 1.1rem; margin-bottom: .6rem; }
+#comfort .label { display: block; font-weight: 700; margin-bottom: .4rem; }
+#comfort small { display: block; margin-top: .4rem; }
+#comfort [data-set="font"][data-v="clear"] { font-family: "Atkinson Hyperlegible", system-ui, sans-serif; }
+#comfort [data-set="font"][data-v="dyslexic"] { font-family: "OpenDyslexic", system-ui, sans-serif; }
+:root:is([data-size], [data-font]) .subtabs { display: flex; flex-wrap: wrap; }
+:root:is([data-size], [data-font]) .subtabs button { flex: 1 1 auto; }

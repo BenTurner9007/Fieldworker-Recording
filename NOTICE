@@ -23,6 +23,10 @@ Third-party components (used under their own licences, which are kept with them)
 - Leaflet 1.9.4 (js/vendor/leaflet/, used by the web map webgis.html): BSD 2-Clause
   licence, Copyright (c) 2010-2023 Volodymyr Agafonkin, (c) 2010-2011 CloudMade.
   The licence is in js/vendor/leaflet/LICENSE.
+- Atkinson Hyperlegible (fonts/): SIL Open Font Licence 1.1, Copyright 2020 Braille Institute of
+  America, Inc. The licence is in fonts/atkinson-hyperlegible-LICENSE.txt.
+- OpenDyslexic (fonts/): SIL Open Font Licence 1.1, Copyright (c) 2019 Abbie Gonzalez, with Reserved
+  Font Name OpenDyslexic. The licence is in fonts/opendyslexic-LICENSE.txt.
 - Background map (js/basemap.js): map data © OpenStreetMap contributors,
   available under the Open Database Licence (ODbL 1.0):
   https://www.openstreetmap.org/copyright. Tiles are fetched at run time from

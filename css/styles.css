@@ -50,7 +50,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 1.0625rem/1.45 var(--font, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
   padding-bottom: env(safe-area-inset-bottom);
 }
 a { color: var(--brand); }
@@ -841,6 +841,19 @@ details.sect, .form fieldset.panel { scroll-margin-top: calc(118px + env(safe-ar
 .carry-on .carry-last { flex: 1 1 auto; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: .3rem; color: var(--text); text-decoration: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .carry-on .carry-last .muted { overflow: hidden; text-overflow: ellipsis; }
 
+/* Drafts: records left part-way through */
+.carry-on.drafts { border-left-color: var(--warn); }
+.draft-row { display: flex; align-items: center; gap: .7rem; width: 100%; min-height: var(--tap); color: var(--text); text-decoration: none; }
+.draft-row > span:first-child { flex: 1 1 auto; min-width: 0; }
+.draft-row small { display: block; }
+.carry-on.drafts details { width: 100%; }
+.carry-on.drafts summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--brand); }
+.carry-on.drafts details .draft-row { border-top: 1px solid var(--line); padding: .4rem 0; }
+.draft-panel { border-left: 4px solid var(--accent); }
+.draft-panel p { margin: 0 0 .6em; }
+.actions .draft-note { flex-basis: 100%; font-size: .85rem; color: var(--muted); }
+.actions .draft-note:empty { display: none; }
+
 /* Record lists: records still to finish */
 .list .todo, .list-filter .todo { color: var(--warn); font-size: .8rem; }
 .list .todo-what { flex-basis: 100%; order: 9; font-size: .8rem; color: var(--warn); line-height: 1.3; }
@@ -1035,3 +1048,10 @@ details.sect, .form fieldset.panel { scroll-margin-top: calc(118px + env(safe-ar
 button.term-name { cursor: pointer; }
 .term-name small { opacity: .75; }
 .term-notes { font-size: .8rem; }
+
+/* Project reading (js/reading.js) */
+.reading-card { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .2rem 1rem; min-height: var(--tap); color: var(--text); text-decoration: none; }
+.reading-all { width: 100%; margin-top: .6rem; }
+.reading-doc h3 { margin: 0 0 .3rem; overflow-wrap: anywhere; }
+.reading-doc p { margin: 0 0 .5rem; overflow-wrap: anywhere; }
+.reading-doc .row { margin: .6rem 0 0; }

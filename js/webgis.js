@@ -9,6 +9,7 @@
 // history, newer-edit-wins), so the phones pick the edits up at their next sync.
 // The map: Leaflet on OpenStreetMap tiles; site plan shapes come in British National
 // Grid and are converted to latitude/longitude here.
+import { glide } from './comfort.js';
 import { TYPES, RELATIONSHIPS, VOCAB, PROJECT_FIELDS, recName, checkList, niceDate, findGroup, hazardShape } from './schema.js';
 import { logChanges, labelOf, whenText } from './history.js';
 import { bngToWgs84, ATTRIBUTION, COPYRIGHT_URL } from './basemap.js';
@@ -34,6 +35,7 @@ import { drawMatrix, laneOfContext, matrixFile, redepositedHTML } from './matrix
 import { spotDates } from './dating.js';
 import { buildTimeline, openTimeline } from './timeline.js';
 import { setupEditing } from './webgis-edit.js';
+import { readingDialog } from './webgis-reading.js';
 import { buildReport, shrink } from './client-report.js';
 import { buildStory, storyScript, storyEntries, orderEntries, photosAllowed } from './story.js';
 
@@ -87,14 +89,17 @@ const mapBusy = () => S.measuring || S.edit?.busy;
 function ask(title, body, { ok = 'OK', cancel = 'Cancel', danger = false } = {}) {
   return new Promise((resolve) => {
     const dlg = $('dlg');
-    if (dlg.open) dlg.close();
-    dlg.innerHTML = `<form method="dialog" class="dlg-body ask">
+    const show = () => {
+      dlg.innerHTML = `<form method="dialog" class="dlg-body ask">
       <h2>${esc(title)}</h2>${body ? `<p>${body}</p>` : ''}
       <div class="actions"><button value="ok" class="btn ${danger ? 'danger' : 'primary'}">${esc(ok)}</button>
         <button value="no" class="btn" autofocus>${esc(cancel)}</button></div></form>`;
-    dlg.returnValue = '';
-    dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true });
-    dlg.showModal();
+      dlg.returnValue = '';
+      dlg.addEventListener('close', () => resolve(dlg.returnValue === 'ok'), { once: true });
+      dlg.showModal();
+    };
+    // Asked from an open dialog: its close event comes a moment later, and must not count as the answer
+    if (dlg.open) { dlg.addEventListener('close', show, { once: true }); dlg.close(); } else show();
   });
 }
 
@@ -150,6 +155,9 @@ async function start() {
   $('archive-btn').onclick = archiveDialog;
   $('story-btn').onclick = storyDialog;
   $('progress-btn').onclick = () => progressDialog();
+  $('reading-btn').onclick = async () => {
+    if (await okToLeave()) readingDialog({ sb: S.sb, dlg: $('dlg'), project: S.project, canEdit: isSupervisor(), ask, toast, busy });
+  };
   $('matrix-btn').onclick = () => matrixDialog();
   $('research-btn').onclick = () => openResearch({ sb: S.sb, toast, openRecordIn });
   $('colours-btn').onclick = openColours;
@@ -275,6 +283,7 @@ async function openProject(id, { refresh = false } = {}) {
   $('clients-btn').hidden = !(S.me.team && isSupervisor());
   $('archive-btn').hidden = !S.me.team || S.client;
   $('story-btn').hidden = !(S.me.team && isSupervisor()) || S.client; // what gets published is the PM's decision
+  $('reading-btn').hidden = !S.me.team || S.client; // WSI, RAMS…: team only
   $('progress-btn').hidden = !S.me.team || S.client; // project management: team only, never clients
   $('research-btn').hidden = !S.me.team || S.client; // team only: never clients, nor the client view
   if (S.editBtn) S.editBtn.hidden = !canEdit();
@@ -589,6 +598,7 @@ function setupHeader() {
   set('story-btn', '<span class="ico" aria-hidden="true">★</span>', 'Story…');
   $('progress-btn').title = 'Project progress: excavation targets, budget, backlog, finds & samples, archive checklist';
   set('progress-btn', '<span class="ico" aria-hidden="true">▤</span>', 'Progress…');
+  set('reading-btn', '<span class="ico" aria-hidden="true">▯</span>', 'Reading…');
   $('clients-btn').title = 'Clients who can see this project';
   set('clients-btn', icon('users'), 'Clients…');
   set('refresh-btn', '<span class="ico" aria-hidden="true">↻</span>', 'Refresh');
@@ -2242,7 +2252,7 @@ async function progressDialog(jump = null) {
         links: { project: '#pg-settings', list: (t) => `#reg:${t}`, backlog: '#pg-backlog', pipeline: '#pg-pipeline' },
       })))}
     </div>`;
-  const go = (id) => { const d = $(id); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
+  const go = (id) => { const d = $(id); if (d) { d.open = true; d.scrollIntoView({ behavior: glide(), block: 'start' }); } };
   dlg.onclick = (e) => {
     const a = e.target.closest('a[href]');
     if (!a) return;

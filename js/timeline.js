@@ -8,6 +8,7 @@
 // number of (a slot's intervention, a label's context). Nothing is shown before its day. Anything with no
 // date waits until the day it was last edited, or the last day, and the player says how many there are.
 
+import { still } from './comfort.js';
 import { OWN_COLUMN, recordNo } from './shape-fields.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -188,7 +189,7 @@ export function openTimeline(o) {
   o.wrap.classList.add('tl-on');
   drawBars();
   show(0);
-  setPlay(steps.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  setPlay(steps.length > 1 && !still());
   play.focus({ preventScroll: true });
 
   return {

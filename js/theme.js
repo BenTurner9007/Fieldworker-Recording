@@ -164,6 +164,7 @@ export function apply(choice = load()) {
     document.head.append(el);
   }
   el.textContent = WEBMAP ? webmapCSS(choice) : themeCSS(choice);
+  window.dispatchEvent(new Event('fw:theme-applied')); // light or dark may have been chosen by hand (js/comfort.js)
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', headColour());
 }
 

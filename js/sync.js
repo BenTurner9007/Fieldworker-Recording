@@ -9,7 +9,9 @@
 //   - If two people edit the same record, the most recent edit wins.
 //   - Photos upload to private storage; other phones download them only when
 //     someone opens that record (saves mobile data).
+import { drafts } from './drafts.js';
 import { db, session } from './db.js';
+import { pullReading, TABLE as READING } from './reading.js';
 
 const CFG = window.FIELDWORKER_CONFIG || {};
 const BUCKET = 'fieldwork-photos';
@@ -129,6 +131,7 @@ export async function signOut() {
   await cloud.client.auth.signOut({ scope: 'local' }).catch(() => {});
   setUser(null);
   await db.wipe();
+  await drafts.wipe().catch(() => {});
   const drop = [];
   try {
     for (let i = 0; i < localStorage.length; i++) {
@@ -245,7 +248,9 @@ async function doSync() {
   setStatus('syncing');
   try {
     await push();
-    const changed = await pull();
+    let changed = await pull();
+    // The project reading list (older databases won't have the table yet: carry on without)
+    if (await pullReading(cloud.client).catch((err) => console.warn('Reading list:', err.message))) changed++;
     await flushGisPending().catch(() => {});
     for (const p of await db.projects()) await refreshSiteLayers(p).catch(() => {});
     setStatus('ok');
@@ -511,7 +516,7 @@ function startAutoSync() {
   document.addEventListener('visibilitychange', onVisible);
   // Live updates: when someone else saves, pull it straight away.
   channel = cloud.client.channel('fieldwork');
-  for (const t of Object.values(TABLE)) {
+  for (const t of [...Object.values(TABLE), READING]) {
     channel.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => syncSoon(800));
   }
   channel.subscribe();

@@ -467,6 +467,16 @@ button.term-name { cursor: pointer; }
 .dlg .st-opts label { display: flex; align-items: center; gap: .4rem; font-weight: 400; }
 .dlg .st-opts input { width: auto; }
 
+/* Project reading (js/webgis-reading.js) */
+.rd-list { list-style: none; margin: .3rem 0 1rem; padding: 0; }
+.rd-list li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .55rem 0; border-top: 1px solid var(--line); }
+.rd-what { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.rd-what > * { display: block; text-align: left; }
+.rd-btns { display: flex; gap: .3rem; }
+.rd-edit { flex: 1; }
+.dlg #rd-add select, .rd-edit select { width: 100%; padding: 0.35rem 0.45rem; border: 1px solid #c4cbd0; border-radius: 6px; background: #fff; }
+#rd-add .actions { margin-top: .8rem; }
+
 /* Harris matrix (css/matrix.css draws it, with the phone app's colour names) */
 .mx-dlg { --text: var(--ink); --surface: var(--card); --brand: #1f56c4; --warn: #8a5a00; --warn-bg: #fff4dc; width: 96vw; height: 94vh; max-width: none; max-height: none; overflow: hidden; }
 .mx-dlg[open] { display: flex; flex-direction: column; }
