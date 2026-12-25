@@ -1,7 +1,7 @@
 // OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 // The modelled dates panel, above the Harris matrix in the app and on the web map.
 // The sums: js/chronology.js. Styles: css/matrix.css.
-import { gatherEvidence, modelDates, dateText, rounded } from './chronology.js';
+import { gatherEvidence, modelDates, dateText, oneYear, rounded } from './chronology.js';
 import { csvCell } from './export.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -9,12 +9,35 @@ const BASIS = { own: 'Its own finds or samples', between: 'Only from the context
 const evidenceText = (d) => (d.evidence || []).map((e) => `${e.label}: ${e.items.map((x) => x.name).join(', ')}${e.kind === 'field' ? '' : ' (specialist)'}${e.use && e.use !== 'same' ? `, ${e.use} than the deposit` : ''}`).join('; ');
 const axisYear = (y) => (y < 0 ? `${-y} BC` : `AD ${y || 1}`);
 
+/** What the database keeps for each context with a date: { no, likely, outer, from, to, basis } */
+export function savedRows(model) {
+  return [...model.deposits.values()].filter((d) => d.basis !== 'none').flatMap((d) => {
+    const l = d.likely ? rounded(d.likely) : null, one = d.year == null ? null : oneYear(d);
+    return d.nums.map((no) => ({ no, likely: dateText(d), outer: d.range ? dateText(d, 'range') : '', basis: BASIS[d.basis],
+      from: l ? l[0] : d.basis === 'after' ? one : null, to: l ? l[1] : d.basis === 'before' ? one : null }));
+  });
+}
+
 /**
  * Put the panel in $el. link(number): HTML that opens a context. onModel(model or null): redraw the matrix.
  * save(name, text): download a file.
+ * store (web map only): the dates QGIS and the printed sheets show (supabase/modelled-dates.sql).
+ *   run: the saved run or null   canSave   fresh(): { key, matrix, contexts, finds, samples } straight from the database
+ *   put(key, run, dates) → the new run   clear()
  */
-export function chronologyPanel($el, { matrix, contexts, finds, samples, link, onModel, save }) {
-  const all = gatherEvidence(contexts, finds, samples, 'all'), field = gatherEvidence(contexts, finds, samples, 'field');
+export function chronologyPanel($el, { matrix, contexts, finds, samples, link, onModel, save, store = null }) {
+  let all, field;
+  const gather = () => { all = gatherEvidence(contexts, finds, samples, 'all'); field = gatherEvidence(contexts, finds, samples, 'field'); };
+  gather();
+  // What the sheets show now, and the buttons to change it
+  const sheets = (model) => {
+    if (!store || (!store.run && !(store.canSave && model))) return '';
+    const r = store.run, day = r && new Date(r.made_at).toLocaleDateString('en-GB');
+    return `<div class="chr-sheets${r?.stale ? ' stale' : ''}"><p><strong>QGIS and printed sheets:</strong> ${!r ? 'showing spot dates.'
+        : `showing modelled dates from ${esc(day)} (${r.specialist ? 'with specialist dates' : 'field dates only'}).${r.stale ? ' <strong>⚠ Out of date: records have changed since.</strong>' : ''}`}</p>
+      ${store.canSave ? `<div class="chr-opts">${model ? `<button type="button" class="btn small" data-chr="put">${r ? 'Update them with these dates' : 'Show these dates on them'}</button>` : ''}
+        ${r ? '<button type="button" class="btn small" data-chr="clear">Go back to spot dates on them</button>' : ''}</div>` : ''}<p data-chr="said" role="status"></p></div>`;
+  };
   if (matrix.cycles.length || (!all.list.length && !field.list.length && !all.problems.length)) { $el.innerHTML = ''; return; }
   let run = 0, mode = 'all', unsure = true, current = null;
   const problems = () => {
@@ -24,7 +47,8 @@ export function chronologyPanel($el, { matrix, contexts, finds, samples, link, o
   const start = () => {
     run += 1;
     $el.innerHTML = `<div class="row wrap"><button type="button" class="btn small" data-chr="go">Work out dates (Bayesian)</button>
-      <span class="muted small">Combines the matrix with ${all.specialist ? 'spot dates and specialist dates' : 'the spot dates'} to give each context a date range.</span></div>`;
+      <span class="muted small">Combines the matrix with ${all.specialist ? 'spot dates and specialist dates' : 'the spot dates'} to give each context a date range.</span></div>${sheets(null)}`;
+    current = null;
     onModel(null);
   };
   const work = async () => {
@@ -41,6 +65,7 @@ export function chronologyPanel($el, { matrix, contexts, finds, samples, link, o
   };
 
   const draw = (model, set, error) => {
+    current = model;
     const opts = `<div class="chr-opts">
         ${all.specialist ? `<label class="mx-toggle"><input type="checkbox" data-chr="spec"${mode === 'all' ? ' checked' : ''}> Use specialist dates (${all.specialist})</label>` : ''}
         ${matrix.uncertain.length ? `<label class="mx-toggle"><input type="checkbox" data-chr="unsure"${unsure ? ' checked' : ''}> Use probable and possible relationships</label>` : ''}
@@ -69,6 +94,7 @@ export function chronologyPanel($el, { matrix, contexts, finds, samples, link, o
     const table = (list) => `<div class="chr-table-wrap"><table class="chr-table"><thead><tr><th>Context</th><th>Likely date (68%)</th><th>Outer range (95%)</th><th class="chr-bar"><div class="chr-axis">${axis}</div></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`;
     $el.innerHTML = `<div class="panel"><h3>Modelled dates (${mode === 'all' && all.specialist ? 'with specialist dates' : 'field spot dates only'})</h3>
       ${opts}
+      ${sheets(model)}
       ${model.settled ? '' : '<p class="warn-text">⚠ The model didn’t settle, so treat these dates with extra care. Contradictions in the finds or relationships are the usual cause.</p>'}
       ${problems()}
       ${model.odd.length ? `<details open><summary><strong>⚠ Finds that don’t fit the sequence (${model.odd.length})</strong></summary><ul>${model.odd.map((o) => `<li>${link(o.number)} ${esc(o.label)} (${esc(o.name)}): ${o.kind === 'residual' ? 'probably older than its context (residual)' : 'probably later than its context (intrusive), or a relationship is wrong'}</li>`).join('')}</ul></details>` : ''}
@@ -80,7 +106,6 @@ export function chronologyPanel($el, { matrix, contexts, finds, samples, link, o
       ${oneSided.length ? `<details><summary>Only “before” or “after” a date (${oneSided.length})</summary><p>${oneSided.map((d) => `${nums(d)} ${esc(dateText(d))}`).join(' · ')}</p></details>` : ''}
       ${none.length ? `<p class="muted small">No date possible yet (no dated context above or below): ${none.map(nums).join(' ')}</p>` : ''}
       <p class="muted small">A guide while you dig and assess. For a published chronology, have a specialist run and report the model (for example in OxCal). Radiocarbon dates use the IntCal20 curve.</p></div>`;
-    current = model;
   };
 
   const csv = (model) => {
@@ -96,10 +121,47 @@ export function chronologyPanel($el, { matrix, contexts, finds, samples, link, o
     return out.map((r) => r.map(csvCell).join(',')).join('\r\n');
   };
 
+  // Save for QGIS and the sheets: worked out again from what is in the database now, so nothing stale is kept
+  const put = async () => {
+    const mine = ++run;
+    for (const b of $el.querySelectorAll('button, input')) b.disabled = true;
+    const say = (t) => { const s = $el.querySelector('[data-chr="said"]'); if (s) s.textContent = t; };
+    say('Saving…');
+    try {
+      const now = await store.fresh();
+      if (now.matrix.cycles.length) throw new Error('the relationships loop, so put those right first');
+      const set = gatherEvidence(now.contexts, now.finds, now.samples, mode);
+      const model = await modelDates(now.matrix, now.contexts, set.list, { unsure, onProgress: (p) => say(`Saving… ${Math.round(p * 100)}%`) });
+      if (!model) throw new Error('there is nothing to date from');
+      store.run = await store.put(now.key, { specialist: mode === 'all' && set.specialist > 0, unsure, settled: model.settled }, savedRows(model));
+      if (mine !== run || !$el.isConnected) return;
+      ({ matrix, contexts, finds, samples } = now);
+      gather();
+      draw(model, set, '');
+      onModel(model);
+      say('✓ Saved. In QGIS, refresh the map to see them.');
+    } catch (e) {
+      if (mine !== run || !$el.isConnected) return;
+      for (const b of $el.querySelectorAll('button, input')) b.disabled = false;
+      say(`Not saved: ${e.message || e}`);
+    }
+  };
+  const clear = async (b) => {
+    b.disabled = true;
+    try {
+      await store.clear();
+      store.run = null;
+      const was = current;
+      if (was) { draw(was, mode === 'all' ? all : field, ''); } else start();
+    } catch (e) { b.disabled = false; $el.querySelector('[data-chr="said"]').textContent = `Not changed: ${e.message || e}`; }
+  };
+
   $el.onclick = (e) => {
     const b = e.target.closest('button[data-chr]');
     if (!b) return;
     if (b.dataset.chr === 'go') work();
+    if (b.dataset.chr === 'put') put();
+    if (b.dataset.chr === 'clear') clear(b);
     if (b.dataset.chr === 'off') start();
     if (b.dataset.chr === 'csv') save(`modelled_dates_${mode === 'all' && all.specialist ? 'specialist' : 'field'}.csv`, '\ufeff' + csv(current));
   };

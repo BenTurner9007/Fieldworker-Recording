@@ -82,6 +82,14 @@ dateable find from that context (**Period** on small finds and bulk finds). A wa
 finds that are likely to be redeposited: older than finds from an earlier context anywhere on the
 site, or than others from the same context.
 
+**Modelled dates:** once a supervisor has pressed **Show these dates on them** (web map → **Matrix…** →
+**Work out dates (Bayesian)**), the likely dates take the place of spot dates here, with a note of when they
+were worked out and whether they are out of date. The sheet also has a *Modelled date* box beside *Dating
+evidence*: a project that already has the layout needs the template loading again to get the box.
+In your own styles and labels, use `context_modelled_date`, or `context_modelled_from` and
+`context_modelled_to` (years, BC negative), on the `*_linked` layers. If the new columns don't show in a
+project, close and reopen it.
+
 **The whole site's matrix in a layout:** on the web map, open **Matrix…** and save **⬇ Picture (SVG)**,
 then add it to the layout with *Add Item → Add Picture*. It is a snapshot, so save it again after changes.
 

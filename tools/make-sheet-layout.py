@@ -63,6 +63,7 @@ FIELDS = ('fid:integer,site_code:string,context_no:string,context_recorded:boole
           'context_width:double,context_depth:double,context_level_top:double,context_excavation_method:string,'
           'context_relationships:string,context_description:string,context_interpretation:string,context_confidence:string,'
           'context_confidence_basis:string,context_reflection:string,context_dating_evidence:string,'
+          'context_modelled_date:string,context_modelled_range:string,context_modelled_status:string,'
           'context_interpretation_history:string,context_small_finds:string,context_bulk_finds:string,context_samples:string,'
           'context_notes:string,context_recorder:string,context_record_date:date,context_updated_by:string,'
           'context_updated_at:datetime,context_matrix_svg:string')
@@ -294,7 +295,8 @@ y += 11
 cell(0, y, 3, 11, 'Why? (the evidence)', 'confidence_basis')
 cell(3, y, 3, 11, 'What would change it?', 'reflection')
 y += 11
-cell(0, y, 6, 7, 'Dating evidence', 'dating_evidence')
+cell(0, y, 4, 7, 'Dating evidence', 'dating_evidence')
+cell(4, y, 2, 7, "[% 'MODELLED DATE (68%)' || if(\"context_modelled_status\" LIKE '%OUT OF DATE%', ': OUT OF DATE', '') %]", 'modelled_date', name='Modelled date')
 y += 7
 cell(0, y, 6, 7, 'Earlier interpretations', 'interpretation_history', lines=True)
 y += 7
@@ -429,7 +431,8 @@ if test_dir:
              context_description='Single fill of pit [1003]. Homogeneous with a sharp lower boundary.',
              context_interpretation='Backfill of pit', context_confidence='Probable', context_small_finds='SF12 Copper alloy',
              context_bulk_finds='Pottery ×3; Animal bone ×5', context_interpretation_history='Natural silting (3/12/2026)',
-             context_recorder='BT', context_record_date=QDate(2026, 12, 3), context_updated_by='BT',
+             context_recorder='BT', context_record_date=QDate(2026, 12, 3), context_updated_by='BT', context_modelled_date='AD 270–340',
+             context_dating_evidence='Roman greyware and a coin of Tetricus', context_modelled_status='OUT OF DATE',
              context_updated_at=QDateTime(QDate(2026, 12, 3), QTime(14, 20))),
         dict(site_code='ABC24', context_no='1020', context_type='Skeleton', context_body_position='Supine extended',
              context_head_at='W', context_arms='both by sides', context_legs='extended',

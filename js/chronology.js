@@ -344,12 +344,15 @@ export async function modelDates(matrix, contexts, evidence, { unsure = true, on
   return { deposits, odd, settled, dated: N, low, high: NOW };
 }
 
+/** The year of an "after" or "before" date, rounded to the safe side */
+export const oneYear = (d) => (d.basis === 'after' ? Math.floor(d.year / 10) * 10 : Math.min(NOW, Math.ceil(d.year / 10) * 10)) || 1;
+
 /** A deposit's date in words, short enough for its box on the matrix */
 export function dateText(d, which = 'likely') {
   if (!d || d.basis === 'none') return '';
   if (d.basis === 'after' || d.basis === 'before') {
-    const y = d.basis === 'after' ? Math.floor(d.year / 10) * 10 : Math.min(NOW, Math.ceil(d.year / 10) * 10);
-    return `${d.basis} ${rangeText([y || 1, y || 1])}`;
+    const y = oneYear(d);
+    return `${d.basis} ${rangeText([y, y])}`;
   }
   return rangeText(rounded(d[which]));
 }

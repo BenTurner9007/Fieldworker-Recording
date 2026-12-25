@@ -2005,7 +2005,7 @@ async function matrixDialog(current = '') {
   const link = (n) => (byNo.has(n) ? `<button class="link" data-open="${esc(byNo.get(n).id)}">${esc(n)}</button>` : esc(n));
   const laneOf = laneOfContext(contexts), { cycles, conflicts, missing, isolated, levels } = matrix;
   const canGroup = levels.some((row) => row.some((n) => (matrix.groups.get(n) || []).some(laneOf)));
-  const project = S.client ? S.project : await fullProject().catch(() => S.project); // boxes moved on a phone
+  const [project, run] = S.client ? [S.project, null] : await Promise.all([fullProject().catch(() => S.project), modelRun()]); // boxes moved on a phone; saved dates
   const loops = cycles.length + conflicts.length;
   const checks = S.client ? '' : `
       ${loops ? `<div class="mx-note"><strong>Stratigraphic loops (${loops})</strong><ul>${cycles.map((c) => `<li>${c.map(link).join(' → ')}</li>`).join('')}${conflicts.map((x) => `<li>${link(x.from)} is the same as ${link(x.to)}, but also ${esc((RELATIONSHIPS[x.rel] || x.rel).toLowerCase())} it</li>`).join('')}</ul></div>` : ''}
@@ -2029,6 +2029,8 @@ async function matrixDialog(current = '') {
     </div>`;
   if (!dlg.open) dlg.showModal();
   let model = null;
+  // The dates QGIS and the printed sheets show (supabase/modelled-dates.sql)
+  const store = S.client ? null : { run, canSave: isSupervisor(), fresh: freshDating, put: putModel, clear: clearModel };
   const draw = () => {
     const grouped = !!$('mxw-group')?.checked;
     const svg = drawMatrix($('mxw'), { matrix, dating, contexts, interventions, grouped, current, model,
@@ -2040,7 +2042,7 @@ async function matrixDialog(current = '') {
     draw();
     if ($('mxw-group')) $('mxw-group').onchange = () => { localStorage.setItem('webgis:mxgroup', $('mxw-group').checked ? 'on' : 'off'); draw(); };
     $('mxw-fit').onchange = draw;
-    if (!S.client) chronologyPanel($('mxw-model'), { matrix, contexts, finds: of('find', 'bulk'), samples: of('sample'), link, onModel: (m) => { model = m; draw(); },
+    if (!S.client) chronologyPanel($('mxw-model'), { store, matrix, contexts, finds: of('find', 'bulk'), samples: of('sample'), link, onModel: (m) => { model = m; draw(); },
       save: (name, text) => download(`${safeName(S.project.siteCode)}_${name}`, new Blob([text], { type: 'text/csv' })) });
     $('mxw-save').onclick = () => download(`${safeName(S.project.siteCode)}_harris_matrix${model ? '_modelled_dates' : ''}.svg`, new Blob([matrixFile($('mxw').querySelector('svg'))], { type: 'image/svg+xml' }));
   }
@@ -2053,6 +2055,29 @@ async function matrixDialog(current = '') {
     openRecord(b.dataset.open);
   };
 }
+
+const rpc = async (name, args) => {
+  const { data, error } = await S.sb.rpc(name, args);
+  if (error) throw error;
+  return data;
+};
+async function modelRun() {
+  const { data } = await S.sb.from('fw_model_runs').select('made_at,specialist,settled,stale').eq('project_id', S.project.id).maybeSingle();
+  return data || null;
+}
+/** Everything the dates rest on, as it is in the database now. The key says if any of it changes before they are saved. */
+async function freshDating() {
+  const pid = S.project.id, key = await rpc('fw_dating_key', { p_project: pid });
+  const rows = (await allRows(() => S.sb.from('fw_records').select('id,type,number,data,updated_at,easting,northing').eq('project_id', pid)
+    .in('type', ['context', 'find', 'bulk', 'sample']).eq('deleted', false).order('id'))).map(fromRow);
+  const of = (...t) => rows.filter((r) => t.includes(r.type)), contexts = of('context');
+  return { key, matrix: checkMatrix(contexts), contexts, finds: of('find', 'bulk'), samples: of('sample') };
+}
+async function putModel(key, run, dates) {
+  await rpc('fw_save_modelled_dates', { p_project: S.project.id, p_key: key, p_run: run, p_dates: dates });
+  return modelRun();
+}
+const clearModel = () => rpc('fw_clear_modelled_dates', { p_project: S.project.id });
 
 async function fullProject() {
   const { data } = await S.sb.from('fw_projects').select('id,name,site_code,data').eq('id', S.project.id).maybeSingle();

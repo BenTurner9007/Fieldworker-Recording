@@ -8,7 +8,8 @@
 --   gis.fw_matrix_svg(contexts, info)   a Harris matrix as SVG, laid out with the
 --        same rules as the app's matrix (js/matrix.js). info adds the intervention's
 --        frame and title, and the spot dates
---   gis.fw_matrix_info(project)         those dates (as js/dating.js works them out),
+--   gis.fw_matrix_info(project)         those dates (as js/dating.js works them out, or the saved
+--        modelled dates in their place: modelled-dates.sql),
 --        the context types and the intervention names of one site
 --   gis.fw_matrix_for(svg, context_no)  that matrix with one context's box in black,
 --        as a 'base64:' picture source: the context_matrix_svg column of gis.context_sheets
@@ -94,6 +95,10 @@ begin
          || gis.fw_sheet_cell('Confidence', gis.fw_sheet_ticks(array['Certain','Probable','Possible'], coalesce(c ->> 'confidence', '')), 2, true) || '</tr>'
          || '<tr>' || gis.fw_sheet_cell('Why? (the evidence)', c ->> 'confidence_basis', 3) || gis.fw_sheet_cell('What would change it?', c ->> 'reflection', 3) || '</tr>'
          || '<tr>' || gis.fw_sheet_cell('Dating evidence', c ->> 'dating_evidence', 6) || '</tr>';
+  if coalesce(c ->> 'modelled_date', '') <> '' then -- the Bayesian dates, once saved (modelled-dates.sql)
+    t := t || '<tr>' || gis.fw_sheet_cell('Modelled date (68%)', c ->> 'modelled_date', 2) || gis.fw_sheet_cell('Outer range (95%)', c ->> 'modelled_range', 2)
+           || gis.fw_sheet_cell('Model', concat_ws('. ', c ->> 'modelled_basis', c ->> 'modelled_status'), 2) || '</tr>';
+  end if;
   if coalesce(c ->> 'interpretation_history', '') <> '' then
     t := t || '<tr>' || gis.fw_sheet_cell('Earlier interpretations', gis.fw_sheet_lines(c ->> 'interpretation_history'), 6, true) || '</tr>';
   end if;
@@ -307,7 +312,9 @@ begin
         -- under the numbers: the spot date (latest find period), and the periods that look redeposited
         select array_agg(l order by o) into olds from (select l, min(po * 100 + lo) as o from unnest(parts) with ordinality p(p, po), jsonb_array_elements_text(info -> 'old' -> p) with ordinality l(l, lo) group by l) q;
         select l ->> 0 into spot from unnest(parts) p, jsonb_array_elements(info -> 'dates' -> p) l order by (l ->> 1)::int desc, (l ->> 2)::int limit 1;
-        if spot = any(olds) then spot := null; end if;
+        if info ? 'model' then -- saved modelled dates take the spot date's place
+          select min(info -> 'model' ->> p) into spot from unnest(parts) p;
+        elsif spot = any(olds) then spot := null; end if;
         oldt := olds[1] || case when array_length(olds, 1) > 1 then ' +' || (array_length(olds, 1) - 1) else '' end;
         datew := coalesce(length(spot) * 6.2, 0) + coalesce(length(oldt) * 6.2 + 14, 0) + case when spot is not null and oldt is not null then 7 else 0 end;
         if datew > 0 then bhs := 41; end if;
@@ -435,6 +442,12 @@ begin
     chh := chh + 20; cw := greatest(cw, 190);
   end if;
 
+  -- Whose dates these are, when they aren't spot dates
+  if coalesce(info ->> 'model_note', '') <> '' then
+    svg := svg || '<text x="' || m || '" y="' || round(chh + 12, 1) || '" font-family="Arial, Helvetica, sans-serif" font-size="10.5" fill="#555">' || gis.fw_h(info ->> 'model_note') || '</text>';
+    chh := chh + 20; cw := greatest(cw, length(info ->> 'model_note') * 5.6 + m * 2);
+  end if;
+
   -- A small matrix is not blown up to fill the box: at least 420 × 260, centred
   ox := greatest(0, (420 - cw) / 2); oy := greatest(0, (260 - chh) / 2);
   cw := greatest(cw, 420); chh := greatest(chh, 260);
@@ -471,7 +484,7 @@ $fn$;
 -- date nothing above them, and nothing is marked while the site's relationships loop.
 create or replace function gis.fw_matrix_info(p_project text) returns jsonb
 language plpgsql stable security definer set search_path = pg_catalog, public, gis, extensions as $fn$
-declare dates jsonb; olds jsonb := '{}'; rep jsonb; ea text[]; eb text[]; ra text[]; rb text[]; n int;
+declare dates jsonb; model jsonb := '{}'; olds jsonb := '{}'; rep jsonb; ea text[]; eb text[]; ra text[]; rb text[]; n int;
 begin
   with ctx as (select number::text as no, gis.fw_bare(number::text) as b from public.fw_records where project_id = p_project and type = 'context' and not deleted),
   f as (select distinct c.no, coalesce(nullif(v.synonym_of, ''), v.term) as label, v.start_year as s, v.end_year as e
@@ -520,7 +533,15 @@ begin
     end if;
   end if;
 
-  return jsonb_build_object('dates', coalesce(dates, '{}'::jsonb), 'old', olds,
+  -- Modelled dates, if a supervisor has saved them (modelled-dates.sql)
+  if to_regclass('public.fw_model_runs') is not null then
+    select jsonb_build_object('model', coalesce((select jsonb_object_agg(d.context_no, d.likely) from public.fw_modelled_dates d where d.project_id = p_project), '{}'::jsonb),
+        'model_note', 'Modelled dates (68%), ' || to_char(mr.made_at at time zone 'Europe/London', 'DD/MM/YYYY')
+          || case when mr.settled then '' else '. Did not settle' end || case when mr.stale then '. OUT OF DATE: records changed since' else '' end)
+      into model from public.fw_model_runs mr where mr.project_id = p_project;
+  end if;
+
+  return coalesce(model, '{}'::jsonb) || jsonb_build_object('dates', coalesce(dates, '{}'::jsonb), 'old', olds,
     'types', coalesce((select jsonb_object_agg(number::text, coalesce(data ->> 'contextType', '')) from public.fw_records where project_id = p_project and type = 'context' and not deleted), '{}'::jsonb),
     'lanes', coalesce((select jsonb_object_agg(gis.fw_bare(number::text), jsonb_build_object('t', 'Int. ' || number, 's', left(trim(split_part(coalesce(data ->> 'monumentType', ''), ';', 1)), 24)))
       from public.fw_records where project_id = p_project and type = 'intervention' and not deleted and gis.fw_bare(number::text) <> ''), '{}'::jsonb));

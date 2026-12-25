@@ -139,9 +139,21 @@ select
   public.fw_sketch_image(r.data -> 'sketchPlan') as sketch_plan_image,
   public.fw_sketch_image(r.data -> 'sketchSection') as sketch_section_image,
   public.fw_sketch_file(p.site_code, r.number::text, 'plan', r.data -> 'sketchPlan', 'C') as sketch_plan_file,
-  public.fw_sketch_file(p.site_code, r.number::text, 'section', r.data -> 'sketchSection', 'C') as sketch_section_file
+  public.fw_sketch_file(p.site_code, r.number::text, 'section', r.data -> 'sketchSection', 'C') as sketch_section_file,
+  -- Bayesian dates saved from the web map (supabase/modelled-dates.sql)
+  md.likely as modelled_date,
+  md.outer_range as modelled_range,
+  md.year_from as modelled_from,
+  md.year_to as modelled_to,
+  md.dated_from as modelled_basis,
+  case when md.likely is null then null else 'Worked out ' || to_char(mr.made_at at time zone 'Europe/London', 'DD/MM/YYYY')
+    || case when mr.specialist then ', with specialist dates' else ', from field dates only' end
+    || case when mr.settled then '' else '. The model did not settle' end
+    || case when mr.stale then '. OUT OF DATE: records have changed since' else '' end end as modelled_status
 from public.fw_records r
 join public.fw_projects p on p.id = r.project_id
+left join public.fw_model_runs mr on mr.project_id = r.project_id
+left join public.fw_modelled_dates md on md.project_id = r.project_id and md.context_no = r.number::text
 where r.type = 'context' and not r.deleted and not p.deleted;
 grant select on public.fw_contexts to authenticated;
 

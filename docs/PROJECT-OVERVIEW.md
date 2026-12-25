@@ -341,6 +341,7 @@ Pictures show exactly how to label each container:
 8. **Spot dates** (`js/dating.js`, v149). A context's date is its latest find period. A find is flagged as likely redeposited when its period ends on or before the start of the spot date of a stratigraphically earlier deposit (or of its own context). Nothing is flagged while there are loops.
 9. **Shared drawing** (`js/matrix-view.js`, v153). The app and the web map draw with the same code. The database has its own version for QGIS and the archive: `gis.fw_matrix_info(project)` works out the dates by the same rules, and `gis.fw_matrix_svg(contexts, info)` draws one intervention in its frame. **Change the dating rules in both places.**
 10. **Modelled dates** (`js/chronology.js`, v166). One date for each deposit, constrained by the matrix, sampled by Gibbs with joint redraws of linked pairs; three runs are compared (R below 1.05) and lengthened if they disagree. Each find's date range is most likely, with a slow tail later (residual finds) and a short one earlier (intrusive finds): the chances are in `WEIGHTS` and are judgements, so agree any change with a specialist. Undated deposits stay out of the sampling and are read off from their neighbours. Random numbers are seeded and the order fixed, so the same records give the same dates everywhere. Specialist fields (`dateFrom`, `dateTo`, `dateUse`, and `labCode`, `c14Age`, `c14Error` on samples) are office-only and live in the record's `data`.
+11. **Modelled dates in the database** (`supabase/modelled-dates.sql`, v167). The database can't run the model, so a supervisor saves its results from the web map: `fw_model_runs` (one row per project) and `fw_modelled_dates`. Saving works the dates out again from fresh records and is refused if any changed meanwhile (`fw_dating_key`). A trigger on `fw_records` marks the run `stale` when a change could alter the dates: `fw_dating_part()` decides which fields count, so **keep it in step with `gatherEvidence()`**. `fw_contexts` has the `modelled_...` columns, which every linked layer and sheet picks up; `gis.fw_matrix_info()` adds them to the drawn matrices.
 
 ---
 
@@ -727,6 +728,7 @@ Other points:
 | `supabase/schema.sql` | Tables, team, RLS and storage policies |
 | `supabase/views.sql` | Generated export views |
 | `supabase/sketches.sql` | Sketch → SVG picture and file-name functions for QGIS (run before views.sql) |
+| `supabase/modelled-dates.sql` | Modelled (Bayesian) dates saved for QGIS and the printed sheets (run before views.sql) |
 | `supabase/munsell.sql` | Munsell code → approximate hex colour for QGIS (run before views.sql) |
 | `supabase/fieldwalking.sql` | Fieldwalking: export views, `gis.fieldwalking_areas`, finds, walked routes, coverage and area-coverage layers and styles (generated) |
 | `js/walk.js` | Walked-route tracking: GPS track, wake lock, walking bar, resume after reload |

@@ -33,6 +33,10 @@
 .chr-opts { display: flex; flex-wrap: wrap; gap: .3rem 1.4rem; align-items: center; margin: .4rem 0; }
 #mx-model details, #mxw-model details { margin: .4rem 0; }
 #mx-model summary, #mxw-model summary { cursor: pointer; }
+.chr-sheets { border-left: 4px solid var(--brand); padding: .1rem .8rem; margin: .5rem 0; }
+.chr-sheets.stale { border-color: var(--warn); background: var(--warn-bg); }
+.chr-sheets p { margin: .3rem 0; }
+.chr-sheets p:empty { display: none; }
 .chr-table-wrap { overflow-x: auto; }
 .chr-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 .chr-table th, .chr-table td { text-align: left; padding: .3rem .9rem .3rem 0; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
