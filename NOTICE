@@ -31,6 +31,10 @@ Third-party components (used under their own licences, which are kept with them)
   America, Inc. The licence is in fonts/atkinson-hyperlegible-LICENSE.txt.
 - OpenDyslexic (fonts/): SIL Open Font Licence 1.1, Copyright (c) 2019 Abbie Gonzalez, with Reserved
   Font Name OpenDyslexic. The licence is in fonts/opendyslexic-LICENSE.txt.
+- IntCal20 radiocarbon calibration curve (js/intcal20.json, the last 16,000 years, repacked): Reimer P et al.
+  2020, The IntCal20 Northern Hemisphere radiocarbon age calibration curve (0-55 cal kBP), Radiocarbon 62(4),
+  doi:10.1017/RDC.2020.41. Taken from the copy published with iosacal 0.7.0. Cite the paper when publishing
+  dates calibrated with it.
 - Background map (js/basemap.js): map data © OpenStreetMap contributors,
   available under the Open Database Licence (ODbL 1.0):
   https://www.openstreetmap.org/copyright. Tiles are fetched at run time from

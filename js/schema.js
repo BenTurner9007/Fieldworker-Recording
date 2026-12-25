@@ -103,6 +103,22 @@ const POSTEX = [
   { key: 'dueDate', office: true, label: 'Results due', type: 'date' },
   { key: 'resultsDate', office: true, label: 'Results back', type: 'date' },
 ];
+// Specialist dates, for the Bayesian dates on the matrix (js/chronology.js, which reads DATE_USE's
+// options as they are here). Years are text: "50 BC", "270"
+const DATE_USE = { key: 'dateUse', office: true, label: 'Compared with its context', type: 'select',
+  options: ['Same age as the deposit', 'Older than the deposit', 'Younger than the deposit', 'Don’t use for dating'],
+  hint: 'Older: residual, or old wood. Younger: intrusive. Blank: the same age' };
+const DATED = [
+  { key: 'dateFrom', office: true, label: 'Dated from', type: 'text', section: 'Specialist date', hint: 'Year, e.g. 50 BC or 270. Replaces the field period in the modelled dates' },
+  { key: 'dateTo', office: true, label: 'Dated to', type: 'text', hint: 'Year, e.g. 120 or AD 350' },
+];
+const SAMPLE_DATED = [
+  { key: 'labCode', office: true, label: 'Laboratory code', type: 'text', section: 'Scientific date', hint: 'e.g. SUERC-12345. One date for each sample record' },
+  { key: 'c14Age', office: true, label: 'Radiocarbon age (BP)', type: 'number', hint: 'As the laboratory gave it, not calibrated' },
+  { key: 'c14Error', office: true, label: 'Radiocarbon error (±)', type: 'number', hint: 'Years, at one sigma' },
+  { key: 'dateFrom', office: true, label: 'Or dated from', type: 'text', hint: 'For OSL, archaeomagnetic or tree-ring dates: a year, e.g. 50 BC or 270' },
+  { key: 'dateTo', office: true, label: 'Or dated to', type: 'text', hint: 'Year, e.g. 120 or AD 350' },
+];
 
 // Fieldwalking find types (FISH thesaurus preferred terms, in sentence case),
 // grouped by material class. The groups set each type's colour and marker shape
@@ -360,6 +376,7 @@ export const TYPES = {
       { key: 'description', label: 'Description', type: 'textarea', wide: true },
       common.recorder, common.date,
       ...POSTEX,
+      ...DATED, DATE_USE,
     ],
   },
 
@@ -556,6 +573,7 @@ export const TYPES = {
       { key: 'description', label: 'Description', type: 'textarea', wide: true },
       common.recorder, common.date,
       ...POSTEX,
+      ...DATED, DATE_USE,
     ],
   },
 
@@ -578,6 +596,7 @@ export const TYPES = {
       { key: 'description', label: 'Description', type: 'textarea', wide: true },
       common.recorder, common.date,
       ...POSTEX,
+      ...SAMPLE_DATED, DATE_USE,
     ],
   },
 

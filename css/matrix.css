@@ -27,3 +27,23 @@
 .matrix .mx-node.current .mx-box { stroke: var(--accent); stroke-width: 4; }
 .matrix .mx-node.dragging { cursor: grabbing; }
 .matrix .mx-node.dragging .mx-box { stroke: var(--accent); stroke-width: 3; filter: drop-shadow(0 3px 4px rgba(0,0,0,.25)); }
+
+/* ---------- Modelled dates (js/chronology-view.js) ---------- */
+.mx-body .panel { border: 1px solid var(--line); border-radius: 8px; padding: .4rem 1rem .6rem; margin: .5rem 0; overflow: visible; }
+.chr-opts { display: flex; flex-wrap: wrap; gap: .3rem 1.4rem; align-items: center; margin: .4rem 0; }
+#mx-model details, #mxw-model details { margin: .4rem 0; }
+#mx-model summary, #mxw-model summary { cursor: pointer; }
+.chr-table-wrap { overflow-x: auto; }
+.chr-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.chr-table th, .chr-table td { text-align: left; padding: .3rem .9rem .3rem 0; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
+.chr-table th { font-size: .85em; color: var(--muted); font-weight: 600; }
+.chr-table .chr-bar { min-width: 15rem; width: 60%; padding-right: 0; }
+.chr-plot { position: relative; height: 1.5rem; }
+.chr-plot i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
+.chr-plot b { position: absolute; border-radius: 4px; background: var(--brand); min-width: 3px; }
+.chr-plot .wide { top: calc(50% - 1px); height: 2px; }
+.chr-plot .likely { top: calc(50% - 5px); height: 10px; }
+.chr-axis { position: relative; height: 1.2rem; }
+.chr-axis span { position: absolute; transform: translateX(-50%); font-weight: 400; }
+.chr-key { display: inline-block; width: 1.6rem; vertical-align: middle; background: var(--brand); border-radius: 4px; height: 10px; }
+.chr-key.wide { height: 2px; }

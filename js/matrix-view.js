@@ -3,6 +3,7 @@
 // Matrix tab and the web map's Matrix button. Layout: js/matrix.js. Dates: js/dating.js. Styles: css/matrix.css.
 import { groupByLane } from './matrix.js';
 import { bareNo } from './dating.js';
+import { dateText as modelText } from './chronology.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -37,8 +38,9 @@ export function redepositedHTML(dating, link) {
  *   link(type, record): the attributes of the <a> that opens it
  *   onMove({ box id: { x, y } }): boxes can be dragged, and this saves them. Left out: they stay put
  *   current: a context number to pick out
+ *   model: modelDates() (js/chronology.js), to show its likely dates in place of the spot dates
  */
-export function drawMatrix($wrap, { matrix, dating, contexts, interventions, grouped, saved = {}, link, onMove = null, current = '' }) {
+export function drawMatrix($wrap, { matrix, dating, contexts, interventions, grouped, saved = {}, link, onMove = null, current = '', model = null }) {
   const { levels, lines, groups } = matrix;
   const byNo = new Map(contexts.map((c) => [String(c.number), c]));
   const laneOf = laneOfContext(contexts);
@@ -49,7 +51,9 @@ export function drawMatrix($wrap, { matrix, dating, contexts, interventions, gro
     return !c ? n : c.contextType === 'Cut' ? `[${n}]` : `(${n})`;
   };
   // Under the numbers: the spot date, and ⚠ the periods that look redeposited
+  const modelled = new Map([...(model?.deposits.values() || [])].flatMap((d) => d.nums.map((n) => [n, d])));
   const dateLine = (nums) => {
+    if (model) return { spot: modelText(modelled.get(nums[0])), old: '' };
     const old = [...new Set(dating.flags.filter((f) => nums.includes(f.number)).map((f) => f.label))];
     const spot = nums.flatMap((n) => dating.dates.get(n) || []).sort((p, q) => q.start - p.start || p.end - q.end)[0]?.label;
     return { spot: spot && !old.includes(spot) ? spot : '', old: old.length ? `⚠ ${old[0]}${old.length > 1 ? ` +${old.length - 1}` : ''}` : '' };

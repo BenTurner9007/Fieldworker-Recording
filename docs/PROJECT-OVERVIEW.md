@@ -340,6 +340,7 @@ Pictures show exactly how to label each container:
 7. **Group by intervention** (`groupByLane`, v149). A column and frame per intervention, sharing the site-wide rows. "Same as" groups split into one box per intervention. Links that share neither end run at different heights between rows. Dragged positions are in `matrixLayoutGrouped`.
 8. **Spot dates** (`js/dating.js`, v149). A context's date is its latest find period. A find is flagged as likely redeposited when its period ends on or before the start of the spot date of a stratigraphically earlier deposit (or of its own context). Nothing is flagged while there are loops.
 9. **Shared drawing** (`js/matrix-view.js`, v153). The app and the web map draw with the same code. The database has its own version for QGIS and the archive: `gis.fw_matrix_info(project)` works out the dates by the same rules, and `gis.fw_matrix_svg(contexts, info)` draws one intervention in its frame. **Change the dating rules in both places.**
+10. **Modelled dates** (`js/chronology.js`, v166). One date for each deposit, constrained by the matrix, sampled by Gibbs with joint redraws of linked pairs; three runs are compared (R below 1.05) and lengthened if they disagree. Each find's date range is most likely, with a slow tail later (residual finds) and a short one earlier (intrusive finds): the chances are in `WEIGHTS` and are judgements, so agree any change with a specialist. Undated deposits stay out of the sampling and are read off from their neighbours. Random numbers are seeded and the order fixed, so the same records give the same dates everywhere. Specialist fields (`dateFrom`, `dateTo`, `dateUse`, and `labCode`, `c14Age`, `c14Error` on samples) are office-only and live in the record's `data`.
 
 ---
 
@@ -716,6 +717,7 @@ Other points:
 | `js/matrix.js` | Stratigraphic checks and Harris matrix layout |
 | `js/matrix-view.js` | Draws the matrix for the app and the web map (styles in `css/matrix.css`) |
 | `js/dating.js` | Spot dates and likely redeposited finds for the matrix |
+| `js/chronology.js`, `js/chronology-view.js`, `js/intcal20.json` | Bayesian dates for the matrix, their panel, and the radiocarbon curve |
 | `js/numbers.js` | Number blocks |
 | `js/helpers.js` | Colour, inclusions and profile helpers; context picker; photo board |
 | `js/export.js` | CSV, ZIP and backup |

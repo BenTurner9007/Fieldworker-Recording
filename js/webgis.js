@@ -35,6 +35,7 @@ import * as pg from './progress.js';
 import { checkMatrix } from './matrix.js';
 import { drawMatrix, laneOfContext, matrixFile, redepositedHTML } from './matrix-view.js';
 import { spotDates } from './dating.js';
+import { chronologyPanel } from './chronology-view.js';
 import { buildTimeline, openTimeline } from './timeline.js';
 import { setupEditing } from './webgis-edit.js';
 import { readingDialog } from './webgis-reading.js';
@@ -2022,13 +2023,15 @@ async function matrixDialog(current = '') {
       ${levels.length ? `<p class="muted small">Latest at the top. [Cuts] in square brackets, (deposits) in round; dashed lines are probable or possible. Under a number is its spot date: the period of the latest dateable find.${S.client ? '' : ' ⚠ marks finds that look redeposited.'} Click a number to open it.</p>`
         : `<p>${cycles.length ? 'The relationships loop, so no matrix can be drawn yet.' : 'No relationships between contexts have been recorded yet.'}</p>`}
       ${checks}
+      <div id="mxw-model"></div>
       <div class="matrix-wrap" id="mxw"></div>
       ${isolated.length ? `<p class="small">No relationships yet: ${isolated.map(link).join(' ')}</p>` : ''}
     </div>`;
   if (!dlg.open) dlg.showModal();
+  let model = null;
   const draw = () => {
     const grouped = !!$('mxw-group')?.checked;
-    const svg = drawMatrix($('mxw'), { matrix, dating, contexts, interventions, grouped, current,
+    const svg = drawMatrix($('mxw'), { matrix, dating, contexts, interventions, grouped, current, model,
       saved: project[grouped ? 'matrixLayoutGrouped' : 'matrixLayout'], link: (type, rec) => `href="#" data-open="${esc(rec.id)}"` });
     svg.classList.toggle('fit', $('mxw-fit').checked);
     svg.querySelector('.mx-node.current')?.scrollIntoView({ block: 'center', inline: 'center' });
@@ -2037,7 +2040,9 @@ async function matrixDialog(current = '') {
     draw();
     if ($('mxw-group')) $('mxw-group').onchange = () => { localStorage.setItem('webgis:mxgroup', $('mxw-group').checked ? 'on' : 'off'); draw(); };
     $('mxw-fit').onchange = draw;
-    $('mxw-save').onclick = () => download(`${safeName(S.project.siteCode)}_harris_matrix.svg`, new Blob([matrixFile($('mxw').querySelector('svg'))], { type: 'image/svg+xml' }));
+    if (!S.client) chronologyPanel($('mxw-model'), { matrix, contexts, finds: of('find', 'bulk'), samples: of('sample'), link, onModel: (m) => { model = m; draw(); },
+      save: (name, text) => download(`${safeName(S.project.siteCode)}_${name}`, new Blob([text], { type: 'text/csv' })) });
+    $('mxw-save').onclick = () => download(`${safeName(S.project.siteCode)}_harris_matrix${model ? '_modelled_dates' : ''}.svg`, new Blob([matrixFile($('mxw').querySelector('svg'))], { type: 'image/svg+xml' }));
   }
   $('mxw-close').onclick = () => dlg.close();
   dlg.onclick = (e) => {

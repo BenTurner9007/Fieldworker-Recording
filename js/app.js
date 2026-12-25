@@ -16,6 +16,7 @@ import { registerCSV, projectBackup, importBackup, download, photosZip, sketches
 import { checkMatrix } from './matrix.js';
 import { drawMatrix, laneOfContext, redepositedHTML } from './matrix-view.js';
 import { spotDates } from './dating.js';
+import { chronologyPanel } from './chronology-view.js';
 import { IMPORTABLE, csvTemplate, planImport, mergeRow } from './import.js';
 import * as blocks from './numbers.js';
 import { renderPlan, layerLabel } from './plan.js';
@@ -467,7 +468,7 @@ async function viewProject(pid, tab) {
   if (tab === 'safety') return renderSafety($tab, project, counts, all);
   if (tab === 'reading') return renderReading($tab, project, { client: cloud.client, toast, ask });
   if (tab === 'more') return renderMore($tab, project, counts, all);
-  if (tab === 'matrix') return renderMatrix($tab, project, all.filter((r) => r.type === 'context'), all.filter((r) => ['find', 'bulk', 'intervention'].includes(r.type)));
+  if (tab === 'matrix') return renderMatrix($tab, project, all.filter((r) => r.type === 'context'), all.filter((r) => ['find', 'bulk', 'sample', 'intervention'].includes(r.type)));
   if (tab === 'plan') return renderPlan($tab, planCtx(project, all, { full: true, focus: await takeMapFocus(project), ...snapCtx(project, all) }));
   renderList($tab, project, tab, all.filter((r) => r.type === tab));
   if (tab === 'walk') { $tab.insertAdjacentHTML('afterbegin', walkPanel(project)); attachWalkPanel($tab, project); }
@@ -1530,7 +1531,7 @@ async function applyImport(project, type, plan, doUpdate) {
 function renderMatrix($el, project, contexts, others) {
   const matrix = checkMatrix(contexts);
   const { missing, cycles, conflicts, levels, lines, groups, isolated, uncertain } = matrix;
-  const dating = spotDates(matrix, contexts, others.filter((r) => r.type !== 'intervention'));
+  const dating = spotDates(matrix, contexts, others.filter((r) => r.type === 'find' || r.type === 'bulk'));
   const interventions = new Map(others.filter((r) => r.type === 'intervention').map((r) => [bareNo(r.number), r]));
   const byNo = new Map(contexts.map((c) => [String(c.number), c]));
   const link = (n) => {
@@ -1566,14 +1567,19 @@ function renderMatrix($el, project, contexts, others) {
         ${canGroup ? `<label class="mx-toggle"><input type="checkbox" id="mx-group"${grouped ? ' checked' : ''}> Group by intervention</label>` : ''}
         <div class="row wrap"><button type="button" class="btn small" id="mx-reset"${Object.keys(project[layoutKey] || {}).length ? '' : ' hidden'}>↺ Reset layout</button>
           <span class="muted" id="mx-saved"></span></div>
+        <div id="mx-model"></div>
         <div class="matrix-wrap" id="mx-wrap"></div></div>` : ''}
       ${isolated.length ? `<div class="panel"><h3>No relationships yet (${isolated.length})</h3>
         <p>${isolated.map(deposit).join(' ')}</p></div>` : ''}
       ${contexts.length ? '' : '<div class="empty"><p>Record some contexts with relationships to see the matrix.</p></div>'}
     </div>`;
   if (levels.length) {
-    drawMatrix(document.getElementById('mx-wrap'), { matrix, dating, contexts, interventions, grouped, saved: project[layoutKey],
-      link: (type, rec) => `href="#/p/${project.id}/${type}/${rec.id}"`, onMove: saveLayout });
+    const draw = (model) => drawMatrix(document.getElementById('mx-wrap'), { matrix, dating, contexts, interventions, grouped, saved: project[layoutKey],
+      link: (type, rec) => `href="#/p/${project.id}/${type}/${rec.id}"`, onMove: saveLayout, model });
+    draw();
+    chronologyPanel(document.getElementById('mx-model'), { matrix, contexts, finds: others.filter((r) => r.type === 'find' || r.type === 'bulk'),
+      samples: others.filter((r) => r.type === 'sample'), link, onModel: draw,
+      save: (name, text) => download(`${project.siteCode || 'site'}_${name}`.replace(/[^\w.-]+/g, '_'), text, 'text/csv') });
     document.getElementById('mx-reset').onclick = async () => {
       if (!confirm('Put every box back where the app places it automatically?')) return;
       await saveLayout(null);
