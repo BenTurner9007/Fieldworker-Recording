@@ -83,3 +83,38 @@ To think about when this is planned:
   and general good practice, not from testing with users.
 - Ideas 1 and 9 were prompted by search summaries of Tiimo's page on sensory-friendly design (a planner app;
   the full page hasn't been read): https://www.tiimoapp.com/resource-hub/sensory-design-neurodivergent-accessibility
+
+## 6. Photogrammetry
+
+Take a guided set of photos of a feature, section or burial in the app, process it on an office computer,
+then attach the finished orthophoto and 3D model to the record. Very feasible that way round: building
+the models on the phone isn't realistic yet.
+
+**Test before building anything:** photograph one feature with 40–50 normal phone photos and four surveyed
+targets, and process it. If the result is good enough for reports, the module is worth building.
+
+- **First version (capture and handover, no server or running costs):**
+  1. Start a photo set from a context, section or trench.
+  2. A short checklist: overlap, oblique shots, targets, scale and lighting.
+  3. Record the target numbers, matched to the survey points (`gis.drawing_points` is a pattern to copy).
+  4. Export a ZIP: full-size photos, a ground control file and the record details.
+  5. Process it on an office PC in Metashape or WebODM (free to self-host).
+  6. Attach the finished orthophoto and model to the record.
+- **Then viewing:** the orthophoto in QGIS and the web map, and the model in the app's 3D viewer.
+- **Maybe later:** processing in the cloud at the press of a button. It needs a rented server with plenty
+  of memory; Supabase functions can't do it.
+
+To think about when this is planned:
+- **To decide:** which software to process in (Metashape, WebODM or other). It sets the control file format.
+- Photos are shrunk to 2000 px now (`shrink()` in `js/app.js`), which also strips the camera data (EXIF) that
+  processing software uses. Photogrammetry sets need to skip that.
+- Storage: 50 full-size photos are roughly 200 MB, and the Supabase free plan holds 1 GB. Keep the originals on
+  the phone or office drive, and upload only the finished results.
+- Phone GPS is only good to a few metres, so each set needs surveyed targets: ideally four or more, plus a
+  scale bar as a check.
+- The 3D viewer uses a trimmed three.js (`tools/three-entry.js`) with no loader for textured models, so one would
+  need adding. Large orthophotos need tiling for the web map.
+- Best for single features, sections and burials. For whole trenches a drone or proper camera is still better,
+  but those photos could use the same control file and record link.
+- OpenDroneMap's guide is about 4 GB of memory for 40 images and 16 GB for 250 (from a search summary, Dec 2026):
+  https://docs.opendronemap.org/id/installation/
