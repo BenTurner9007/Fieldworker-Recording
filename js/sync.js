@@ -11,6 +11,7 @@
 //     someone opens that record (saves mobile data).
 import { drafts } from './drafts.js';
 import { db, session } from './db.js';
+import { TYPES } from './schema.js';
 import { pullReading, TABLE as READING } from './reading.js';
 import { syncKit, kitPending, wipeKit, TABLE as KIT } from './kit-store.js';
 
@@ -215,7 +216,7 @@ const fromRow = {
   }),
   files: (row, local) => ({
     id: row.id, recordId: row.record_id, projectId: row.project_id, path: row.path, name: row.name, mime: row.mime,
-    blob: local?.blob || null, uploaded: true, deleted: false, dirty: false, updated: row.updated_at,
+    blob: local?.blob || null, ...(local?.thumb ? { thumb: local.thumb } : {}), uploaded: true, deleted: false, dirty: false, updated: row.updated_at,
   }),
 };
 
@@ -259,6 +260,8 @@ async function doSync() {
     await flushGisPending().catch(() => {});
     for (const p of await db.projects()) await refreshSiteLayers(p).catch(() => {});
     if (changed) emit('fw:changed', { changed });
+    changed = 0;
+    await pushSets();
     if (kitTrouble && await kitPending()) throw kitTrouble; // only worth reporting if changes are waiting
     setStatus('ok');
   } catch (err) {
@@ -277,6 +280,29 @@ async function markClean(storeName, sent, extra = {}) {
   await db.put(storeName, { ...cur, ...extra, dirty: false });
 }
 
+// Photogrammetry sets (hundreds of MB): uploaded after everything else, in both directions
+const isSet = async (f) => !!TYPES[(await db.get('records', f.recordId))?.type]?.photoSet;
+const SET_TURN_MS = 60_000;
+
+/**
+ * Upload photogrammetry photos, stopping after each one if there are records to send, and every
+ * minute to fetch other people's changes. The rest go in the next sync, straight afterwards.
+ */
+async function pushSets() {
+  const from = Date.now();
+  const sets = [];
+  for (const f of (await db.all('files')).filter((x) => x.dirty)) if (await isSet(f)) sets.push(f);
+  for (const [i, f] of sets.entries()) {
+    const now = await db.get('files', f.id); // it may have been taken off since
+    if (!now?.dirty) continue;
+    await pushFile(now);
+    if (i === sets.length - 1) break;
+    await refreshPending();
+    const busy = Date.now() - from > SET_TURN_MS || (await db.all('records')).some((r) => r.dirty) || (await db.all('files')).some((x) => x.dirty && !sets.some((s) => s.id === x.id));
+    if (busy) { again = true; return; }
+  }
+}
+
 async function push() {
   const sb = cloud.client;
   for (const s of ['projects', 'records']) {
@@ -289,25 +315,28 @@ async function push() {
     }
   }
 
-  for (const f of (await db.all('files')).filter((x) => x.dirty)) {
-    if (!f.projectId) f.projectId = (await db.get('records', f.recordId))?.projectId;
-    const ext = (f.mime || 'image/jpeg').split('/')[1]?.replace('jpeg', 'jpg') || 'jpg';
-    const path = f.path || `${f.projectId}/${f.recordId}/${f.id}.${ext}`;
-    if (f.deleted) {
-      // Only admins can remove the stored image (supabase/security-dec26.sql); for anyone
-      // else this is refused and the image stays in storage, hidden by fw_files.deleted
-      await sb.storage.from(BUCKET).remove([path]).catch(() => {});
-    } else if (!f.uploaded) {
-      if (!f.blob) continue;
-      // Never overwrite: stored photos can't be replaced. "Already exists" means an
-      // earlier try uploaded it before the connection dropped, so carry on.
-      const { error } = await sb.storage.from(BUCKET).upload(path, f.blob, { upsert: false, contentType: f.mime || 'image/jpeg' });
-      if (error && !/exist|duplicate/i.test(error.message || '') && String(error.statusCode) !== '409') throw error;
-    }
-    const { error } = await sb.from('fw_files').upsert(toRow.files({ ...f, path }));
-    if (error) throw error;
-    await markClean('files', f, { path, uploaded: true });
+  for (const f of (await db.all('files')).filter((x) => x.dirty)) if (!(await isSet(f))) await pushFile(f);
+}
+
+async function pushFile(f) {
+  const sb = cloud.client;
+  if (!f.projectId) f.projectId = (await db.get('records', f.recordId))?.projectId;
+  const ext = (f.mime || 'image/jpeg').split('/')[1]?.replace('jpeg', 'jpg') || 'jpg';
+  const path = f.path || `${f.projectId}/${f.recordId}/${f.id}.${ext}`;
+  if (f.deleted) {
+    // Only admins can remove the stored image (supabase/security-dec26.sql); for anyone
+    // else this is refused and the image stays in storage, hidden by fw_files.deleted
+    await sb.storage.from(BUCKET).remove([path]).catch(() => {});
+  } else if (!f.uploaded) {
+    if (!f.blob) return;
+    // Never overwrite: stored photos can't be replaced. "Already exists" means an
+    // earlier try uploaded it before the connection dropped, so carry on.
+    const { error } = await sb.storage.from(BUCKET).upload(path, f.blob, { upsert: false, contentType: f.mime || 'image/jpeg' });
+    if (error && !/exist|duplicate/i.test(error.message || '') && String(error.statusCode) !== '409') throw error;
   }
+  const { error } = await sb.from('fw_files').upsert(toRow.files({ ...f, path }));
+  if (error) throw error;
+  await markClean('files', f, { path, uploaded: true });
 }
 
 async function pull() {

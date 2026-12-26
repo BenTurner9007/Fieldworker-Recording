@@ -3,13 +3,17 @@
 // Used when the Site plan creates a record from a shape, and when a shape's
 // attributes are edited so the linked app record stays the same.
 import { TYPES, bulkMaterialFor, bulkSurveyType } from './schema.js';
+import { gcpParts } from './photogrammetry.js';
 
 const bare = (v) => String(v ?? '').trim().replace(/^[[(]\s*|\s*[\])]$/g, '').replace(/^[A-Za-z]+\s*/, ''); // "[1000]" / "(1001)" too
 // Drawing points are surveyed as drawing.point ("3.1", "3.2"…): the drawing is the
 // part before the last dot. A register number on a shape, for that record type.
 const POINTED = /^(.*\d)\.(\d+)$/;
 export const recordNo = (type, v) => (type === 'drawing' ? bare(v).replace(POINTED, '$1') : bare(v));
-const pointSuffix = (type, v) => (type === 'drawing' ? (bare(v).match(POINTED)?.[2] ? '.' + bare(v).match(POINTED)[2] : '') : '');
+/** The register number a shape's column gives for a record type. As recordNo, but control points are
+ *  model.point (1.2 is on model 1), and site control such as GCP1 belongs to no model: ''. */
+export const shapeNo = (type, v) => (type === 'photomodel' ? gcpParts(v)?.model || '' : recordNo(type, v));
+const pointSuffix = (type, v) => (type === 'photomodel' ? `.${gcpParts(v)?.p}` : type === 'drawing' ? (bare(v).match(POINTED)?.[2] ? '.' + bare(v).match(POINTED)[2] : '') : '');
 
 // column → { field, types, kind }  (kind: ref = strip "SF"/"S" prefixes, number, height = a number where 0 means
 // none (QField saves 0 without a height), pick = match a dropdown option)
@@ -77,7 +81,7 @@ export function shapeFields(type, props, cols = null) {
 // ---------- the other way: an app record was edited → update its shapes ----------
 
 // The column on a shape that holds each record type's number
-export const OWN_COLUMN = { trench: 'trench_no', context: 'context_no', intervention: 'intervention_no', find: 'find_no', sample: 'sample_no', drawing: 'drawing_no', borehole: 'borehole_no' };
+export const OWN_COLUMN = { trench: 'trench_no', context: 'context_no', intervention: 'intervention_no', find: 'find_no', sample: 'sample_no', drawing: 'drawing_no', borehole: 'borehole_no', photomodel: 'point_no' };
 // A shape's "identity": e.g. a slot IS intervention 1, a small find IS SF7. A
 // context record that merely touches that shape must never renumber it.
 const IDENTITY = ['find_no', 'sample_no', 'drawing_no', 'intervention_no', 'feature_no'];
@@ -130,7 +134,7 @@ export function recordToShapes(type, before, after, cache) {
       const p = f.props || {};
       // A level the database labelled itself gets relabelled there; writing to it would mark it as the surveyor's
       if (isGuess(p)) continue;
-      if (p[form.key] == null || !bare(p[own]) || recordNo(type, p[own]) !== bare(before.number)) continue;
+      if (p[form.key] == null || !bare(p[own]) || shapeNo(type, p[own]) !== bare(before.number)) continue;
       const changes = {};
       if (renumbered && cols[own]) changes[own] = wrapLike(p[own], bare(after.number) + pointSuffix(type, p[own]));
       // Columns fed by the fields that changed (finds type ← material, else object)
@@ -179,7 +183,7 @@ export const isBulkLayer = (cols) => BULK_COLS.every((c) => cols.includes(c));
 /** What links a record to the survey: its number, or for a bulk find its context and finds type. '' if nothing. */
 export const surveyKey = (type, r) => (type === 'bulk' ? bulkRecordKeys(r)[0] || '' : recordNo(type, r?.number).toLowerCase());
 const surveyKeys = (type, r) => (type === 'bulk' ? bulkRecordKeys(r) : [surveyKey(type, r)].filter(Boolean));
-const shapeKey = (type, props) => (type === 'bulk' ? bulkShapeKey(props) : recordNo(type, props?.[SURVEY_COLUMN[type]]).toLowerCase());
+const shapeKey = (type, props) => (type === 'bulk' ? bulkShapeKey(props) : shapeNo(type, props?.[SURVEY_COLUMN[type]]).toLowerCase());
 
 /** A level whose context number the database worked out (context_from 'auto: …'), not one the surveyor typed:
  *  it doesn't show the record was surveyed. */
@@ -305,7 +309,7 @@ export function surveyCheck(records, cache) {
     for (const [n, shapes] of onSurvey) {
       if (have.has(n)) continue;
       const p = shapes[0].props;
-      orphans.push({ type, key: n, number: type === 'bulk' ? `context ${bare(p.context_no)} · ${String(p.finds_type).trim()}` : recordNo(type, p[col]), shapes });
+      orphans.push({ type, key: n, number: type === 'bulk' ? `context ${bare(p.context_no)} · ${String(p.finds_type).trim()}` : shapeNo(type, p[col]), shapes });
     }
     types.push({ type, layers, total: recs.length, linked: recs.length - unlinked.length, unlinked });
   }

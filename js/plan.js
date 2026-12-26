@@ -11,7 +11,7 @@ import * as sync from './sync.js';
 import * as walk from './walk.js';
 import * as monuments from './monuments.js';
 import { bngToWgs84, basemapOn, setBasemap, basemapSVG, drawBasemapOnCanvas, ATTRIBUTION, COPYRIGHT_URL } from './basemap.js';
-import { shapeFields, recordNo, bulkRecordKeys, bulkShapeKey } from './shape-fields.js';
+import { shapeFields, shapeNo, bulkRecordKeys, bulkShapeKey } from './shape-fields.js';
 import { recordDay, buildTimeline, openTimeline, dayText } from './timeline.js';
 import { SLOPE_LAYER, isHachures, drawHachures } from './hachures.js';
 import { symbolFor, drawSymbol, styleColour, mainColour, evalLabel, drawLabel } from './qgis-style.js';
@@ -113,7 +113,7 @@ const swatch = (colour, shape) => (shape
 // Columns in QGIS layers that hold app register numbers.
 const LINKS = [
   ['trench_no', 'trench'], ['intervention_no', 'intervention'], ['context_no', 'context'],
-  ['find_no', 'find'], ['sample_no', 'sample'], ['drawing_no', 'drawing'],
+  ['find_no', 'find'], ['sample_no', 'sample'], ['drawing_no', 'drawing'], ['point_no', 'photomodel'],
 ];
 const HIDDEN_PROPS = ['fid', 'id', 'site_code', 'edited_by', 'edited_at'];
 // Shown but not editable in the app: survey-derived or bookkeeping columns
@@ -685,7 +685,7 @@ export async function renderPlan($el, ctx) {
     showInfo();
   }
 
-  const findRecord = (type, v) => v && records.find((r) => r.type === type && String(r.number) === recordNo(type, v));
+  const findRecord = (type, v) => v && records.find((r) => r.type === type && String(r.number) === shapeNo(type, v));
 
   function showInfo() {
     const top = $plan.getBoundingClientRect().top;
@@ -737,7 +737,7 @@ export async function renderPlan($el, ctx) {
       if (isSlot && type === 'intervention') continue;
       const rec = findRecord(type, val(p, key));
       if (rec) { direct.push(rec); links.push(`<a class="btn small" href="${ctx.href(type, rec.id)}" data-link="${esc(linkData(layer, f, key, rec))}">${icon('pencil')} ${esc(TYPES[type].label)} ${esc(TYPES[type].prefix + rec.number)}</a>`); }
-      else if (bare(val(p, key))) missing.push([key, type]);
+      else if (bare(val(p, key)) && shapeNo(type, val(p, key))) missing.push([key, type]);
     }
     // Linked through the app's sheets, not only by the numbers on the shape: a find's or sample's
     // context, a context's intervention, trench or test pit, an intervention's trench
@@ -766,7 +766,7 @@ export async function renderPlan($el, ctx) {
         links.push(`<button type="button" class="btn small" id="plan-create-bulk">＋ Create bulk find</button>`);
       }
     }
-    for (const [key, type] of missing) links.push(`<button type="button" class="btn small" data-create="${esc(key)}">＋ Create ${esc(lowerLabel(TYPES[type].label))} ${esc(TYPES[type].prefix + recordNo(type, val(p, key)))}</button>`);
+    for (const [key, type] of missing) links.push(`<button type="button" class="btn small" data-create="${esc(key)}">＋ Create ${esc(lowerLabel(TYPES[type].label))} ${esc(TYPES[type].prefix + shapeNo(type, val(p, key)))}</button>`);
     const title = isSlot ? (n ? `Slot · intervention ${esc(n)}` : 'Slot (no intervention number)')
       : `${esc(layer.label)}${layer.tag && val(p, layer.tag) ? ' · ' + esc(layer.name === 'context_labels' ? bracketed(val(p, layer.tag)) : val(p, layer.tag)) : ''}`;
 
@@ -796,7 +796,7 @@ export async function renderPlan($el, ctx) {
       ${throughNote}
       ${bulkMissing ? `<p class="muted">Bulk find <strong>${esc(bulkMissing)}</strong> isn’t in the app yet. Tap <strong>＋ Create bulk find</strong> to add it (you can change the finds type).</p>` : ''}
       ${layer.name === 'context_labels' && missing.some(([k]) => k === 'context_no') ? `<p class="warn-text small">No context sheet for ${esc(bare(val(p, 'context_no')))} yet, so this label has no brackets ([cut] or (fill)).</p>` : ''}
-      ${missing.length ? `<p class="muted">${missing.map(([k, t]) => esc(TYPES[t].label + ' ' + TYPES[t].prefix + recordNo(t, val(p, k)))).join(', ')} ${missing.length === 1 ? 'isn’t' : 'aren’t'} in the app yet. Tap <strong>＋ Create</strong> to add ${missing.length === 1 ? 'it' : 'them'}, filled in from this shape.</p>` : ''}
+      ${missing.length ? `<p class="muted">${missing.map(([k, t]) => esc(TYPES[t].label + ' ' + TYPES[t].prefix + shapeNo(t, val(p, k)))).join(', ')} ${missing.length === 1 ? 'isn’t' : 'aren’t'} in the app yet. Tap <strong>＋ Create</strong> to add ${missing.length === 1 ? 'it' : 'them'}, filled in from this shape.</p>` : ''}
     </div>`;
     const editBtn = document.getElementById('plan-edit');
     if (editBtn) editBtn.onclick = () => { state.editing = true; showInfo(); };
@@ -823,7 +823,7 @@ export async function renderPlan($el, ctx) {
     };
     const open = async (btn, key, type) => {
       btn.disabled = true;
-      const rec = await ctx.createRecord(type, recordNo(type, val(p, key)), p, `${layer.label} ${featureName(layer, f)}`);
+      const rec = await ctx.createRecord(type, shapeNo(type, val(p, key)), p, `${layer.label} ${featureName(layer, f)}`);
       rememberLink(type === 'bulk' ? '' : linkData(layer, f, key, rec)); // a bulk find doesn't edit its survey point
       location.hash = ctx.href(type, rec.id);
     };
@@ -1291,8 +1291,8 @@ export async function renderPlan($el, ctx) {
         // A number typed here that has no app record yet: create the record
         const made = [], madeIds = new Set();
         for (const [key, type] of LINKS) {
-          if (!(key in changes) || !bare(val(saved, key)) || findRecord(type, val(saved, key))) continue;
-          const rec = await ctx.createRecord(type, recordNo(type, val(saved, key)), saved, `${layer.label} ${featureName(layer, f)}`);
+          if (!(key in changes) || !bare(val(saved, key)) || !shapeNo(type, val(saved, key)) || findRecord(type, val(saved, key))) continue;
+          const rec = await ctx.createRecord(type, shapeNo(type, val(saved, key)), saved, `${layer.label} ${featureName(layer, f)}`);
           madeIds.add(rec.id);
           made.push(`${lowerLabel(TYPES[type].label)} ${TYPES[type].prefix}${rec.number}`);
         }

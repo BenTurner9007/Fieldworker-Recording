@@ -18,12 +18,14 @@
 // must be unique, default the number), numberLabel / numberHint, blockSize (default size
 // of a number block for this register; 0 = no blocks), noNumber (no register number of its own: the
 // record is known by name(r) instead, and keeps a hidden internal number), noNew (records
-// aren't made from a blank form, e.g. walks, which are started from the Records page).
+// aren't made from a blank form, e.g. walks, which are started from the Records page), photoSet (a set of
+// full-size photos handed over together: js/photogrammetry.js. Kept out of the deposit pack and client report).
 
 import { parseInclusions, parseMunsell, OBSERVATIONS, observationsFor } from './research.js';
 import { LISTS } from './fish-vocab.js';
 import { METHODS as BH_METHODS, TERMINATIONS as BH_TERMINATIONS, logIssues, logSummary } from './boreholes.js';
 import { TP_STOPS, TP_SIEVING, logIssues as tpIssues, logSummary as tpSummary } from './testpits.js';
+import { modelIssues, gcpsOf } from './photogrammetry.js';
 import { YES_NO, INCIDENT_KINDS, TREATMENT, TIME_OFF, RIDDOR, riddorReportable, riddorDeadline, DAILY_CHECKS, PLANT_CHECKS, TALK_TOPICS,
   EQUIPMENT_KINDS, HAZARDS, equipmentDue, attendeesOf, peopleOptions, noes, daysUntil,
   DRA_REASONS, DRA_TASKS, DRA_HAZARDS, DRA_CONTROLS, DRA_DECISIONS, RISK, draStopped,
@@ -667,6 +669,35 @@ export const TYPES = {
     ],
   },
 
+  // Photogrammetry: the photos for one 3D model and its ground control points, numbered 1.1, 1.2… on
+  // model 1 (js/photogrammetry.js). Handed over as a ZIP from the web map (js/model-pack.js).
+  photomodel: {
+    label: 'Photogrammetry model',
+    plural: 'Photogrammetry',
+    view: 'fw_photogrammetry_models',
+    prefix: 'M',
+    startNumber: 1,
+    blockSize: 10,
+    photoSet: true,
+    numberLabel: 'Model number',
+    check: modelIssues,
+    summary: (r) => [r.subject, r.contexts && `contexts ${r.contexts}`, r.photoCount && `${r.photoCount} photos`, gcpsOf(r).length && `${gcpsOf(r).length} GCPs`, r.stage].filter(Boolean).join(' — '),
+    fields: [
+      { key: 'subject', label: 'What it shows', type: 'select', required: true, options: ['Feature', 'Section', 'Skeleton', 'Structure', 'Trench', 'Open area', 'Find', 'Other'] },
+      { key: 'contexts', label: 'Contexts shown', type: 'text', wide: true, hint: 'e.g. 1001, 1002 — or pick below' },
+      { key: 'intervention', label: 'Intervention no.', type: 'ref', refType: 'intervention', hint: 'Filled in from the contexts if left empty', showIf: notTestPit('intervention') },
+      { key: 'trench', label: 'Trench no.', type: 'ref', refType: 'trench', showIf: notTestPit('trench') },
+      { key: 'description', label: 'Description', type: 'textarea', wide: true, hint: 'e.g. Fully excavated pit [1003], before the baulk came out' },
+      { key: 'gcps', label: 'Ground control points', type: 'gcps' },
+      { key: 'scaleBars', label: 'Scale bars', type: 'text', hint: 'e.g. 2 × 1 m' },
+      { key: 'camera', label: 'Camera', type: 'text', list: 'camera-list', hint: 'e.g. Phone, or DSLR 1' },
+      { key: 'lighting', label: 'Light', type: 'select', options: ['Overcast', 'Shaded', 'Bright sun', 'Mixed'] },
+      { key: 'stage', label: 'Stage', type: 'select', options: ['Taking photos', 'Ready to process', 'Processed'] },
+      { key: 'photoCount', label: 'Photos', type: 'number', hidden: true },
+      common.recorder, common.date, common.notes,
+    ],
+  },
+
   // ---------- Site management (forms only: no numbers, no map) ----------
   // Notebook: free notes for the project (thoughts, to-dos, sketches over site plan snapshots).
   // Its own tab in the bottom menu, not a register tile. Shared with the team like everything else.
@@ -1159,7 +1190,7 @@ export const PROJECT_REGISTERS = {
   Fieldwalking: ['fieldwalk', 'walk', 'conditions', 'diary', 'staff'],
   'Metal detecting': ['detect', 'walk', 'conditions', 'diary', 'staff'],
   'Geoarchaeological borehole survey': ['borehole', 'photo', 'note', 'diary', 'staff'],
-  'Test pitting': ['testpit', 'context', 'find', 'sample', 'photo', 'sheet', 'drawing', 'note', 'diary', 'staff'],
+  'Test pitting': ['testpit', 'context', 'find', 'sample', 'photo', 'sheet', 'drawing', 'photomodel', 'note', 'diary', 'staff'],
 };
 
 // Licences offered for a project's data. The URI goes into the deposit pack's metadata.

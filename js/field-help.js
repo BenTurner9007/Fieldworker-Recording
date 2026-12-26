@@ -185,6 +185,17 @@ const BY_TYPE = {
     sheet: ['The number of the sheet it is drawn on.'],
     description: ['What it shows, in one line.', 'For a section, say which way it faces.', 'e.g. SW-facing section of ditch [1005].'],
   },
+  photomodel: {
+    _number: ['The app gives you the next one.', 'Its control points are numbered from it: 1.1, 1.2, 1.3 on model 1.'],
+    subject: ['What the model is of. Choose the closest.'],
+    contexts: ['Every context you can see in the photos.', 'Pick them from the list below, or type the numbers.'],
+    description: ['What it shows and when, in one line.', 'e.g. Pit [1003] fully excavated, looking from the south.'],
+    gcps: ['One for each target on the ground. Use four or more, spread round the edges and at different heights.', 'Write the number on the target so it shows in the photos.', 'The surveyor uses the same number as the point no. The position then fills itself in here.'],
+    scaleBars: ['What scales are in the photos, and how long they are.', 'They are a check on the size of the model.'],
+    camera: ['What took the photos. Use one camera for the whole model.'],
+    lighting: ['Overcast is best. Hard shadows make a model patchy.'],
+    stage: ['Set it to Ready to process when all the photos and points are done.'],
+  },
   fieldwalk: {
     findType: ['What it is. Choose the closest.', 'Not sure? Pick the general type and describe it.'],
     quantity: ['How many of the same thing at this spot. Usually 1.'],

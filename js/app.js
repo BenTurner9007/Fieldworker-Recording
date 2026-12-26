@@ -7,6 +7,7 @@ import { shapeFields, recordToShapes, measure, surveyMatches, surveyMatcher, sur
 import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
 import { sketchFieldHTML, attachSketches, annotateImage, composeImage } from './sketch.js';
 import { attachMunsell } from './munsell.js';
+import { gcpFieldHTML, attachGcps, photoSetHTML, attachPhotoSet, GCP_LAYER } from './photogrammetry.js';
 import { renderColours, headColour } from './theme.js';
 import { gpsFieldHTML, attachGPS } from './gps.js';
 import * as walk from './walk.js';
@@ -125,6 +126,8 @@ function fieldHTML(f, value, record = {}) {
       return bh.samplesFieldHTML(f, value);
     case 'testpitLog': // a test pit's layers and spits, with finds counts: js/testpits.js
       return tp.logFieldHTML(f, value);
+    case 'gcps': // a photogrammetry model's ground control points: js/photogrammetry.js
+      return gcpFieldHTML(f, value);
     case 'staff': // list of people on site: drawn and kept in step by staffList()
       return `<fieldset class="field wide staff-field" data-key="${f.key}"><legend>${esc(f.label)}</legend>
         <input type="hidden" id="${id}" name="${f.key}" value="${esc(JSON.stringify(value || []))}">
@@ -245,7 +248,7 @@ function readForm(form, fields, target) {
   for (const f of fields) {
     const el = field(form, f.key);
     if (!el) continue;
-    if (f.type === 'staff' || f.type === 'boreholeLog' || f.type === 'boreholeSamples' || f.type === 'testpitLog') { try { target[f.key] = JSON.parse(el.value || '[]'); } catch { target[f.key] = []; } }
+    if (f.type === 'staff' || f.type === 'boreholeLog' || f.type === 'boreholeSamples' || f.type === 'testpitLog' || f.type === 'gcps') { try { target[f.key] = JSON.parse(el.value || '[]'); } catch { target[f.key] = []; } }
     else if (f.type === 'gps') { try { target[f.key] = el.value ? JSON.parse(el.value) : null; } catch { /* keep what was there */ } }
     else if (f.type === 'sketch') { try { target[f.key] = el.value ? JSON.parse(el.value) : null; } catch { /* keep what was there */ } }
     else if (f.type === 'tags') target[f.key] = [...form.querySelectorAll(`[name="${f.key}"]:checked`)].map((c) => c.value);
@@ -701,8 +704,10 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 async function saveBackup(project, includePhotos = true) {
   const safe = project.siteCode.replace(/[^\w-]+/g, '_');
   const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
-  download(`${safe}_backup_${stamp}.json`, await projectBackup(project, { includePhotos }), 'application/json');
+  let left = 0;
+  download(`${safe}_backup_${stamp}.json`, await projectBackup(project, { includePhotos, leftOut: (n) => { left = n; } }), 'application/json');
   pref.set(`backup:${project.id}`, new Date().toISOString());
+  if (left) await ask('Backup saved, without some photos', { body: `${left} photogrammetry photo${left === 1 ? ' hasn’t' : 's haven’t'} uploaded yet and ${left === 1 ? 'is' : 'are'} too big for the backup file. Keep the originals, and leave the app open on Wi-Fi until they’ve gone.`, ok: 'OK', cancel: 'Close' });
   toast('Backup saved: keep the file somewhere safe (not just this phone)');
 }
 
@@ -1330,7 +1335,7 @@ function renderExport($el, project, counts, records = []) {
       </div>
       <div class="panel" id="backup-panel">
         <h3>Backup</h3>
-        <p>A single file containing the whole project, including photos. Use it to move a project between devices or to archive it. <strong>Back up at the end of every day</strong>, and copy the file off the phone (email it to yourself, or save it to OneDrive or Google Drive).</p>
+        <p>A single file containing the whole project, including photos. Use it to move a project between devices or to archive it. <strong>Back up at the end of every day</strong>, and copy the file off the phone (email it to yourself, or save it to OneDrive or Google Drive).${counts.photomodel ? ' Photogrammetry photos that have uploaded are left out, as they’re very big and already safe in the photo store.' : ''}</p>
         <p id="backup-status"></p>
         <div class="row wrap">
           <button class="btn primary" id="backup">Full backup</button>
@@ -1788,10 +1793,11 @@ async function viewRecord(pid, type, rid) {
         <fieldset class="panel"><legend>Photos</legend>
           ${fromContext ? `
             <p>${fromContext.photo.length ? fromContext.photo.map((r) => `<a class="ctx" href="#/p/${pid}/photo/${r.id}" title="${esc(TYPES.photo.summary(r))}">${esc(recName('photo', r))}</a>`).join('') : '<span class="muted">No shots logged yet</span>'}</p>
-            <div class="row wrap"><button type="button" class="btn small" data-add="photo">+ Photo</button></div>`
+            <div class="row wrap"><button type="button" class="btn small" data-add="photo">+ Photo</button>${canSee('photomodel') ? '<button type="button" class="btn small" data-add="photomodel">+ Photogrammetry</button>' : ''}</div>`
           : '<p class="muted">Save the context, then log its photos (JPEG numbers) here.</p>'}
         </fieldset>` : ''}
 
+      ${def.photoSet ? photoSetHTML() : ''}
       ${def.hasImages ? `
         <fieldset class="panel"><legend>${esc(def.imagesLabel || 'Images')}</legend>
           <div class="thumbs" id="thumbs"></div>
@@ -2025,7 +2031,7 @@ async function viewRecord(pid, type, rid) {
   // Tap-to-build descriptions: colour, inclusions, cut profile pictures
   if (type === 'context') { attachBuilders(form); attachMunsell(form); }
   // Photos and drawings: tick contexts off the register, shown as [cut] / (fill)
-  if (type === 'photo' || type === 'drawing') contextPicker(form, contexts);
+  if (type === 'photo' || type === 'drawing' || type === 'photomodel') contextPicker(form, contexts);
   if (type === 'sheet') {
     contextPicker(form, allDrawings, 'sheetDrawings', {
       what: 'drawings', register: 'drawing', filter: 'Filter: number, type, context or description',
@@ -2224,7 +2230,7 @@ async function viewRecord(pid, type, rid) {
     });
   }
   // Drawings: filled in from the contexts shown, when they are all in the same intervention
-  if (type === 'drawing' && $int) {
+  if ((type === 'drawing' || type === 'photomodel') && $int) {
     field(form, 'contexts').addEventListener('change', () => {
       if ($int.value.trim()) return;
       const nos = field(form, 'contexts').value.split(/[\s,;]+/).map(bareNo).filter(Boolean);
@@ -2235,7 +2241,7 @@ async function viewRecord(pid, type, rid) {
   document.getElementById('rel-me') && field(form, 'number').addEventListener('input', (e) => { document.getElementById('rel-me').textContent = e.target.value; });
   // + Small find / Bulk find / Sample from a context sheet: filled in, and back here after saving
   for (const b of document.querySelectorAll('[data-add]')) b.onclick = () => {
-    const fields = b.dataset.add === 'photo' ? { contexts: String(record.number) } : b.dataset.add === 'drawing' ? { sheet: String(record.number) } : { context: String(record.number) };
+    const fields = b.dataset.add === 'photo' || b.dataset.add === 'photomodel' ? { contexts: String(record.number) } : b.dataset.add === 'drawing' ? { sheet: String(record.number) } : { context: String(record.number) };
     if (b.dataset.add === 'bulk' && record.intervention) fields.intervention = record.intervention;
     try {
       sessionStorage.setItem('fw:prefill', JSON.stringify({ type: b.dataset.add, fields }));
@@ -2333,6 +2339,19 @@ async function viewRecord(pid, type, rid) {
     document.getElementById('rel-add').onclick = add;
     document.getElementById('rel-target').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
   }
+
+  // Photogrammetry: the control points, and the set of full-size photos
+  if (def.fields.some((f) => f.type === 'gcps')) {
+    const cache = project.siteCode ? await db.get('layers', project.siteCode) : null;
+    attachGcps(form, { number: () => field(form, 'number').value, feats: cache?.layers?.[GCP_LAYER] || [], saved: original });
+  }
+  if (def.photoSet) attachPhotoSet(form, {
+    saved: existingImages, pending: pendingImages, removed: removedImages, toast, touch: () => keep.touch(),
+    count: (n) => { const el = field(form, 'photoCount'); el.value = n; el.dispatchEvent(new Event('change', { bubbles: true })); },
+    make: (file) => ({ id: uid(), recordId: record.id, projectId: pid, name: file.name, mime: file.type, blob: file }),
+    fetchFile: (f) => sync.downloadFile(f),
+    storeThumb: async (f) => { const cur = await db.get('files', f.id); if (cur) await db.put('files', { ...cur, thumb: f.thumb }); },
+  });
 
   // Images
   if (def.hasImages) {
@@ -2770,8 +2789,9 @@ async function linkedRecords(pid, type, record) {
   const out = [];
   for (const [t, d] of Object.entries(TYPES)) {
     const keys = d.fields.filter((f) => (f.type === 'ref' && f.refType === type) || (type === 'trench' && ['trench', 'area'].includes(f.key))).map((f) => f.key);
-    if (!keys.length) continue;
-    const list = (await db.records(pid, t)).filter((r) => r.id !== record.id && keys.some((k) => bareNo(r[k]) === bareNo(record.number)));
+    const byCtx = type === 'context' && t === 'photomodel'; // the contexts a model shows
+    if (!keys.length && !byCtx) continue;
+    const list = (await db.records(pid, t)).filter((r) => r.id !== record.id && (keys.some((k) => bareNo(r[k]) === bareNo(record.number)) || (byCtx && hasRef(r.contexts, bareNo(record.number)))));
     if (list.length) out.push([t, list]);
   }
   return out;

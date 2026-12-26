@@ -152,6 +152,7 @@ Type-level options: `label`, `plural`, `prefix` (e.g. `SF`, `D`), `startNumber`,
 | **Photo** | Camera's **JPEG number** (no blocks) | DSLR photo register | Camera, subject, contexts shown, facing (optional, not on the board), scales, recorder, date |
 | **Drawing sheet** | n (block 10) | Drawing sheet register | Size, what's on it, drawings on the sheet (picked, or typed to create them), recorder, date, notes. Drawings point to it with their sheet number |
 | **Drawing** | `D` + n (block 20) | Drawing register | Type (plan/section/elevation/profile), scale, sheet, intervention (filled in from the contexts), contexts shown, description; **drawing sheet scans** (camera or upload, kept full size up to 6000 px, for georeferencing in QGIS via `qgis/download-drawing-scans.py` and `gis.drawing_scans`) |
+| **Photogrammetry model** | `M` + n (block 10) | Photos and control points for one 3D model | What it shows, contexts, intervention, trench, description, control points (1.1, 1.2…), scale bars, camera, light, stage, and the full-size photo set. Downloaded as a ZIP from the web map |
 | **Diary** | None | Site diary (several a day) | Name, date, time, area, notes, weather, ground conditions, visitors, H&S, delays, ⚑ follow-up for the PM |
 | **Staff log** | None, one per day | Supervisor/admin-only timesheet | Supervisor, site hours, unpaid break, staff present (name, role, in/out, notes), hours totalled. **Copy attendance** from the last log |
 
@@ -442,7 +443,7 @@ These are the survey layers, drawn in QGIS/QField. All are in EPSG:27700, and ea
 | `small_finds` | Point | `find_no` |
 | `bulk_finds` | Point | `context_no`, finds type |
 | `enviro_samples` | Point | `sample_no` |
-| `ground_control_points` | Point | `point_no` |
+| `ground_control_points` | Point | `point_no` (`1.1` = point 1 of photogrammetry model 1; without a dot, site control) |
 | `site_boundary` | Polygon | `site_code` (the red line) |
 
 New tables with a `site_code` column are picked up automatically by the app (`fw_site_layers` is generic).
@@ -838,6 +839,16 @@ Other points:
 - **IDs** (`fw_kit.code`) always contain a number, so they can't clash with the page names (`#/kit/out`), and are never reused.
 - **On the web map (v165, `js/kit-web.js`):** the same `viewKit()` pages in a dialog. `kit.js` moves between pages only through links (`#/kit/…`) and `ctx.go()`, which the dialog handles itself. `keepInMemory()` swaps the IndexedDB stores for ones in the page, so it never touches a phone app open in the same browser.
 - **QR codes** were tried in v161 and taken out in v163: staff type the ID instead. The scanner is in the git history (`js/qr-scan.js`).
+
+### Photogrammetry models (v168, `js/photogrammetry.js`, `js/model-pack.js`, `supabase/photogrammetry.sql`)
+
+- **Record type** `photomodel` (view `fw_photogrammetry_models`), with `photoSet: true`: originals kept as picked, never shrunk, so EXIF survives. `photoCount` on the record lets the web map say how many are still on a phone.
+- **Control points** in `gcps: [{ p, note, e, n, z }]`. The label is worked out as model number + `.` + `p`, so renumbering the model renumbers them (and the surveyed shapes, as for drawings). A saved point that is taken off stays as `{ p, gone: true }`, so its number isn't given out again.
+- **Positions** come from `gis.ground_control_points` by `point_no` (`1.1`, `M1.1` or `GCP 1.1`), else those typed. Surveyed more than once: the latest is used, and a difference over 3 cm is flagged. Height 0 counts as no height. `resolveGcps()` and the `fw_photogrammetry_gcps` view must agree.
+- **Sync:** `pushSets()` runs last, one photo at a time, and gives way when a record is waiting or after a minute. A failed photo upload (e.g. storage full) doesn't stop records going up or coming down.
+- **Not downloaded** to other phones automatically; a tap opens one.
+- **ZIP:** `makeZip` takes blobs from `zipBlob()`, so photos aren't all held in memory. Limit 4 GB. `gcps.csv` holds only points with all three coordinates; the rest are listed in `README.txt`.
+- **Left out of** the deposit pack, the client report and, once uploaded, the backup file.
 
 ### Change history (v82, `js/history.js`, `supabase/record-history.sql`)
 

@@ -109,7 +109,7 @@ export async function buildReport(o) {
 
   // Photos from the week: photo records first, then anything else with a picture. Not from the site
   // diary (its name is the recorder's) or the H&S records (incidents and so on).
-  const reportable = (r) => r.type !== 'diary' && TYPES[r.type].group !== 'safety';
+  const reportable = (r) => r.type !== 'diary' && TYPES[r.type].group !== 'safety' && !TYPES[r.type].photoSet;
   let photos = [];
   if (o.include?.photos && o.image) {
     const byId = new Map(recs.map((r) => [r.id, r]));

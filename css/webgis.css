@@ -499,3 +499,24 @@ button.term-name { cursor: pointer; }
 .mx-note h3 { display: none; }
 .mx-note .panel { background: none; border: 0; padding: 0; overflow: visible; }
 .dlg .mx-toggle { gap: 0.5rem; }
+
+/* ---- photogrammetry models (js/photogrammetry.js) ---- */
+.model-box { border: 1px solid var(--line); border-radius: 8px; padding: 0.6rem 0.8rem; margin: 0.6rem 0; background: var(--bg); }
+.model-box p { margin: 0 0 0.5rem; }
+.model-box p:last-child { margin: 0.5rem 0 0; }
+.gcp-bad { color: var(--err); font-weight: 600; }
+.gcp-ok { color: var(--ok); }
+.gcp-wrap { overflow-x: auto; }
+.gcp-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.gcp-table th, .gcp-table td { text-align: left; padding: 0.25rem 0.4rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.gcp-field { border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem 0.7rem; margin: 0 0 0.7rem; min-width: 0; }
+.gcp-field legend { display: none; } /* the form already has the label above */
+.gcp-table td:not(:last-child), .gcp-table th { white-space: nowrap; word-break: normal; overflow-wrap: normal; }
+.gcp-list { list-style: none; margin: 0 0 0.5rem; padding: 0; display: grid; gap: 0.4rem; }
+.gcp-list li { display: flex; align-items: flex-start; gap: 0.5rem; border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem; }
+.gcp-no { min-width: 2.2rem; padding-top: 0.3rem; }
+.gcp-body { flex: 1; min-width: 0; }
+.gcp-body input { width: 100%; min-width: 0; }
+.gcp-status { display: block; margin-top: 0.2rem; }
+.gcp-xyz { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
+.gcp-list .x { border: 0; background: none; cursor: pointer; padding: 0.3rem 0.5rem; }

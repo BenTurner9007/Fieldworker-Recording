@@ -4,6 +4,7 @@ import { logText as tpLogText } from './testpits.js';
 import { db } from './db.js';
 import { TYPES, RELATIONSHIPS, LICENCES, staffHours } from './schema.js';
 import { downloadFile } from './sync.js';
+import { gcpText } from './photogrammetry.js';
 import { sketchData, sketchFileName, sketchPNGBlob, SKETCHED, SKETCH_KINDS } from './sketch.js';
 
 export function csvCell(v) {
@@ -41,7 +42,8 @@ export function flatten(record, type, walks = {}) {
     } else if (f.type === 'boreholeLog') { // one unit per part: "0.00–0.30 m Topsoil (Topsoil): dark brown silty loam"
       const m = (v) => (v === '' || v == null || isNaN(Number(v)) ? '?' : Number(v).toFixed(2));
       row[f.key] = (Array.isArray(record[f.key]) ? record[f.key] : []).map((u) => `${String(u.ctx ?? '').trim() ? `(${String(u.ctx).trim().replace(/^\(|\)$/g, '')}) ` : ''}${m(u.top)}–${m(u.base)} m ${u.lith || ''}${u.unit ? ` (${u.unit})` : ''}${u.desc ? `: ${u.desc}` : ''}`.trim()).join('; ');
-    } else if (f.type === 'testpitLog') row[f.key] = tpLogText(record[f.key]); // "0–25 cm (301) Turf / topsoil: dark brown loam [3 pottery]; …"
+    } else if (f.type === 'gcps') row[f.key] = gcpText(record[f.key], record.number); // "1.1 (NE corner); 1.2": the surveyed positions are in the model's ZIP
+    else if (f.type === 'testpitLog') row[f.key] = tpLogText(record[f.key]); // "0–25 cm (301) Turf / topsoil: dark brown loam [3 pottery]; …"
     else row[f.key] = f.type === 'sketch' ? (record[f.key]?.s?.length ? 'drawn' : '') : f.type === 'tags' ? (record[f.key] || []).join('; ') : record[f.key];
   }
   if (type === 'context') row.relationships = relationshipText(record);
@@ -226,7 +228,18 @@ function crc32(d) {
   for (let i = 0; i < d.length; i++) c = CRC_TABLE[(c ^ d[i]) & 0xff] ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
+/**
+ * One big file (a photo) as a ZIP entry, without holding every file's contents in memory at once.
+ * head: its first 128 KB, for the camera details.
+ */
+export async function zipBlob(name, blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  return { entry: { name, blob, crc: crc32(bytes), size: bytes.length }, head: bytes.slice(0, 131072) };
+}
+
+/** entries: [{ name, data (Uint8Array) }], or ones from zipBlob */
 export function makeZip(entries) {
+  if (entries.reduce((t, e) => t + (e.blob ? e.size : e.data.length), 0) > 4e9) throw new Error('it would be over 4 GB, too big for one ZIP file');
   const now = new Date();
   const time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
   const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
@@ -239,12 +252,12 @@ export function makeZip(entries) {
     const name = new TextEncoder().encode(String(e.name).split('/')
       .map((part) => part.replace(/[\\:*?"<>|\x00-\x1f]+/g, '_').replace(/^\.+/, '_'))
       .filter(Boolean).join('/'));
-    const crc = crc32(e.data), size = e.data.length;
+    const crc = e.blob ? e.crc : crc32(e.data), size = e.blob ? e.size : e.data.length;
     const h = new DataView(new ArrayBuffer(30));
     h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);
     h.setUint16(10, time, true); h.setUint16(12, date, true); h.setUint32(14, crc, true);
     h.setUint32(18, size, true); h.setUint32(22, size, true); h.setUint16(26, name.length, true);
-    parts.push(h, name, e.data);
+    parts.push(h, name, e.blob || e.data);
     const c = new DataView(new ArrayBuffer(46));
     c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
     c.setUint16(12, time, true); c.setUint16(14, date, true); c.setUint32(16, crc, true);
@@ -273,18 +286,29 @@ async function dataURLToBlob(url) {
   return (await fetch(url)).blob();
 }
 
-/** Full backup of one project, photos included. */
-export async function projectBackup(project, { includePhotos = true } = {}) {
+// Photogrammetry sets are hundreds of MB: one that is already uploaded is safe in the photo store, and
+// more than this waiting to upload would make a backup file too big to save at all.
+const MAX_SET_BACKUP = 150e6;
+
+/** Full backup of one project, photos included. leftOut(n): photogrammetry photos not in it that aren't uploaded either. */
+export async function projectBackup(project, { includePhotos = true, leftOut = () => {} } = {}) {
   const records = await db.records(project.id);
   const files = [];
+  let sets = 0, left = 0;
   if (includePhotos) {
     for (const r of records) {
       for (const f of await db.filesFor(r.id)) {
         if (!f.blob) continue; // photo from another phone that hasn't been downloaded here
+        if (TYPES[r.type]?.photoSet) {
+          if (f.uploaded) continue;
+          if (sets + f.blob.size > MAX_SET_BACKUP) { left++; continue; }
+          sets += f.blob.size;
+        }
         files.push({ id: f.id, recordId: f.recordId, projectId: f.projectId, name: f.name, mime: f.mime, data: await blobToDataURL(f.blob) });
       }
     }
   }
+  if (left) leftOut(left);
   // "fieldworker-recording" is the app's original name: kept so every version can read every backup
   return JSON.stringify({ app: 'fieldworker-recording', version: 1, exported: new Date().toISOString(), project, records, files });
 }

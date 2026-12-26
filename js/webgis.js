@@ -18,12 +18,14 @@ import { icon } from './icons.js';
 import { symbolFor, colour, evalLabel, mainColour } from './qgis-style.js';
 import { HACHURE_LAYER, SLOPE_LAYER, isHachures, hachureParts } from './hachures.js';
 import { registerForms } from './custom-forms.js';
-import { recordNo, OWN_COLUMN, recordToShapes, bulkRecordKeys, bulkShapeKey, PLACED_BY_CONTEXT, surveyCheck } from './shape-fields.js';
+import { shapeNo, OWN_COLUMN, recordToShapes, bulkRecordKeys, bulkShapeKey, PLACED_BY_CONTEXT, surveyCheck } from './shape-fields.js';
 import { munsellHex } from './munsell.js';
 import { termsFieldHTML, termsOf } from './terms.js';
 import { depositPack, archiveTypes } from './archive.js';
 import { download, registerCSV, registerRows, staffRows } from './export.js';
 import { makePDF } from './pdf.js';
+import * as photogram from './photogrammetry.js';
+import { modelPack } from './model-pack.js';
 import { openKit, kitOut } from './kit-web.js';
 import { numericSort } from './db.js';
 import { openResearch } from './research-ui.js';
@@ -940,7 +942,8 @@ function recordsForShape(props) {
   for (const [col, type] of Object.entries(COL_TYPE)) {
     const v = props[col];
     if (v == null || v === '') continue;
-    const want = recordNo(type, v).toLowerCase();
+    const want = shapeNo(type, v).toLowerCase();
+    if (!want && type === 'photomodel') continue; // site control (GCP1), not a model's point
     const rec = S.records.find((r) => r.type === type && bare(r.number) === want);
     out.push({ col, type, value: v, rec });
   }
@@ -992,7 +995,7 @@ function ownShapes(r) {
   const hits = [];
   for (const [name, feats] of Object.entries(S.layers)) {
     feats.forEach((f, i) => {
-      if (f.props?.[col] != null && f.props[col] !== '' && recordNo(r.type, f.props[col]).toLowerCase() === want) hits.push({ name, i, f });
+      if (f.props?.[col] != null && f.props[col] !== '' && shapeNo(r.type, f.props[col]).toLowerCase() === want) hits.push({ name, i, f });
     });
   }
   return hits;
@@ -1193,6 +1196,7 @@ function display(f, v, r) {
       for (const s of segs) { pts += s.length; for (let i = 1; i < s.length; i++) m += Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]); }
       return pts ? `${m >= 1000 ? (m / 1000).toFixed(2) + ' km' : Math.round(m) + ' m'} walked` : '';
     }
+    case 'gcps': return photogram.gcpTableHTML(photogram.resolveGcps(r || {}, S.layers?.[photogram.GCP_LAYER]));
     case 'testpitLog': return tp.logViewHTML({ ...(r || {}), log: v });
     case 'boreholeLog': {
       const us = Array.isArray(v) ? v : [];
@@ -1245,7 +1249,7 @@ function sheetHTML(r) {
     if (f.section && f.section !== sec) { flush(); sec = f.section; }
     const v = display(f, r[f.key], r);
     if (!v) continue;
-    rows += f.type === 'textarea' || /^borehole|^testpit/.test(f.type) || f.wide ? `<dt class="wide">${esc(f.label)}</dt><dd class="wide">${v}</dd>` : `<dt>${esc(f.label)}</dt><dd>${v}</dd>`;
+    rows += f.type === 'textarea' || /^borehole|^testpit|^gcps/.test(f.type) || f.wide ? `<dt class="wide">${esc(f.label)}</dt><dd class="wide">${v}</dd>` : `<dt>${esc(f.label)}</dt><dd>${v}</dd>`;
   }
   flush();
   if (r.type === 'context' && r.relationships?.length) {
@@ -1269,7 +1273,8 @@ async function openRecord(id, zoom = true) {
   const def = TYPES[r.type] || { label: r.type, fields: [] };
   const shapes = shapesForRecord(r);
   const related = relatedTo(r);
-  const pics = S.client ? [] : S.files.filter((f) => f.record_id === r.id && /^image\//.test(f.mime || 'image/'));
+  const set = !S.client && def.photoSet;
+  const pics = S.client || set ? [] : S.files.filter((f) => f.record_id === r.id && /^image\//.test(f.mime || 'image/'));
   const docs = S.client ? [] : S.files.filter((f) => f.record_id === r.id && f.mime === 'application/pdf');
   const log = !S.client && Array.isArray(r.changeLog) ? [...r.changeLog].reverse() : [];
   const hist = !S.client && Array.isArray(r.interpretationHistory) ? r.interpretationHistory : [];
@@ -1290,6 +1295,7 @@ async function openRecord(id, zoom = true) {
       ${summary ? `<p class="summary">${esc(summary)}</p>` : ''}
       ${r.type === 'hazard' && editable ? '<p class="row wrap shape-tools"><span class="muted small">Redraw on the map as a</span> <button class="btn small" data-redraw="Point">point</button> <button class="btn small" data-redraw="Line">line</button> <button class="btn small" data-redraw="Area">area</button></p>' : ''}
       ${r.type === 'context' && canEdit() ? '<p class="dl-row"><span>Context sheet:</span> <button class="btn small" id="cs-pdf">⬇ PDF</button> <button class="btn small" id="cs-csv">⬇ CSV</button></p>' : ''}
+      ${set ? modelPhotosHTML(r) : ''}
       ${todoHTML(r, editable)}
       ${sheetHTML(r)}
       ${docs.length ? `<h3>Documents</h3><ul class="links">${docs.map((f) => `<li><button class="link" data-doc="${esc(f.path)}">📄 ${esc(f.name || 'document.pdf')}</button></li>`).join('')}</ul>` : ''}
@@ -1305,6 +1311,7 @@ async function openRecord(id, zoom = true) {
   wirePanel();
   $('back').onclick = showSummary;
   if ($('zoom')) $('zoom').onclick = () => zoomToRecord(r, shapes);
+  if ($('md-zip')) $('md-zip').onclick = () => working(() => downloadModel(r));
   if ($('cs-pdf')) $('cs-pdf').onclick = () => working(() => sheetsPDF([r]));
   if ($('cs-csv')) $('cs-csv').onclick = () => working(() => saveCSV('context', [r], `context_${r.number}`));
   if ($('mx-open')) $('mx-open').onclick = () => matrixDialog(r.number);
@@ -1330,6 +1337,35 @@ async function openRecord(id, zoom = true) {
   }));
   if (zoom) zoomToRecord(r, shapes, true);
   markInList(id);
+}
+
+// ---------- photogrammetry models: the photos and control points, handed over as a ZIP ----------
+const modelFiles = (r) => S.files.filter((f) => f.record_id === r.id && /^image\//.test(f.mime || 'image/'));
+function modelPhotosHTML(r) {
+  const here = modelFiles(r).length, want = Math.max(here, Number(r.photoCount) || 0);
+  const pts = photogram.resolveGcps(r, S.layers?.[photogram.GCP_LAYER]), ok = pts.filter(photogram.gcpReady).length;
+  return `<div class="model-box">
+    <p><strong>${here} photo${here === 1 ? '' : 's'}</strong>${want > here ? ` <span class="gcp-bad">of ${want}: ${want - here} still to come from a phone</span>` : ''}<br>
+      <strong>${ok} of ${pts.length} control point${pts.length === 1 ? '' : 's'}</strong> with coordinates</p>
+    <button class="btn primary" id="md-zip" ${here || ok ? '' : 'disabled'}>⬇ Photos and GCPs (ZIP)</button>
+    <p class="muted small">Full-size photos, the control points as a CSV, the form’s details and notes for Metashape and WebODM. To add photos from a camera card, open this model in the app on a computer.</p></div>`;
+}
+/** Fetch the model's photos (the list and survey points afresh, as phones may have added some) and save the ZIP. */
+async function downloadModel(r) {
+  busy(true, 'Checking for new photos…');
+  const { data, error } = await S.sb.from('fw_files').select('id,record_id,path,name,mime').eq('record_id', r.id).eq('deleted', false).order('name');
+  if (error) throw error;
+  S.files = [...S.files.filter((f) => f.record_id !== r.id), ...data];
+  await reloadLayers();
+  const project = await fullProject();
+  const out = await modelPack(project, r, { files: modelFiles(r), layers: S.layers,
+    blob: async (f) => { const { data: b, error: e } = await S.sb.storage.from(BUCKET).download(f.path); if (e) throw e; return b; },
+    onProgress: (i, n) => busy(true, `Fetching photo ${i} of ${n}…`) });
+  if (!out.photos && !out.ready) throw new Error('there are no photos or control points to download yet');
+  download(out.name, out.blob);
+  if (S.open?.id === r.id) openRecord(r.id, false);
+  const lost = out.missing.length + out.waiting;
+  toast(lost ? `Saved with ${out.photos} photos, but ${lost} ${lost === 1 ? 'is' : 'are'} missing: see README.txt in the ZIP` : `Saved: ${out.photos} photos and ${out.ready} control points`, lost ? 'err' : '');
 }
 
 // What a record still lacks (the same prompts the phones give): team only
@@ -1454,6 +1490,7 @@ function inputFor(f, v, rec = {}) {
     case 'textarea': return `<textarea ${common} rows="${f.rows || 4}">${esc(v ?? '')}</textarea>`;
     case 'boreholeLog': return bh.logFieldHTML(f, v);
     case 'testpitLog': return tp.logFieldHTML(f, v);
+    case 'gcps': return photogram.gcpFieldHTML(f, v);
     case 'boreholeSamples': return bh.samplesFieldHTML(f, v);
     case 'number': return `<input ${common} type="number" step="any" value="${esc(v ?? '')}">`;
     case 'date': return `<input ${common} type="date" value="${esc(v ?? '')}">`;
@@ -1501,7 +1538,7 @@ function editRecord(r, opts = {}) {
       const shown = !f.showIf || safeShow(f, draft);
       const head = f.section && f.section !== sec ? ((sec = f.section), `<h3 class="wide">${esc(sec)}</h3>`) : '';
       const ro = READ_ONLY.has(f.type);
-      return `${head}<div class="field${f.wide || f.type === 'textarea' || f.type === 'tags' || /^borehole|^testpit/.test(f.type) ? ' wide' : ''}${mine.has(f.key) ? ' mine' : ''}" data-key="${esc(f.key)}" ${shown ? '' : 'hidden'}>
+      return `${head}<div class="field${f.wide || f.type === 'textarea' || f.type === 'tags' || /^borehole|^testpit|^gcps/.test(f.type) ? ' wide' : ''}${mine.has(f.key) ? ' mine' : ''}" data-key="${esc(f.key)}" ${shown ? '' : 'hidden'}>
         <label for="f-${esc(f.key)}">${esc(f.label)}${f.required ? ' *' : ''}</label>
         ${ro ? `<div class="ro">${display(f, draft[f.key], draft) || '<span class="muted">—</span>'} <span class="muted small">(change this on the phone)</span></div>` : inputFor(f, draft[f.key], draft)}
         ${f.hint && !ro ? `<small>${esc(f.hint)}</small>` : ''}
@@ -1534,6 +1571,7 @@ function editRecord(r, opts = {}) {
     if (def.fields.some((f) => f.type === 'testpitLog')) {
       tp.logEditor(form, { taken: tp.contextNumbersIn(S.records.filter((x) => x.type === r.type), r.id), pitNo: () => r.number, site: S.project?.siteCode || '', get: () => ({ finalDepth: form.elements.finalDepth?.value, date: form.elements.date?.value }) });
     }
+    if (def.fields.some((f) => f.type === 'gcps')) photogram.attachGcps(form, { number: () => r.number, feats: S.layers?.[photogram.GCP_LAYER], saved: r });
     S.dirty = !!opts.draft;
     form.oninput = form.onchange = () => {
       S.dirty = true;
@@ -1559,7 +1597,7 @@ function readInto(form, def, rec) {
     const el = box.querySelector(`[name="${CSS.escape(f.key)}"]`);
     if (!el) continue;
     if (f.type === 'checkbox') rec[f.key] = el.checked;
-    else if (f.type === 'boreholeLog' || f.type === 'boreholeSamples' || f.type === 'testpitLog') { try { rec[f.key] = JSON.parse(el.value || '[]'); } catch { /* keep what was there */ } }
+    else if (f.type === 'boreholeLog' || f.type === 'boreholeSamples' || f.type === 'testpitLog' || f.type === 'gcps') { try { rec[f.key] = JSON.parse(el.value || '[]'); } catch { /* keep what was there */ } }
     else if (f.type === 'number') rec[f.key] = el.value === '' ? '' : Number(el.value);
     else rec[f.key] = el.value.trim();
   }
@@ -1628,7 +1666,7 @@ function staleSave(original, draft, form) {
     const { data, error } = await S.sb.from('fw_records').select('id,type,number,data,updated_at,easting,northing').eq('id', original.id).maybeSingle();
     if (error || !data) { e.target.disabled = false; toast(`Couldn’t fetch it: ${error?.message || 'the record has been deleted'}`, 'err'); return; }
     const def = TYPES[original.type];
-    const norm = (v) => (Array.isArray(v) ? v.join('; ') : v === false ? '' : String(v ?? ''));
+    const norm = (v) => (Array.isArray(v) ? v.map((x) => (x && typeof x === 'object' ? JSON.stringify(x) : x)).join('; ') : v === false ? '' : String(v ?? ''));
     const same = (x, y) => norm(x) === norm(y);
     const fresh = fromRow(data);
     const mine = new Set(), theirs = {};
@@ -1929,6 +1967,7 @@ const PDF_COLUMNS = {
   photo: 'number camera subject contexts facing scales recorder date',
   sheet: 'number sheetSize description recorder date',
   drawing: 'number drawingType scale sheet intervention contexts description recorder date',
+  photomodel: 'number subject contexts intervention trench description gcps photoCount camera stage recorder date',
   fieldwalk: 'number findType quantity description grid_ref area walk recorder date',
   detect: 'number findType material quantity period description grid_ref depth treasure pasId recorder date',
   borehole: 'number method transect grid_ref groundLevel finalDepth termination waterStrike notes recorder date',
@@ -2088,7 +2127,7 @@ async function archiveDialog() {
   const dlg = $('dlg');
   const canSee = (t) => t !== 'staff' || isSupervisor();
   const types = archiveTypes(S.project, canSee).filter((t) => S.records.some((r) => r.type === t));
-  const nPics = S.files.filter((f) => S.byId.has(f.record_id) && types.includes(S.byId.get(f.record_id).type)).length;
+  const nPics = S.files.filter((f) => { const t = S.byId.get(f.record_id)?.type; return t && types.includes(t) && !TYPES[t].photoSet; }).length;
   const nCtx = S.records.filter((r) => r.type === 'context').length;
   const site = safeName(S.project.siteCode);
   dlg.innerHTML = `
@@ -2103,7 +2142,7 @@ async function archiveDialog() {
         <li><label><input type="checkbox" name="pics" ${nPics ? 'checked' : 'disabled'}> <span><strong>Photos, drawing scans and sketches</strong> (${nPics} file${nPics === 1 ? '' : 's'}${nPics > 40 ? ': this can take a few minutes' : ''})</span></label></li>
         <li><label><input type="checkbox" checked disabled> <span><strong>Metadata</strong>: data dictionary, Dublin Core, file list with checksums, licence and a README</span></label></li>
       </ul>
-      <p class="muted small">Left out on purpose, as on the phone: staff timesheets, the site diary, the notebook and the health and safety records.</p>
+      <p class="muted small">Left out on purpose, as on the phone: staff timesheets, the site diary, the notebook and the health and safety records.${S.records.some((r) => r.type === 'photomodel') ? ' The photos for photogrammetry models are left out too, as they’re very big: download each set from its own record.' : ''}</p>
       <div class="actions">
         <button type="button" class="btn primary" id="ar-go">⬇ Download archive (ZIP)</button>
         ${nCtx ? '<button type="button" class="btn" id="ar-print">🖨 Open context sheets to print</button>' : ''}

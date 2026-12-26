@@ -10,6 +10,7 @@
 //     or delete it from the app. Shown under the phone's own log when there is signal.
 
 import { TYPES, RELATIONSHIPS } from './schema.js';
+import { gcpText } from './photogrammetry.js';
 
 const MAX_LOG = 200;       // entries kept on a record (the database keeps everything)
 const MAX_TEXT = 300;      // longest value kept in an entry
@@ -28,6 +29,7 @@ export function valueText(f, v) {
     case 'gps': return v.gridRef ? `${v.gridRef}${v.accuracy != null ? ` ± ${Math.round(v.accuracy)} m` : ''}` : (Number.isFinite(v.easting) ? `E ${Math.round(v.easting)} N ${Math.round(v.northing)}` : '');
     case 'checkbox': return 'Yes';
     case 'sketch': return v?.s?.length ? `drawn (${v.s.length} line${v.s.length === 1 ? '' : 's'})` : '';
+    case 'gcps': return clip(gcpText(v));
     case 'staff': return (v || []).filter((p) => p.name).map((p) => `${p.name}${p.in || p.out ? ` ${p.in || '?'}–${p.out || '?'}` : ''}`).join('; ');
     default: break;
   }

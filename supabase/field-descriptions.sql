@@ -75,7 +75,7 @@ declare
     ('sample_no', 'Sample number. Use the same number as in the app to link the two.'),
     ('drawing_no', 'Drawing number. Use the same number as in the app to link the two. 3.1, 3.2… are points on drawing 3.'),
     ('walk_no', 'Walk number.'),
-    ('point_no', 'Survey point number.'),
+    ('point_no', 'Survey point number. For a photogrammetry target use the model number, a dot, then the point: 1.1, 1.2.'),
     ('sheet_no', 'Drawing sheet number.'),
     ('trench', 'The trench it is in.'),
     ('area', 'The area of the site it is in.'),

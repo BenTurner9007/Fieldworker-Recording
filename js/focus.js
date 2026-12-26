@@ -21,6 +21,7 @@ const ESSENTIALS = {
   sample: 'context sampleType purpose volume containers recorder date',
   photo: 'camera subject contexts facing recorder date',
   drawing: 'drawingType scale sheet contexts recorder date',
+  photomodel: 'subject contexts gcps recorder date',
   fieldwalk: 'findType quantity location area recorder date',
   detect: 'findType material quantity location area depth treasure recorder date',
   borehole: 'date recorder groundLevel location finalDepth termination waterStrike log',

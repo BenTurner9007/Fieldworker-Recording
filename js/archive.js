@@ -31,7 +31,7 @@ async function sha256(bytes) {
 
 const DATATYPE = {
   text: 'text', textarea: 'text (free)', number: 'decimal number', select: 'text (from a list)', date: 'date (YYYY-MM-DD)',
-  time: 'time (HH:MM)', checkbox: 'yes/no (Y or N)', ref: 'text (a register number)', sketch: 'flag ("drawn")',
+  time: 'time (HH:MM)', checkbox: 'yes/no (Y or N)', ref: 'text (a register number)', sketch: 'flag ("drawn")', gcps: 'text (control points)',
 };
 const BUILT_IN = {
   number: ['Register number', 'text', 'The record’s number with its register prefix (e.g. SF12, D4, or a plain context number)'],
@@ -263,6 +263,7 @@ export async function depositPack(project, { types, onProgress = () => {}, appVe
   // Pictures (photos, drawing scans, trench and other record pictures) and sketches
   const pics = [];
   for (const type of pictures ? types : []) {
+    if (TYPES[type].photoSet) continue; // hundreds of MB each: downloaded model by model (js/model-pack.js)
     for (const r of await src.records(project.id, type)) {
       for (const f of await src.filesFor(r.id)) {
         const def = TYPES[type];

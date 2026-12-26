@@ -114,6 +114,7 @@ function cellValue(f, raw, problems) {
       if (old) return f.renamed[old];
       problems.push(`${f.label}: “${v}” isn’t one of the choices (kept as typed)`); return v;
     }
+    case 'gcps': return undefined; // control points come from the form and the survey, not a spreadsheet cell
     default: return v;
   }
 }
