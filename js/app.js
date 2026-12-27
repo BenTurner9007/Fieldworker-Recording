@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { TYPES, PROJECT_FIELDS, PROJECT_REGISTERS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, checkList, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
 import { conceptFor } from './fish-terms.js';
 import { shapeFields, recordToShapes, measure, surveyMatches, surveyMatcher, surveyCheck, surveyKey, recordNo, OWN_COLUMN, PLACED_BY_CONTEXT } from './shape-fields.js';
-import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML, followContexts } from './helpers.js';
+import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML, followContexts, isPicture } from './helpers.js';
 import { sketchFieldHTML, attachSketches, annotateImage, composeImage } from './sketch.js';
 import { attachMunsell } from './munsell.js';
 import { gcpFieldHTML, attachGcps, photoSetHTML, attachPhotoSet, GCP_LAYER } from './photogrammetry.js';
@@ -2464,6 +2464,7 @@ async function viewRecord(pid, type, rid) {
           pendingImages.push({ id: uid(), recordId: record.id, projectId: pid, name: file.name, mime: 'application/pdf', blob: file });
           continue;
         }
+        if (!isPicture(file)) { toast(`${file.name} isn’t a photo the app can keep`, 'err'); continue; }
         const blob = await shrink(file, def.imageMax || 2000, def.imageMax ? 0.92 : 0.85);
         pendingImages.push({ id: uid(), recordId: record.id, projectId: pid, name: file.name, mime: blob.type || file.type, blob });
       }

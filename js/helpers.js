@@ -6,6 +6,23 @@ import { INCL_FREQ, INCL_SIZE, INCL_SHAPE, INCL_STUFF } from './research.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// ---------- Pictures the app can keep ----------
+// Photos only. SVG "pictures" are left out: they are documents that can carry code. The photo store
+// keeps the same list (supabase/security-dec26.sql, part 8), so change both together: a type the app
+// takes but the store refuses would never upload.
+const PICTURE_TYPES = new Set([
+  'jpeg', 'jpg', 'pjpeg', 'png', 'webp', 'gif', 'bmp', 'x-ms-bmp', 'tiff', 'avif', 'jxl', 'heic',
+  'heif', 'heic-sequence', 'heif-sequence', 'dng', 'x-dng', 'x-adobe-dng', 'x-canon-cr2',
+  'x-canon-cr3', 'x-nikon-nef', 'x-sony-arw', 'x-fuji-raf', 'x-panasonic-rw2', 'x-olympus-orf',
+  'x-samsung-srw',
+].map((t) => `image/${t}`));
+
+/** Is this file (or saved { mime, name }) a photo the app can keep? One with no type at all goes by its name. */
+export const isPicture = ({ type, mime, name }) => {
+  const t = String(type || mime || '').toLowerCase();
+  return t ? PICTURE_TYPES.has(t) : !/\.(svgz?|x?html?|xml)$/i.test(name || '');
+};
+
 // ---------- Colour ----------
 const SHADES = ['light', 'mid', 'dark'];
 const TONES = ['greyish', 'brownish', 'reddish', 'yellowish', 'orangey', 'greenish', 'bluish', 'blackish'];

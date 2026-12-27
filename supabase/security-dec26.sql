@@ -25,11 +25,17 @@ create policy "fw admins change photos" on storage.objects
 create policy "fw admins remove photos" on storage.objects
   for delete to authenticated using (bucket_id = 'fieldwork-photos' and public.fw_is_admin());
 
--- 2. Images only, 25 MB each (phone photos are usually 2–8 MB). PDFs stay allowed once
+-- 2. Photos only (see part 8), 25 MB each (phone photos are usually 2–8 MB). PDFs stay allowed once
 --    health-safety.sql has added them (for H&S documents), so running this again is safe.
 update storage.buckets
    set file_size_limit = 25 * 1024 * 1024,
-       allowed_mime_types = array['image/*']
+       allowed_mime_types = array[
+           'image/jpeg', 'image/jpg', 'image/pjpeg', 'image/png', 'image/webp', 'image/gif',
+           'image/bmp', 'image/x-ms-bmp', 'image/tiff', 'image/avif', 'image/jxl', 'image/heic',
+           'image/heif', 'image/heic-sequence', 'image/heif-sequence', 'image/dng', 'image/x-dng',
+           'image/x-adobe-dng', 'image/x-canon-cr2', 'image/x-canon-cr3', 'image/x-nikon-nef',
+           'image/x-sony-arw', 'image/x-fuji-raf', 'image/x-panasonic-rw2', 'image/x-olympus-orf',
+           'image/x-samsung-srw']
          || case when 'application/pdf' = any (coalesce(allowed_mime_types, array[]::text[]))
                  then array['application/pdf'] else array[]::text[] end
  where id = 'fieldwork-photos';
@@ -112,3 +118,17 @@ begin
     execute format('revoke execute on function %s from public, anon, authenticated', v.fn);
   end loop;
 end $$;
+
+-- 7. (Third check, 27 Dec 2026) Changing a file's entry needs the same right as seeing it, so a
+--    recorder can't move a picture off someone else's incident report onto a record they can open.
+do $$
+begin
+  if to_regprocedure('public.fw_file_visible(text)') is null then return; end if;
+  drop policy if exists "team can change" on public.fw_files;
+  create policy "team can change" on public.fw_files for update to authenticated
+    using (public.fw_file_visible(record_id)) with check (public.fw_file_visible(record_id));
+end $$;
+
+-- 8. (Third check) The photo store no longer takes SVG, which can carry code: part 2 above lists the
+--    photo types it keeps, the same list as PICTURE_TYPES in js/helpers.js. The client view
+--    (fw_portal_site in webgis.sql) also leaves out who did the CAT scan and who located services.

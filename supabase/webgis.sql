@@ -118,8 +118,8 @@ declare
   -- conditions, custom forms and their definitions.
   shown constant text[] := array['trench', 'context', 'intervention', 'feature', 'find', 'bulk', 'sample',
     'photo', 'drawing', 'fieldwalk', 'detect', 'walk', 'borehole'];
-  -- Fields a client doesn't see: who recorded and edited things, and the change history.
-  hidden constant text[] := array['recorder', 'updatedBy', 'createdBy', 'changeLog', 'interpretationHistory',
+  -- Fields a client doesn't see: who recorded, scanned and edited things, and the change history.
+  hidden constant text[] := array['recorder', 'catBy', 'updatedBy', 'createdBy', 'changeLog', 'interpretationHistory',
     'reflection', 'pics', 'dirty'];
 begin
   select p.id, p.name, p.site_code, p.data into prj from public.fw_projects p where p.id = p_project and not p.deleted;
@@ -128,7 +128,7 @@ begin
     raise exception 'You don''t have access to this project' using errcode = '42501';
   end if;
 
-  -- The site plan layers (as fw_site_layers), without who edited them
+  -- The site plan layers (as fw_site_layers), without who surveyed or edited them
   for r in
     select g.f_table_name as t, g.f_geometry_column as c
     from extensions.geometry_columns g
@@ -141,7 +141,7 @@ begin
   loop
     execute format(
       'select coalesce(jsonb_agg(jsonb_build_object(
-                ''props'', jsonb_strip_nulls(to_jsonb(s) - %L - ''edited_by'' - ''edited_at'' - ''last_user'' - ''import_note''),
+                ''props'', jsonb_strip_nulls(to_jsonb(s) - %L - ''edited_by'' - ''edited_at'' - ''last_user'' - ''located_by'' - ''import_note''),
                 ''geom'', extensions.st_asgeojson(s.%I, 2)::jsonb)), ''[]''::jsonb)
          from gis.%I s
         where s.site_code = $1 and s.%I is not null',

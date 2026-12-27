@@ -10,6 +10,7 @@
 // is the same number (1.1, or M1.1 / GCP 1.1). Keep in step with supabase/photogrammetry.sql.
 
 import { icon } from './icons.js';
+import { isPicture } from './helpers.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const GCP_LAYER = 'ground_control_points';
@@ -324,7 +325,7 @@ export function attachPhotoSet(form, { saved, pending, removed, count, make, fet
     }
     for (const file of files) {
       say(`Adding ${++done} of ${files.length}…`);
-      if (!/^image\//.test(file.type)) { bad.push(`${file.name} isn’t a picture the app can keep`); continue; }
+      if (!file.type || !isPicture(file)) { bad.push(`${file.name} isn’t a picture the app can keep`); continue; }
       if (file.size > MAX_PHOTO) { bad.push(`${file.name} is over 25 MB`); continue; }
       // Picked twice (iPhones call every shot from "Take one" image.jpg, so the size counts too)
       if (items().some((f) => f.name === file.name && f.blob?.size === file.size)) { same++; continue; }

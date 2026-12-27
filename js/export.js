@@ -5,6 +5,7 @@ import { db } from './db.js';
 import { TYPES, RELATIONSHIPS, LICENCES, staffHours } from './schema.js';
 import { downloadFile } from './sync.js';
 import { gcpText } from './photogrammetry.js';
+import { isPicture } from './helpers.js';
 import { sketchData, sketchFileName, sketchPNGBlob, SKETCHED, SKETCH_KINDS } from './sketch.js';
 
 export function csvCell(v) {
@@ -322,13 +323,21 @@ export async function importBackup(text) {
   if (!data.project.id || !Array.isArray(records) || !Array.isArray(fileList) || records.some((r) => !r || !r.id)) {
     throw new Error('This backup file is damaged, so nothing was imported.');
   }
+  // Only plain ids and photos (or PDFs), as the app makes them and the database insists on. Anything
+  // else means the file was changed by hand, and could put someone else's links or pages in the app.
+  const plain = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id);
+  if (!plain(data.project.id) || records.some((r) => !plain(r.id) || !plain(r.projectId) || !/^[a-z]{1,20}$/.test(r.type || ''))
+    || fileList.some((f) => f && ((f.id && !plain(f.id)) || !plain(f.recordId) || (f.projectId && !plain(f.projectId))
+      || !(f.mime === 'application/pdf' || isPicture({ mime: f.mime, name: f.name }))))) {
+    throw new Error('This backup file has been changed since the app made it, so nothing was imported.');
+  }
   // Decode every photo first. If one is damaged, stop before anything is written,
   // so a failed import never leaves a half-restored project behind.
   const blobs = [];
   for (const f of fileList) {
     try {
       if (!f || !f.id || !/^data:/.test(f.data || '')) throw new Error();
-      blobs.push(await dataURLToBlob(f.data));
+      blobs.push(new Blob([await dataURLToBlob(f.data)], { type: f.mime || 'image/jpeg' })); // its listed type, never the one inside the data
     } catch {
       const name = f && f.name ? `Photo ${f.name}` : 'A photo';
       throw new Error(`${name} in this backup is damaged, so nothing was imported.`);
