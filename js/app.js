@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { TYPES, PROJECT_FIELDS, PROJECT_REGISTERS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, checkList, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
 import { conceptFor } from './fish-terms.js';
 import { shapeFields, recordToShapes, measure, surveyMatches, surveyMatcher, surveyCheck, surveyKey, recordNo, OWN_COLUMN, PLACED_BY_CONTEXT } from './shape-fields.js';
-import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML } from './helpers.js';
+import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML, followContexts } from './helpers.js';
 import { sketchFieldHTML, attachSketches, annotateImage, composeImage } from './sketch.js';
 import { attachMunsell } from './munsell.js';
 import { gcpFieldHTML, attachGcps, photoSetHTML, attachPhotoSet, GCP_LAYER } from './photogrammetry.js';
@@ -2229,15 +2229,8 @@ async function viewRecord(pid, type, rid) {
       if (c?.intervention && !$int.value.trim()) $int.value = c.intervention;
     });
   }
-  // Drawings: filled in from the contexts shown, when they are all in the same intervention
-  if ((type === 'drawing' || type === 'photomodel') && $int) {
-    field(form, 'contexts').addEventListener('change', () => {
-      if ($int.value.trim()) return;
-      const nos = field(form, 'contexts').value.split(/[\s,;]+/).map(bareNo).filter(Boolean);
-      const ints = new Set(contexts.filter((c) => nos.includes(bareNo(c.number)) && c.intervention).map((c) => String(c.intervention)));
-      if (ints.size === 1) $int.value = [...ints][0];
-    });
-  }
+  // Drawings and photogrammetry models: the intervention follows the contexts shown
+  if (type === 'drawing' || type === 'photomodel') followContexts(form, contexts, { isNew });
   document.getElementById('rel-me') && field(form, 'number').addEventListener('input', (e) => { document.getElementById('rel-me').textContent = e.target.value; });
   // + Small find / Bulk find / Sample from a context sheet: filled in, and back here after saving
   for (const b of document.querySelectorAll('[data-add]')) b.onclick = () => {

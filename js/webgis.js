@@ -26,6 +26,7 @@ import { download, registerCSV, registerRows, staffRows } from './export.js';
 import { makePDF } from './pdf.js';
 import * as photogram from './photogrammetry.js';
 import { modelPack } from './model-pack.js';
+import { followContexts } from './helpers.js';
 import { openKit, kitOut } from './kit-web.js';
 import { numericSort } from './db.js';
 import { openResearch } from './research-ui.js';
@@ -1572,6 +1573,7 @@ function editRecord(r, opts = {}) {
       tp.logEditor(form, { taken: tp.contextNumbersIn(S.records.filter((x) => x.type === r.type), r.id), pitNo: () => r.number, site: S.project?.siteCode || '', get: () => ({ finalDepth: form.elements.finalDepth?.value, date: form.elements.date?.value }) });
     }
     if (def.fields.some((f) => f.type === 'gcps')) photogram.attachGcps(form, { number: () => r.number, feats: S.layers?.[photogram.GCP_LAYER], saved: r });
+    if (r.type === 'drawing' || r.type === 'photomodel') followContexts(form, S.records.filter((x) => x.type === 'context'));
     S.dirty = !!opts.draft;
     form.oninput = form.onchange = () => {
       S.dirty = true;

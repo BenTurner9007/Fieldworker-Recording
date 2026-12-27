@@ -418,6 +418,31 @@ export function contextPicker(form, contexts, key = 'contexts', opts = {}) {
 }
 
 /**
+ * Drawings and photogrammetry models: the intervention follows the contexts shown. It changes whenever
+ * they point to a different intervention, and is cleared if they no longer point to just one (none, or
+ * two at once). One typed by hand stays until then. isNew: fill it in straight away from a prefilled context.
+ */
+export function followContexts(form, contexts, { isNew = false } = {}) {
+  const $ctx = form.querySelector('[name="contexts"]'), $int = form.querySelector('[name="intervention"]');
+  if (!$ctx || !$int) return;
+  const bare = (v) => String(v ?? '').trim().replace(/^[[(]\s*|\s*[\])]$/g, '').replace(/^[A-Za-z]+\s*/, '').toLowerCase();
+  const ints = () => {
+    const nos = $ctx.value.split(/[\s,;]+/).map(bare).filter(Boolean);
+    return [...new Set(contexts.filter((c) => !c.deleted && nos.includes(bare(c.number)) && c.intervention).map((c) => String(c.intervention)))].sort();
+  };
+  const put = (v) => { if ($int.value !== v) setValue($int, v); };
+  let was = ints();
+  if (isNew && !$int.value.trim() && was.length === 1) put(was[0]);
+  $ctx.addEventListener('change', () => {
+    const now = ints(), same = now.join() === was.join(), before = was;
+    was = now;
+    if (now.length === 1 && (!same || !$int.value.trim())) put(now[0]);
+    // Nothing to go on now: take off one that came from the contexts, but not one typed by hand
+    else if (now.length !== 1 && !same && before.includes($int.value.trim())) put('');
+  });
+}
+
+/**
  * The photo whiteboard as it should be written: site, trench/area, contexts in
  * [cut] / (deposit) brackets and date. Missing values show in red.
  */
