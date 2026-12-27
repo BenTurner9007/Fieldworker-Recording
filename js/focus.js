@@ -1,5 +1,6 @@
 // OpenTrowel · Copyright (C) 2026 Ben Turner · SPDX-License-Identifier: GPL-3.0-or-later (see LICENSE)
 // Focus mode: a record form one step at a time, with Back and Next, instead of the whole form at once.
+// Every record form opens this way unless it is switched off in More → Display.
 // Each section or panel is a step; labels, linked records, "To finish" and the history come together
 // at the end as "Check and save". Nothing is taken off the form: steps not in view are only hidden, so
 // saving, drafts and prompts work exactly as they do on the whole form.
@@ -150,8 +151,9 @@ export function attachFocus(form, { type, def, values, flagged, start }) {
 
   $back.onclick = () => step(-1);
   $next.onclick = () => step(1);
-  $enter.onclick = () => { setComfort({ focus: 'on' }); turn(true, true); };
-  $bar.querySelector('[data-whole]').onclick = () => { setComfort({ focus: '' }); turn(false, true); };
+  // For this form only: the next one opens in focus mode again, unless it is off in More → Display
+  $enter.onclick = () => { turn(true, true); };
+  $bar.querySelector('[data-whole]').onclick = () => { turn(false, true); };
   if (essentials) $tools.querySelector('input').onchange = (e) => {
     e.stopPropagation(); // not an answer on the form
     ess = e.target.checked;
@@ -167,7 +169,7 @@ export function attachFocus(form, { type, def, values, flagged, start }) {
 
   cur = start || null;
   ess = comfort().essentials === 'on';
-  turn(comfort().focus === 'on', false);
+  turn(comfort().focus !== 'off', false);
   if (!on) draw();
 
   return {

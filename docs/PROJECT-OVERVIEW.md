@@ -824,6 +824,7 @@ Other points:
 - **Movement:** use `glide()` for scrolling and `still()` before anything that plays by itself.
 
 ### Focus mode and landscape (v162, `js/focus.js`, `css/landscape.css`)
+- **On by default since v170** for every record form. **Whole form** and **◎ Focus** change only the form in view; More → Display (`focus: 'off'`) switches it off on that phone. The project details form, the form builder and the web map's edit forms are not stepped.
 - **What:** a record form one step at a time (Back, Next, Save on every step), with an optional **Just the essentials**; and a layout for phones held sideways.
 - **Steps** are worked out from the form each time: every `details.sect` or plain `.grid`, then panels matching `OWN_STEP`; all other panels, To finish and the history make up "Check and save". A step with no visible field is skipped. Nothing leaves the form: other steps get `.focus-hide`, so saving, `showIf`, drafts and validation work as on the whole form. Code that focuses a field must call `focus.reveal(el)` first.
 - **Essentials:** the `ESSENTIALS` lists in `js/focus.js`, by record type. Required, filled-in and To finish fields always show. No list means no switch (health and safety, diary and staff forms); custom forms with a required field use their required fields. Add a new field's key to the list if it matters on site.
