@@ -34,6 +34,7 @@ import { openResearch } from './research-ui.js';
 import { openColours } from './colours-ui.js';
 import * as bh from './boreholes.js';
 import * as tp from './testpits.js';
+import { slotsOf, slots3d } from './slots3d.js';
 import { safetySummaryHTML } from './safety.js';
 import * as pg from './progress.js';
 import { checkMatrix } from './matrix.js';
@@ -1111,6 +1112,7 @@ async function showSummary() {
       ${progress}
       ${S.records.some((x) => x.type === 'borehole' && !x.deleted) || (bh.transectsIn({ layers: S.layers }).length && !S.records.some((x) => x.type === 'testpit' && !x.deleted)) ? '<p class="row wrap"><button class="btn" id="dm-all">Borehole deposit models</button><button class="btn" id="dm-3d">3D model</button></p>' : ''}
       ${S.records.some((x) => x.type === 'testpit' && !x.deleted) ? '<p class="row wrap"><button class="btn" id="tp-dm">Test pit sections</button><button class="btn" id="tp-fence">Test pit fence diagram</button></p>' : ''}
+      ${(S.layers.excavated_slots || []).some((f) => slotNo(f)) ? '<p class="row wrap"><button class="btn" id="slots-3d">Slots in 3D</button></p>' : ''}
       ${S.me.team && !S.client ? '<p class="row wrap"><button class="btn" id="pg-open">▤ Project progress…</button> <button class="btn" id="kit-here" hidden></button></p>' : ''}
       <h3>Records</h3>
       ${recCounts.length ? countList(recCounts) : '<p class="muted">Nothing recorded yet.</p>'}
@@ -1129,6 +1131,7 @@ async function showSummary() {
   if ($('dm-3d')) $('dm-3d').onclick = () => depositDialog(null, 'viewer');
   if ($('tp-dm')) $('tp-dm').onclick = () => depositDialog(null, 'section', true);
   if ($('tp-fence')) $('tp-fence').onclick = () => depositDialog(null, 'fence', true);
+  if ($('slots-3d')) $('slots-3d').onclick = () => slotsDialog();
   if ($('pg-open')) $('pg-open').onclick = () => progressDialog();
   if ($('kit-here')) kitOut(S.sb, p.id).then((n) => { // signed out to this project, if anything is
     const b = $('kit-here');
@@ -1150,6 +1153,39 @@ async function saveTransect(action, { fid = null, transectNo = null, coords = nu
   if (action === 'delete') { if (at >= 0) list.splice(at, 1); } else if (at >= 0) list[at] = data; else list.push(data);
   drawMap(false); drawLayerList();
   return data;
+}
+
+/** What a slot shape is linked by: its intervention number, else its own context's. */
+const slotNo = (f) => bare(f.props?.intervention_no) || bare(f.props?.context_no);
+/** The slot a record was dug in: a context's or an intervention's shape on excavated_slots. */
+function slotOf(r) {
+  const n = bare(r.number), ivn = r.type === 'intervention' ? n : r.type === 'context' ? bare(r.intervention) : '';
+  return (S.layers.excavated_slots || []).find((f) => (ivn && bare(f.props?.intervention_no) === ivn) || (r.type === 'context' && bare(f.props?.context_no) === n));
+}
+
+/** Every context in the excavated slots as a 3D block (js/slots3d.js), in a dialog. fid: the slot to show first. */
+async function slotsDialog(fid = null) {
+  const dlg = $('dlg');
+  dlg.innerHTML = `<form method="dialog" class="dlg-body dm-dlg">
+      <h2>Slots in 3D: ${esc(S.project.name || S.project.siteCode)}</h2>
+      <div class="s3-body"><p class="muted">Working out the heights…</p></div>
+      <div class="actions"><button class="btn">Close</button></div>
+    </form>`;
+  const $body = dlg.querySelector('.s3-body');
+  let view = null, closed = false;
+  dlg.addEventListener('close', () => { closed = true; view?.dispose(); }, { once: true }); // free the graphics
+  dlg.showModal();
+  const { data, error } = await S.sb.rpc('fw_slot_heights', { p_project: S.project.id });
+  if (closed) return;
+  if (error) {
+    $body.innerHTML = `<p>${esc(/fw_slot_heights/.test(error.message) ? 'The database needs updating: run supabase/slot-heights.sql' : `Couldn’t fetch the heights: ${error.message}`)}</p>`;
+    return;
+  }
+  view = slots3d($body, {
+    slots: slotsOf({ layers: S.layers, records: S.records, heights: data || [] }), show: fid == null ? '' : String(fid), name: S.project.siteCode,
+    openContext: (r) => { dlg.close(); openRecord(r.id); }, download: (name, blob) => download(name, blob, blob.type),
+  });
+  view.draw();
 }
 
 /** The deposit model of a borehole transect (js/boreholes.js), in a dialog. transect: its fid or name.
@@ -1290,6 +1326,7 @@ async function openRecord(id, zoom = true) {
         <span class="spacer"></span>
         ${shapes.length || posOf(r) ? '<button class="btn" id="zoom">Show on map</button>' : ''}
         ${r.type === 'context' ? '<button class="btn" id="mx-open">Matrix</button>' : ''}
+        ${slotOf(r) ? '<button class="btn" id="slots-3d">Slot in 3D</button>' : ''}
         ${r.type === 'borehole' ? '<button class="btn" id="dm">Deposit model</button><button class="btn" id="dm-3d">3D model</button>' : ''}
         ${editable ? '<button class="btn primary" id="edit">Edit</button>' : ''}
       </div>
@@ -1319,6 +1356,7 @@ async function openRecord(id, zoom = true) {
   if ($('cs-pdf')) $('cs-pdf').onclick = () => working(() => sheetsPDF([r]));
   if ($('cs-csv')) $('cs-csv').onclick = () => working(() => saveCSV('context', [r], `context_${r.number}`));
   if ($('mx-open')) $('mx-open').onclick = () => matrixDialog(r.number);
+  if ($('slots-3d')) $('slots-3d').onclick = () => slotsDialog(slotOf(r).props.fid);
   if ($('dm')) $('dm').onclick = () => depositDialog(r.transect || null);
   if ($('dm-3d')) $('dm-3d').onclick = () => depositDialog(r.transect || null, 'viewer');
   for (const b of panel().querySelectorAll('[data-redraw]')) b.onclick = () => S.ed.redrawHazard(r, b.dataset.redraw);
@@ -1444,6 +1482,7 @@ async function openShape(name, i) {
         <button class="link" id="back">← Project summary</button><span class="spacer"></span>
         <button class="btn" id="zoom">Show on map</button>
         ${name === 'borehole_transects' || name === 'boreholes' ? '<button class="btn" id="dm">Deposit model</button><button class="btn" id="dm-3d">3D model</button>' : ''}
+        ${name === 'excavated_slots' && slotNo(f) ? '<button class="btn" id="slots-3d">Slot in 3D</button>' : ''}
         ${editable ? '<button class="btn primary" id="edit">Edit details</button>' : ''}
       </div>
       ${name === SLOPE_LAYER ? '<p class="muted small">Worked out from the top and base of slope lines: change those and it is redrawn.</p>' : ''}
@@ -1462,6 +1501,7 @@ async function openShape(name, i) {
   wirePanel();
   $('back').onclick = showSummary;
   $('zoom').onclick = () => highlightGeom([f.geom]);
+  if ($('slots-3d')) $('slots-3d').onclick = () => slotsDialog(props.fid);
   if ($('dm')) $('dm').onclick = () => depositDialog(name === 'borehole_transects' ? props.fid : null);
   if ($('dm-3d')) $('dm-3d').onclick = () => depositDialog(name === 'borehole_transects' ? props.fid : null, 'viewer');
   if ($('edit')) $('edit').onclick = () => editShape(name, i);

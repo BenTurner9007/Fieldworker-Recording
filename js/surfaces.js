@@ -549,7 +549,6 @@ export function contoursGeoJSON(m, site = '') {
 export function fenceGLB(scene, boreholes, { colour = () => '#cccccc', joinBy = 'unit', ve = 0, site = '' } = {}) {
   const x = extentOf(scene), V = ve || x.autoVe;
   const P = (e, n, z) => [e - x.ce, (z - x.cz) * V, -(n - x.cn)];
-  const lin = (h) => hex(h).map((c) => { const s = c / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
   const meshes = []; // {name, colour, alpha, pos: [], idx: []}
   const mesh = (name, col, alpha = 1) => { const mm = { name, colour: col, alpha, pos: [], idx: [] }; meshes.push(mm); return mm; };
   const quad = (mm, a, b, c, d) => { const o = mm.pos.length / 3; mm.pos.push(...a, ...b, ...c, ...d); mm.idx.push(o, o + 1, o + 2, o, o + 2, o + 3); };
@@ -577,6 +576,13 @@ export function fenceGLB(scene, boreholes, { colour = () => '#cccccc', joinBy = 
     const has = boreholes.filter((b) => U.at.has(b.id));
     surf(`Modelled: top of ${U.name}`, makeTin(has.map((b) => ({ e: b.e, n: b.n, v: b.gl - U.at.get(b.id).top, label: b.label }))), colour(U.lith), 0.55);
   }
+  return packGLB(meshes, { name: `${site} borehole model`, extras: { site, crs: 'EPSG:27700', origin_easting: x.ce, origin_northing: x.cn, origin_m_od: x.cz, vertical_exaggeration: V, note: GLB_NOTE } });
+}
+
+export const GLB_NOTE = 'x = east, y = up (height × vertical exaggeration), -z = north; metres from the origin';
+/** Meshes [{name, colour (#hex), alpha, pos: [x, y, z…], idx: [triangle corners…]}] as a GLB file. extras: notes kept in the file. */
+export function packGLB(meshes, { name = 'model', extras = {} } = {}) {
+  const lin = (h) => hex(h).map((c) => { const s = c / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
   // pack: positions (float32) then indices (uint32) for each mesh
   const parts = [], views = [], accessors = [], gMeshes = [], materials = [], nodes = [];
   let off = 0;
@@ -598,8 +604,8 @@ export function fenceGLB(scene, boreholes, { colour = () => '#cccccc', joinBy = 
     nodes.push({ name: mm.name, mesh: gMeshes.length - 1 });
   }
   const json = {
-    asset: { version: '2.0', generator: 'OpenTrowel', extras: { site, crs: 'EPSG:27700', origin_easting: x.ce, origin_northing: x.cn, origin_m_od: x.cz, vertical_exaggeration: V, note: 'x = east, y = up (height × vertical exaggeration), -z = north; metres from the origin' } },
-    scene: 0, scenes: [{ name: `${site} borehole model`, nodes: nodes.map((_, i) => i) }], nodes, meshes: gMeshes, materials, accessors, bufferViews: views, buffers: [{ byteLength: off }],
+    asset: { version: '2.0', generator: 'OpenTrowel', extras },
+    scene: 0, scenes: [{ name, nodes: nodes.map((_, i) => i) }], nodes, meshes: gMeshes, materials, accessors, bufferViews: views, buffers: [{ byteLength: off }],
   };
   let js = new TextEncoder().encode(JSON.stringify(json));
   const jsPad = (4 - (js.length % 4)) % 4;

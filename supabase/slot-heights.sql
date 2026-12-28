@@ -240,3 +240,21 @@ revoke all on function gis.fw_slot_heights() from public;
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'qfield_editor') then grant execute on function gis.fw_slot_heights() to qfield_editor; end if;
 end $$;
+
+-- The same heights for the web map's "Slots in 3D" (js/slots3d.js): one project's, for the team and for the
+-- project's own clients (as fw_portal_site in webgis.sql, so run after that).
+create or replace function public.fw_slot_heights(p_project text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $fn$
+declare
+  code text := (select p.site_code from public.fw_projects p where p.id = p_project and not p.deleted);
+begin
+  if code is null or not (public.fw_is_member()
+      or exists (select 1 from public.fw_clients c where c.project_id = p_project and c.email = lower(auth.jwt() ->> 'email'))) then
+    raise exception 'You don''t have access to this project' using errcode = '42501';
+  end if;
+  return (select coalesce(jsonb_agg(to_jsonb(h) - 'site'), '[]'::jsonb) from gis.fw_slot_heights() h where h.site = code);
+end
+$fn$;
+comment on function public.fw_slot_heights(text) is 'Base and top height of every context in a project''s excavated slots, for the web map''s 3D view.';
+revoke all on function public.fw_slot_heights(text) from public, anon;
+grant execute on function public.fw_slot_heights(text) to authenticated;

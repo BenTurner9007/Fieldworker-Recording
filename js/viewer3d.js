@@ -3,10 +3,11 @@
 // the transect panels of the fence diagram, and the modelled surfaces (the ground and the top of each
 // unit, as in js/surfaces.js), with a layer list to show or hide each, a water level that can be raised
 // through the model, vertical exaggeration, plan view, a saved image, and the GLB download.
-// three.js is loaded only when the viewer is opened (js/vendor/three/three.js, cached for offline use).
+// The canvas, camera and labels are js/stage3d.js, shared with the slots in 3D.
 
 import { extentOf, VES, DEFAULT_VIEW } from './fence3d.js';
 import { makeTin, unitsAcross, fenceGLB } from './surfaces.js';
+import { stage3d, STAGE_HTML, clear } from './stage3d.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const m2 = (v) => Number(v).toFixed(2);
@@ -32,67 +33,17 @@ export function viewer3d($box, { scene, joinBy = () => 'unit', colour = () => '#
       <button type="button" class="btn" data-v3-glb>⬇ 3D model (GLB)</button>
     </div>
     <details class="v3-layers"${window.matchMedia?.('(max-width: 640px)').matches ? '' : ' open'}><summary>Layers</summary><div class="v3-toggles"></div></details>
-    <div class="v3-stage"><div class="v3-canvas"></div><div class="v3-north" aria-hidden="true"><span>N</span>▲</div><p class="v3-msg muted">Loading the 3D viewer…</p></div>`;
-  const $stage = $box.querySelector('.v3-stage'), $canvas = $box.querySelector('.v3-canvas'), $msg = $box.querySelector('.v3-msg');
-  const $north = $box.querySelector('.v3-north'), $toggles = $box.querySelector('.v3-toggles');
+    ${STAGE_HTML}`;
+  const $toggles = $box.querySelector('.v3-toggles');
   const $ve = $box.querySelector('[data-v3="ve"]'), $water = $box.querySelector('[data-v3="water"]'), $waterOn = $box.querySelector('[data-v3="waterOn"]'), $waterOut = $box.querySelector('.v3-water-out');
   const state = { hidden: new Set(['ground']), ve: 0 };
-  let T = null, renderer, cam, controls, world, labels, model = null, ready = null, frame = 0, watch = null, gone = false;
+  let T = null, model = null;
+  const stage = stage3d($box, { instead: 'the 3D fence diagram', onTap: (ray) => { // tap a borehole to open its log
+    const hit = model && ray.intersectObjects(model.layers.get('boreholes').obj.children, false)[0];
+    if (hit?.object.userData.id) open(hit.object.userData.id);
+  } });
+  const { label, render } = stage;
 
-  const render = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (renderer) { renderer.render(world, cam); $north.style.transform = `rotate(${controls.getAzimuthalAngle()}rad)`; } }); };
-
-  async function init() {
-    try { T = await import('./vendor/three/three.js'); } catch { $msg.textContent = 'The 3D viewer could not be loaded. Try again when online, or use the 3D fence diagram.'; return false; }
-    try { renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); } catch {
-      $msg.textContent = "This browser can't show 3D (WebGL is off or not supported). Use the 3D fence diagram instead."; return false;
-    }
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    renderer.outputColorSpace = T.SRGBColorSpace;
-    $canvas.appendChild(renderer.domElement);
-    world = new T.Scene();
-    world.background = new T.Color('#f3f5f1');
-    world.add(new T.HemisphereLight(0xffffff, 0x8a8f86, 1.6));
-    const sun = new T.DirectionalLight(0xffffff, 1.4); sun.position.set(-1, 2, 1.2); world.add(sun);
-    cam = new T.PerspectiveCamera(35, 1, 0.1, 1e6);
-    controls = new T.OrbitControls(cam, renderer.domElement);
-    controls.maxPolarAngle = Math.PI / 2 - 0.001; // stay above the floor
-    controls.addEventListener('change', render);
-    // tap a borehole to open its log (a tap, not the end of a turn)
-    let down = null;
-    renderer.domElement.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
-    renderer.domElement.addEventListener('pointerup', (e) => {
-      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6 || !model) return;
-      const r = renderer.domElement.getBoundingClientRect();
-      const ray = new T.Raycaster();
-      ray.setFromCamera(new T.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), cam);
-      const hit = ray.intersectObjects(model.layers.get('boreholes').obj.children, false)[0];
-      if (hit?.object.userData.id) open(hit.object.userData.id);
-    });
-    if (gone) { renderer.dispose(); renderer = null; return false; }
-    watch = new ResizeObserver(size); watch.observe($stage);
-    size();
-    $msg.hidden = true;
-    return true;
-  }
-
-  function size() {
-    if (!renderer) return;
-    const w = Math.max(300, Math.round($stage.clientWidth || 900)), h = Math.round(Math.max(360, Math.min(700, w * 0.62)));
-    renderer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); render();
-  }
-
-  const label = (text, colourText = '#111') => {
-    const cv = document.createElement('canvas'), ctx = cv.getContext('2d'), fs = 40;
-    ctx.font = `700 ${fs}px system-ui, sans-serif`;
-    cv.width = Math.ceil(ctx.measureText(text).width) + 24; cv.height = fs + 20;
-    ctx.font = `700 ${fs}px system-ui, sans-serif`; ctx.textBaseline = 'middle';
-    ctx.lineWidth = 8; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.strokeText(text, 12, cv.height / 2);
-    ctx.fillStyle = colourText; ctx.fillText(text, 12, cv.height / 2);
-    const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace;
-    const sp = new T.Sprite(new T.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-    sp.userData.aspect = cv.width / cv.height; sp.renderOrder = 10;
-    return sp;
-  };
   const meshOf = (positions, indices, mat) => {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
@@ -102,10 +53,11 @@ export function viewer3d($box, { scene, joinBy = () => 'unit', colour = () => '#
 
   /** Build the model: everything in metres from the site centre (x east, y up, -z north), y scaled by the exaggeration. */
   function build() {
-    if (model) { world.remove(model.root); world.remove(model.labels); model.root.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); }
+    const { world } = stage;
+    if (model) for (const g of [model.root, model.labels]) { world.remove(g); clear(g); }
     const sc = scene();
-    if (!sc.columns.length) { model = null; $msg.hidden = false; $msg.textContent = 'No borehole can be drawn yet: each needs a survey point (or a phone position), a ground level and logged units.'; render(); return; }
-    $msg.hidden = true;
+    if (!sc.columns.length) { model = null; stage.message('No borehole can be drawn yet: each needs a survey point (or a phone position), a ground level and logged units.'); render(); return; }
+    stage.message();
     const x = extentOf(sc), floorZ = x.z0 - Math.max(0.3, (x.z1 - x.z0) * 0.08);
     const P = (e, n, z) => [e - x.ce, z - x.cz, -(n - x.cn)];
     const root = new T.Group(), lab = new T.Group();
@@ -212,12 +164,7 @@ export function viewer3d($box, { scene, joinBy = () => 'unit', colour = () => '#
     if (!model) return;
     const ve = state.ve || model.x.autoVe;
     const R = Math.hypot((model.x.e1 - model.x.e0) / 2, (model.x.n1 - model.x.n0) / 2, ((model.x.z1 - model.floorZ) / 2) * ve);
-    const d = R * 2.4, yr = (yaw * Math.PI) / 180, pr = (Math.min(89.5, pitch) * Math.PI) / 180;
-    const cy = ((model.x.z1 + model.floorZ) / 2 - model.x.cz) * ve;
-    controls.target.set(0, cy, 0);
-    cam.position.set(-Math.sin(yr) * Math.cos(pr) * d, cy + Math.sin(pr) * d, Math.cos(yr) * Math.cos(pr) * d);
-    cam.near = d / 100; cam.far = d * 20; cam.updateProjectionMatrix();
-    controls.update(); render();
+    stage.look(((model.x.z1 + model.floorZ) / 2 - model.x.cz) * ve, R, yaw, pitch);
   }
 
   $box.addEventListener('change', (e) => {
@@ -233,24 +180,17 @@ export function viewer3d($box, { scene, joinBy = () => 'unit', colour = () => '#
   $box.querySelector('[data-v3-reset]').onclick = () => view();
   $box.querySelector('[data-v3-plan]').onclick = () => view(0, 89.5);
   const safe = String(name).replace(/[^\w-]+/g, '_');
-  $box.querySelector('[data-v3-png]').onclick = () => { if (!renderer) return; renderer.render(world, cam); renderer.domElement.toBlob((b) => b && download(`${safe}_3d_model.png`, b), 'image/png'); };
+  $box.querySelector('[data-v3-png]').onclick = () => stage.png((b) => download(`${safe}_3d_model.png`, b));
   $box.querySelector('[data-v3-glb]').onclick = () => { const sc = scene(); if (sc.columns.length) download(`${safe}_borehole_model.glb`, fenceGLB(sc, sc.columns, { colour, joinBy: joinBy(), ve: state.ve, site: name })); };
 
   return {
     async draw() {
-      ready ||= init();
-      if (!(await ready)) return;
+      if (!(await stage.ready())) return;
+      T = stage.T;
       const first = !model;
       build();
       if (first) view();
     },
-    dispose() {
-      gone = true;
-      watch?.disconnect();
-      if (frame) cancelAnimationFrame(frame);
-      controls?.dispose();
-      world?.traverse((o) => { o.geometry?.dispose(); [].concat(o.material || []).forEach((m) => { m.map?.dispose(); m.dispose(); }); });
-      renderer?.dispose(); renderer?.forceContextLoss(); renderer = null;
-    },
+    dispose: stage.dispose,
   };
 }

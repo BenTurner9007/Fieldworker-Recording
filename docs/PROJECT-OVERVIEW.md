@@ -484,6 +484,9 @@ New tables with a `site_code` column are picked up automatically by the app (`fw
   - Deposits are stacked by relationship inside the first cut beneath them; a skeleton doesn't lift the fill round it; a recut starts from the top of what it cuts.
   - The stack is hung from a `Base of cut` level, else a `Top of context` level. With neither, only the `rel_` columns are filled.
   - Nothing is stored. The function works out every slot once per read of the view (about 0.2 s for 5,000 contexts).
+- **Slots in 3D on the web map** (`js/slots3d.js`, on the shared `js/stage3d.js`): the same heights through `public.fw_slot_heights(project)` (team, and clients of that project).
+  - Sides are vertical unless one cut's slot has both a top and a base of slope line; then the cut's side is a straight slope between them and the fills are cut off where they meet it.
+  - It exports a PNG or a GLB.
 - **Other layers:**
   - `site_plan_linked.slot_contexts` and `slot_interventions` list the contexts and interventions in slots crossing each feature.
   - `limit_of_excavation_linked` gives `contexts_in_area` and `contexts_recorded`.

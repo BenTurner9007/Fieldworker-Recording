@@ -476,7 +476,14 @@ Every survey layer that carries a record number has a `gis.<layer>_linked` view 
 - **`<type>_recorded`** is true when the app has that record: style "surveyed but not recorded yet" in red, for example.
 - Polygons get `area_m2`, lines `length_m`; slots list `contexts_in_slot`; trenches count `contexts_recorded`.
 - **Slots: one shape per context.** `excavated_slots_linked` repeats a slot's shape once for each context dug in it (its own `context_no` plus every app context with that intervention), so each context labels, styles and joins on its own. `fid` stays unique (slot fid × 1000 + n) so QGIS and QField accept the view; `slot_fid` is the slot's own fid.
-- **Slots in 3D:** each context in `excavated_slots_linked` also has a base and top height, so it can be drawn as a block.
+- **Slots in 3D on the web map:** open a project and press **Slots in 3D** (or **Slot in 3D** on a context, an intervention or a slot's shape).
+  - Every context is a solid block at its recorded thickness, in its place in the stack. Turn, zoom, and tap a block for its details.
+  - **Show** one slot or all of them; **Colour by** Munsell colour, context type or things to check; **See-through** shows what is inside; untick **Fills and layers** to see the empty cuts.
+  - **Sloping sides:** draw or survey both a **Top of Slope** and a **Base of Slope** line through the slot (`break_of_slope`) and the cut's sides slope between them, with the fills cut off to fit. Lines that stop short are carried on to the slot's edge. Without both lines, or with more than one cut in the slot, the sides are vertical.
+  - **No levels:** the slot is put level with the nearest one that has them (marked \*), and its heights are given from the top of the slot.
+  - Under the picture it says how the slot is drawn and lists anything that doesn't add up. Contexts with no depth aren't drawn, and are listed.
+  - **Image (PNG)** and **3D model (GLB)** save what is shown, for a report, Blender or ArcGIS Pro. Clients can open it for their own projects.
+- **Slots in 3D in QGIS and ArcGIS Pro:** each context in `excavated_slots_linked` also has a base and top height, so it can be drawn as a block.
   - `z_base`, `z_top` (m OD) and `z_thickness` come from the context's **depth**, the **relationships** (what lies on what) and the **levels**. `z_from` says which level was used.
   - `rel_base`, `rel_top` are metres from the top of the slot, for slots with no levels yet.
   - `z_check` says what was assumed or doesn't agree, e.g. *The fills add up to 1.30 m but cut 1003 is 1.20 m deep*. Differences up to 5 cm are let through.
@@ -611,6 +618,8 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `js/progress.js` | Project progress for the web map's **Progress…** window: forecast finish, coverage of the site, excavation targets (profile slots only), records day by day, person-days against the budget, recording backlog, finds and samples after site, archive checklist |
 | `js/fence3d.js` | Borehole survey: the turnable 3D fence diagram of all the transects |
 | `js/surfaces.js` | Borehole survey: modelled surfaces (TIN) as contour maps, sections drawn anywhere, and GeoTIFF / GeoJSON / GLB exports |
+| `js/stage3d.js` | What the 3D viewers share: canvas, camera, labels, saved image |
+| `js/slots3d.js` | Web map: Slots in 3D (every context in a slot as a block, with sloping sides from the slope lines) |
 | `js/viewer3d.js` | Borehole survey: the 3D viewer (boreholes, panels, modelled surfaces, layer toggles, water level), loads three.js on demand |
 | `js/vendor/three/` | A trimmed build of three.js (MIT licence, licence file alongside), made by `tools/three-entry.js` |
 | `tools/three-entry.js` | The list of three.js parts the app uses, and how to rebuild `js/vendor/three/three.js` |
@@ -637,7 +646,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `supabase/site-boundary.sql` | `gis.site_boundary` red-line layer: shapes inside a boundary take its site code (re-run after adding a layer) |
 | `supabase/scheduled-monuments.sql` | `gis.scheduled_monuments`: Historic England scheduled monument boundaries near a site (read-only, fetched by the `fw-scheduled-monuments` Edge Function), its QGIS style, and the search-area and save functions |
 | `supabase/gis-fid.sql` | Auto-numbers `fid` on every `gis` layer so new shapes from QField / QFieldCloud save (re-run after adding a layer) |
-| `supabase/slot-heights.sql` | Base and top height of each context in a slot, for 3D blocks in QGIS and ArcGIS Pro. Run before `linked-views.sql` |
+| `supabase/slot-heights.sql` | Base and top height of each context in a slot, for 3D blocks in QGIS, ArcGIS Pro and the web map. Run after `webgis.sql`, before `linked-views.sql` |
 | `supabase/linked-views.sql` | Builds the QGIS `gis.*_linked` views: every app field joined onto each survey layer |
 | `js/shape-fields.js` | Which QGIS shape attributes fill which app record fields |
 | `js/qgis-style.js` | Draws layers with their saved QGIS styles |
