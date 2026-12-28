@@ -92,7 +92,7 @@ export function mergeRels(now = [], base = [], mine = []) {
  */
 export function attachDraft(form, { draft, snapshot, details, files, onState, onLeave }) {
   let base = { ...snapshot(), ...draft?.base };
-  let touched = false, kept = !!draft, timer = null, last = '';
+  let touched = false, kept = !!draft, timer = null, last = '', writing = null;
   let photoIds = new Set(files().map((f) => f.id));
 
   const flush = () => {
@@ -109,7 +109,7 @@ export function attachDraft(form, { draft, snapshot, details, files, onState, on
     if (text === last) return;
     const list = files();
     // structuredClone: the form carries on changing these while the draft is being written
-    drafts.put(structuredClone({ ...details(), at: new Date().toISOString(), values, base: pick(base) }), list, photoIds)
+    writing = drafts.put(structuredClone({ ...details(), at: new Date().toISOString(), values, base: pick(base) }), list, photoIds)
       .then(() => { if (kept) onState('kept'); }, () => { last = ''; onState('failed'); });
     last = text;
     photoIds = new Set(list.map((f) => f.id));
@@ -144,6 +144,10 @@ export function attachDraft(form, { draft, snapshot, details, files, onState, on
 
   return {
     touch,
+    /** Keep what's there now. Is there a draft? */
+    keepNow() { flush(); return kept; },
+    /** The form is about to be drawn again: keep what's there and stop watching this copy of it. */
+    async close() { flush(); stop(); await writing; },
     /** The form has finished setting itself up: what it holds now is the starting point. */
     ready: () => { if (!touched) base = { ...snapshot(), ...draft?.base }; },
     /** Saved, deleted or discarded: the draft goes, and the form as it stands is the new starting point. */

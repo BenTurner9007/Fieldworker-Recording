@@ -61,6 +61,10 @@ h3 { font-size: 1.05rem; }
 p { margin: .3em 0 .8em; }
 .muted { color: var(--muted); font-size: .92rem; }
 .warn-text { color: var(--warn); font-weight: 600; }
+.lock-note p { margin: 0 0 .5em; }
+.locked :is(input, select, textarea, button):disabled { opacity: .6; cursor: not-allowed; }
+.locked :is(input, select, textarea):disabled { background: var(--line); }
+.locked label:has(:disabled) { cursor: not-allowed; opacity: .75; }
 
 /* Header */
 .bar {

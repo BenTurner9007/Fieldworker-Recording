@@ -841,6 +841,16 @@ Other points:
 - **On the web map (v165, `js/kit-web.js`):** the same `viewKit()` pages in a dialog. `kit.js` moves between pages only through links (`#/kit/…`) and `ctx.go()`, which the dialog handles itself. `keepInMemory()` swaps the IndexedDB stores for ones in the page, so it never touches a phone app open in the same browser.
 - **QR codes** were tried in v161 and taken out in v163: staff type the ID instead. The scanner is in the git history (`js/qr-scan.js`).
 
+### Record locks (v172, `js/locks.js`, `supabase/record-locks.sql`)
+
+- **First in has it.** Opening a saved record's form in the app, or pressing Edit on the web map, takes a row in `fw_locks` through `fw_lock()`. Anyone else gets the form greyed out (`freeze()`), with the holder's name and the time. Reading a record on the web map only looks (`peek`).
+- **Letting go:** on leaving the form, after its changes have uploaded, so the next person gets the saved version. The form renews its lock every 20 seconds; one not renewed for 2 minutes has lapsed.
+- **Waiting:** a locked form looks again every 10 seconds. When it is free it syncs and is drawn again, on the same step.
+- **Lost lock** (no signal for 2 minutes, then someone else opened it): the form locks and what was typed stays as a draft (app) or in the boxes (web map).
+- **Same login on another device:** the newest opening takes it. **Supervisors** can take over from anyone.
+- **Saves are never refused** by a lock, so an offline phone can always send its work. Then the last edit wins, as before.
+- **Not covered:** new records, project details, custom form design, kit, and shapes edited on the map.
+
 ### Intervention from the context (v171, `contextIvn` in `js/shape-fields.js`, `supabase/intervention-from-context.sql`)
 
 - The intervention is only typed on the context. Bulk finds, drawings and models store the one their context(s) have, so views, exports and QGIS still read it from the record itself.

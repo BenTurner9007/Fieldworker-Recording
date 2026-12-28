@@ -31,6 +31,7 @@ import { kitPending } from './kit-store.js';
 import { startCombos } from './combo.js';
 import { termsFieldHTML } from './terms.js';
 import { attachFieldHelp } from './field-help.js';
+import { watchLock, lockText, freeze } from './locks.js';
 import { drafts, attachDraft, sameValue, mergeRels } from './drafts.js';
 import * as cforms from './custom-forms.js';
 import * as bh from './boreholes.js';
@@ -1606,6 +1607,9 @@ function renderMatrix($el, project, contexts, others) {
   }
 }
 
+let formLock = null;   // the lock on the record form that's open (js/locks.js)
+let resumeStep = null; // drawing a form again: { id, step } it was on
+
 async function viewRecord(pid, type, rid) {
   const project = await db.get('projects', pid);
   const def = TYPES[type];
@@ -1830,6 +1834,7 @@ async function viewRecord(pid, type, rid) {
   // Keep a draft as the form is filled in (js/drafts.js). "~" keys are the parts that aren't record fields.
   const draftId = draft?.id || record.id;
   const startHash = location.hash;
+  let lock = null;  // js/locks.js, once the form is drawn
   let focus = null; // focus mode (js/focus.js), once the sections are ready
   const keep = attachDraft(form, {
     draft,
@@ -1860,7 +1865,7 @@ async function viewRecord(pid, type, rid) {
     if (isNew) location.hash = backTo; else route();
   };
   enhanceSections(form);
-  focus = attachFocus(form, { type, def, start: draft?.step,
+  focus = attachFocus(form, { type, def, start: (resumeStep?.id === rid && resumeStep.step) || draft?.step,
     values: () => readForm(form, def.fields, {}),
     flagged: () => (def.check ? checkList(type, readForm(form, def.fields, { ...record, relationships: record.relationships })).map((x) => x.key) : []) });
   attachFieldHelp(form, type, [...def.fields, { key: 'sheetDrawings', label: 'Drawing numbers' }], { custom: !!def.custom });
@@ -2607,6 +2612,7 @@ async function viewRecord(pid, type, rid) {
         items: onSheet.move.map((d) => `D${d.number} is on sheet ${d.sheet}`), body: 'A drawing can only be on one sheet.', ok: 'Move' }))) return false;
     }
 
+    if (lockedOut()) return false;
     readForm(form, def.fields, record);
     if (IVN_FROM[type]) setIvn(record, contexts);
     // A changed interpretation keeps the earlier one, so the record shows how thinking developed
@@ -2702,7 +2708,7 @@ async function viewRecord(pid, type, rid) {
   };
   const del = document.getElementById('del');
   if (del) del.onclick = async () => {
-    if (!(await ask(`Delete ${lowerLabel(def.label)} ${def.noNumber || def.name ? recName(type, record) : def.prefix + record.number}${cloud.enabled ? ' for the whole team' : ''}?`, { ok: 'Delete', danger: true }))) return;
+    if (!(await ask(`Delete ${lowerLabel(def.label)} ${def.noNumber || def.name ? recName(type, record) : def.prefix + record.number}${cloud.enabled ? ' for the whole team' : ''}?`, { ok: 'Delete', danger: true })) || lockedOut()) return;
     await db.deleteRecord(record.id);
     await keep.done();
     sync.syncSoon();
@@ -2710,6 +2716,52 @@ async function viewRecord(pid, type, rid) {
     location.hash = backTo;
   };
   keep.ready();
+  resumeStep = null;
+  if (!isNew && cloud.enabled && cloud.user && form.isConnected && location.hash === startHash) lockForm();
+
+  function lockedOut() {
+    if (!lock?.blocked) return false;
+    toast('Not saved: this record is locked. What you typed is kept.', 'err');
+    return true;
+  }
+  /** First to open the record has it; for anyone else the form is greyed out until they finish. */
+  function lockForm() {
+    let $note = null;
+    // Someone may have saved it since this phone last synced: fetch that, and draw the form again
+    const reload = async (s, always) => {
+      const behind = async () => { const r = await db.get('records', record.id); return !!r && !r.dirty && Date.parse(s.updated) > Date.parse(r.updated); };
+      for (let i = 0; i < 2 && await behind(); i++) await sync.syncNow();
+      if (!form.isConnected || location.hash !== startHash) return false;
+      if (!always && (await db.get('records', record.id))?.updated === original.updated) return false;
+      resumeStep = { id: rid, step: focus?.current() || null };
+      mine.handOver();
+      await keep.close();
+      await route({ keepScroll: true });
+      return true;
+    };
+    const mine = lock = formLock = watchLock(cloud.client, record.id, {
+      onLocked: (s) => {
+        const unsaved = keep.keepNow();
+        if (!$note) {
+          $note = document.createElement('div');
+          $note.className = 'panel warn lock-note';
+          $note.setAttribute('role', 'alert');
+          form.before($note);
+          freeze(form);
+          if (window.scrollY > 100) toast(`Locked: ${s.self ? 'open on your other device' : `${s.name} is editing this record`}`, 'err');
+        }
+        $note.innerHTML = lockText(s, { unsaved, force: isSupervisor() });
+        const $b = $note.querySelector('[data-lock-force]');
+        if ($b) $b.onclick = async () => {
+          if (!s.self && !(await ask(`Take over from ${s.name}?`, { body: 'Their form locks instead. What they have typed but not saved is kept on their device. Best to check with them first.', ok: 'Take over' }))) return;
+          $b.disabled = true;
+          if (!(await mine.take(s.self))) { $b.disabled = false; toast('Couldn’t take it over: check your signal', 'err'); }
+        };
+      },
+      onFree: async (s) => { if (await reload(s, true)) toast('Unlocked: you can edit this record now'); },
+      onMine: async (s) => { if (s.updated && await reload(s, false)) toast('Updated with the latest saved version'); },
+    });
+  }
 }
 
 // Record types that go in a labelled finds bag or sample tub
@@ -3612,6 +3664,11 @@ window.addEventListener('fw:member', () => { if (location.hash === '#/team') vie
 
 // ---------- router ----------
 async function route(opts = {}) {
+  if (formLock) {
+    // Left the form: the next person can have it once this phone's changes have gone up
+    formLock.stop(async () => { if ((await db.all('records')).some((r) => r.dirty)) await sync.syncNow(); });
+    formLock = null;
+  }
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (!opts.keepScroll) window.scrollTo(0, 0);
   drawSyncStatus();

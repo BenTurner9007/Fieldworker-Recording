@@ -206,7 +206,7 @@ Every field on the phone forms has an **ⓘ** button. Tap it for a few short pro
 
 This uses the same free Supabase setup as the Harcourt Kanban. It takes about 15 minutes, once.
 
-**How it behaves in the field:** every record saves on the phone first, so it works with no signal. The chip at the top right shows the state: **✓ Synced**, **↑ 3 to sync**, or **Offline · 3**. Changes upload as soon as there's a connection, and other people's records appear on your phone. If two people edit the same record, the most recent edit wins. If two phones give out the same context number while offline, the list flags it so someone can renumber one of them.
+**How it behaves in the field:** every record saves on the phone first, so it works with no signal. The chip at the top right shows the state: **✓ Synced**, **↑ 3 to sync**, or **Offline · 3**. Changes upload as soon as there's a connection, and other people's records appear on your phone. **One person at a time:** the first person to open a record has it. For anyone else the form is greyed out, with who has it and since when, and it unlocks by itself when they finish. This needs signal; a lock lapses after 2 minutes without it, and supervisors can take over. If two people edit the same record with no signal, the most recent edit wins. If two phones give out the same context number while offline, the list flags it so someone can renumber one of them.
 
 ### 1. Create the database
 
@@ -618,6 +618,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `supabase/kit.sql` | Kit tracker: `fw_kit`, `fw_kit_moves` and `fw_kit_pictures`, with their access rules |
 | `js/webgis-reading.js` | Project reading on the web map: supervisors upload, edit, replace and remove the PDFs |
 | `supabase/project-reading.sql` | Project reading: the `fw_reading` table and the private `project-reading` file store, with their access rules |
+| `js/locks.js` | Record locks: the first to open a form has it, for the app and the web map |
 | `js/webgis-edit.js` | Editing on the web map: hazards drawn by team members; site plan shapes drawn, reshaped and deleted by supervisors (Leaflet-Geoman, loaded only when editing starts) |
 | `supabase/gis-shape-edit.sql` | `fw_edit_gis_shape()` and `fw_gis_shape_types()`: drawing, reshaping and deleting QGIS shapes from the web map (supervisors and admins) |
 | `supabase/project-progress.sql` | Project progress: the `gis.excavation_targets` view (% of each feature dug by its profile slots, against the targets) for QGIS, and `fw_finds_postex` (finds and samples by post-excavation stage) |
@@ -667,6 +668,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `supabase/drawing-sheets.sql` | The drawing sheet register as a view: `fw_drawing_sheets`, with the drawings on each sheet |
 | `supabase/drawing-scans.sql` | Drawing sheet scans for QGIS: `fw_drawing_files` and the `gis.drawing_scans` layer |
 | `supabase/photogrammetry.sql` | Photogrammetry models and their control points as views: `fw_photogrammetry_models`, `fw_photogrammetry_gcps` |
+| `supabase/record-locks.sql` | One person at a time on a record's form (`fw_lock`, `fw_unlock`). Without it forms never lock |
 | `supabase/intervention-from-context.sql` | A bulk find's, drawing's or model's intervention is kept the same as its context's, whichever phone or app version saved it. Run after `level-contexts.sql` and `point-refs.sql` |
 | `supabase/functions/fw-invite/` | Edge Function: a one-off login link for a project's client (web map → Clients… → Login link); supervisors and admins only |
 | `supabase/functions/fw-scheduled-monuments/` | Edge Function: fetches Historic England's scheduled monuments within 1 km of a site into `gis.scheduled_monuments`; team members only. Deploy with `--no-verify-jwt` (it checks the caller itself). It finds Historic England's service by searching ArcGIS Online; set the `SM_LAYER_URL` secret to pin the layer's address |

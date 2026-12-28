@@ -181,6 +181,8 @@ main { --side: 290px; --panel: 420px; flex: 1; display: grid; grid-template-colu
 .notice { background: #fff4dc; border: 1px solid #d9a400; border-radius: 8px; padding: 0.6rem 0.8rem; margin: 0.5rem 0; }
 .notice.err { background: #fdecea; border-color: var(--err); }
 .notice p { margin: 0 0 0.5rem; }
+.locked :is(input, select, textarea, button):disabled, #edit:disabled { opacity: 0.6; cursor: not-allowed; }
+.locked :is(input, select, textarea):disabled { background: var(--line); }
 .field.mine input:not([type="checkbox"]), .field.mine select, .field.mine textarea, .field.mine .tagpick { background: #fff7c2; border-color: #d9a400; }
 .field .theirs { display: block; color: #7a4f00; }
 .dlg .ask p { margin: 0 0 0.5rem; }

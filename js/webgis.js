@@ -9,6 +9,7 @@
 // history, newer-edit-wins), so the phones pick the edits up at their next sync.
 // The map: Leaflet on OpenStreetMap tiles; site plan shapes come in British National
 // Grid and are converted to latitude/longitude here.
+import { watchLock, lockText, freeze } from './locks.js';
 import { glide } from './comfort.js';
 import { TYPES, RELATIONSHIPS, VOCAB, PROJECT_FIELDS, recName, checkList, niceDate, findGroup, hazardShape } from './schema.js';
 import { logChanges, labelOf, whenText } from './history.js';
@@ -1310,6 +1311,7 @@ async function openRecord(id, zoom = true) {
       ${!S.client ? `<p class="muted small">Last saved ${esc(whenText(r.updated))}${r.updatedBy ? ` by ${esc(r.updatedBy)}` : ''}.</p>` : ''}
     </div>`;
   wirePanel();
+  if (editable) watchRecord(r);
   $('back').onclick = showSummary;
   if ($('zoom')) $('zoom').onclick = () => zoomToRecord(r, shapes);
   if ($('md-zip')) $('md-zip').onclick = () => working(() => downloadModel(r));
@@ -1322,6 +1324,7 @@ async function openRecord(id, zoom = true) {
   if ($('edit')) $('edit').onclick = () => editRecord(r);
   // A "to finish" item opens the edit form at its box
   panel().querySelectorAll('[data-jump]').forEach((b) => (b.onclick = () => {
+    if ($('edit')?.disabled) { toast('This record is locked: someone else is editing it', 'err'); return; }
     editRecord(r);
     const el = panel().querySelector(`[name="${CSS.escape(b.dataset.jump)}"]`);
     if (!el) return;
@@ -1530,6 +1533,73 @@ const READ_ONLY = new Set(['gps', 'sketch', 'staff', 'track']);
  * their version with your changes on top); opts.notice: a message at the top; opts.mine: the
  * boxes you had changed, marked so you can check them.
  */
+// ---------- one person at a time (js/locks.js) ----------
+let recLock = null, lockGone = null;
+// Let go of the last lock before asking for another, so it isn't mistaken for someone else's
+function newLock(el, id, opts) {
+  if (recLock) endLock();
+  const wait = lockGone && Promise.race([lockGone, new Promise((r) => setTimeout(r, 3000))]);
+  recLock = { el, watch: watchLock(S.sb, id, { ...opts, after: wait }) };
+  if (!newLock.seen) { // the panel moves on in many ways: whichever it is, the lock goes with the form
+    newLock.seen = new MutationObserver(() => { if (recLock && !recLock.el.isConnected) endLock(); });
+    newLock.seen.observe(panel(), { childList: true });
+  }
+  return recLock.watch;
+}
+function endLock() { lockGone = recLock.watch.stop(); recLock = null; }
+
+/** Fetch the record as it is now. */
+async function freshen(r) {
+  const { data } = await S.sb.from('fw_records').select('id,type,number,data,updated_at,easting,northing').eq('id', r.id).maybeSingle();
+  if (!data) return;
+  Object.keys(r).forEach((k) => delete r[k]);
+  Object.assign(r, fromRow(data));
+}
+
+const takeOver = (s) => s.self || ask(`Take over from ${s.name}?`, 'Their form locks instead. What they have typed but not saved is kept on their device. Best to check with them first.', { ok: 'Take over' });
+
+/** Reading a record: say so if someone is editing it, and hold back the Edit button. */
+function watchRecord(r) {
+  const page = panel().querySelector('.sheet'), $edit = $('edit');
+  let $n = null;
+  newLock(page, r.id, { peek: true,
+    onLocked: (s) => {
+      $edit.disabled = true;
+      if (!$n) { $n = document.createElement('div'); $n.className = 'notice'; $n.setAttribute('role', 'status'); page.querySelector('.sheet-top').after($n); }
+      $n.innerHTML = lockText(s, { page: true, force: isSupervisor() });
+      const b = $n.querySelector('[data-lock-force]');
+      if (b) b.onclick = async () => { if (await takeOver(s) && page.isConnected) editRecord(r, { first: s.self ? 'open' : 'force' }); };
+    },
+    onFree: async () => { await freshen(r); if (page.isConnected) openRecord(r.id, false); },
+  });
+}
+
+/** Editing a record: hold its lock while the form is open. */
+function holdRecord(r, form, draft, opts) {
+  const $n = document.createElement('div');
+  const again = async () => {
+    if (!form.isConnected) return;
+    if (S.dirty) editRecord(r, { ...opts, first: 'open', draft: draft() }); // a newer version is caught on saving
+    else { await freshen(r); if (form.isConnected) editRecord(r); }
+  };
+  const watch = newLock(form, r.id, { first: opts.first,
+    onLocked: (s) => {
+      if (!$n.isConnected) {
+        $n.className = 'notice';
+        $n.setAttribute('role', 'alert');
+        form.querySelector('.sheet-top').after($n);
+        freeze(form, '#cancel, #cancel2, .notice *');
+        if (S.dirty) toast(`Locked: ${s.self ? 'open on your other device' : `${s.name} is editing this record`}`, 'err');
+      }
+      $n.innerHTML = lockText(s, { unsaved: S.dirty, force: isSupervisor() });
+      const b = $n.querySelector('[data-lock-force]');
+      if (b) b.onclick = async () => { if (await takeOver(s)) watch.take(s.self); };
+    },
+    onFree: async () => { await again(); toast('Unlocked: you can edit this record now'); },
+    onMine: (s) => { if (!S.dirty && s.updated && Date.parse(s.updated) > Date.parse(r._rowUpdated)) again(); },
+  });
+}
+
 function editRecord(r, opts = {}) {
   const def = TYPES[r.type];
   const draft = opts.draft || { ...r };
@@ -1587,6 +1657,7 @@ function editRecord(r, opts = {}) {
     };
     $('cancel').onclick = $('cancel2').onclick = () => { S.dirty = false; openRecord(r.id, false); };
     form.onsubmit = (e) => { e.preventDefault(); readInto(form, def, draft); saveRecord(r, draft, form); };
+    holdRecord(r, form, () => draft, opts);
     form.querySelector('.field.mine input, .field.mine select, .field.mine textarea')?.scrollIntoView({ block: 'center' });
   };
   render();
