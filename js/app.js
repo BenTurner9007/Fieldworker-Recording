@@ -31,7 +31,7 @@ import { kitPending } from './kit-store.js';
 import { startCombos } from './combo.js';
 import { termsFieldHTML } from './terms.js';
 import { attachFieldHelp } from './field-help.js';
-import { watchLock, lockText, freeze } from './locks.js';
+import { watchLock, sweepLocks, lockText, freeze } from './locks.js';
 import { drafts, attachDraft, sameValue, mergeRels } from './drafts.js';
 import * as cforms from './custom-forms.js';
 import * as bh from './boreholes.js';
@@ -2739,7 +2739,7 @@ async function viewRecord(pid, type, rid) {
       await route({ keepScroll: true });
       return true;
     };
-    const mine = lock = formLock = watchLock(cloud.client, record.id, {
+    const mine = lock = formLock = watchLock(cloud.client, record.id, { app: true,
       onLocked: (s) => {
         const unsaved = keep.keepNow();
         if (!$note) {
@@ -2750,12 +2750,11 @@ async function viewRecord(pid, type, rid) {
           freeze(form);
           if (window.scrollY > 100) toast(`Locked: ${s.self ? 'open on your other device' : `${s.name} is editing this record`}`, 'err');
         }
-        $note.innerHTML = lockText(s, { unsaved, force: isSupervisor() });
-        const $b = $note.querySelector('[data-lock-force]');
+        $note.innerHTML = lockText(s, { unsaved });
+        const $b = $note.querySelector('[data-lock-mine]'); // only from your own other device
         if ($b) $b.onclick = async () => {
-          if (!s.self && !(await ask(`Take over from ${s.name}?`, { body: 'Their form locks instead. What they have typed but not saved is kept on their device. Best to check with them first.', ok: 'Take over' }))) return;
           $b.disabled = true;
-          if (!(await mine.take(s.self))) { $b.disabled = false; toast('Couldn’t take it over: check your signal', 'err'); }
+          if (!(await mine.takeMine())) { $b.disabled = false; toast('Couldn’t move it here: check your signal', 'err'); }
         };
       },
       onFree: async (s) => { if (await reload(s, true)) toast('Unlocked: you can edit this record now'); },
@@ -3663,10 +3662,14 @@ window.addEventListener('fw:changed', async () => {
 window.addEventListener('fw:member', () => { if (location.hash === '#/team') viewTeam(); });
 
 // ---------- router ----------
+const allUp = async () => !(await db.all('records')).some((r) => r.dirty);
+// After each sync: let go of locks left by a form closed with no signal, or by the app being shut
+window.addEventListener('fw:status', (e) => { if (e.detail.state === 'ok') sweepLocks(cloud.client, { app: true, ready: allUp }).catch(() => {}); });
+
 async function route(opts = {}) {
   if (formLock) {
     // Left the form: the next person can have it once this phone's changes have gone up
-    formLock.stop(async () => { if ((await db.all('records')).some((r) => r.dirty)) await sync.syncNow(); });
+    formLock.stop(async () => { if (await allUp()) return true; await sync.syncNow(); return allUp(); });
     formLock = null;
   }
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);

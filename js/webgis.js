@@ -9,7 +9,7 @@
 // history, newer-edit-wins), so the phones pick the edits up at their next sync.
 // The map: Leaflet on OpenStreetMap tiles; site plan shapes come in British National
 // Grid and are converted to latitude/longitude here.
-import { watchLock, lockText, freeze } from './locks.js';
+import { watchLock, sweepLocks, lockText, freeze } from './locks.js';
 import { glide } from './comfort.js';
 import { TYPES, RELATIONSHIPS, VOCAB, PROJECT_FIELDS, recName, checkList, niceDate, findGroup, hazardShape } from './schema.js';
 import { logChanges, labelOf, whenText } from './history.js';
@@ -176,6 +176,7 @@ async function start() {
   $('reg-filter').oninput = drawRegister;
   setupSearch();
   window.addEventListener('hashchange', fromHash);
+  sweepLocks(S.sb).catch(() => {}); // locks left by a tab that shut without letting go
 
   const { data } = await S.sb.auth.getSession();
   if (linkError && (link.has('error') || link.has('error_code'))) {
@@ -1546,6 +1547,8 @@ function newLock(el, id, opts) {
   }
   return recLock.watch;
 }
+window.addEventListener('pagehide', () => recLock?.watch.leaving(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY));
+window.addEventListener('online', () => sweepLocks(S.sb).catch(() => {}));
 function endLock() { lockGone = recLock.watch.stop(); recLock = null; }
 
 /** Fetch the record as it is now. */
@@ -1556,8 +1559,6 @@ async function freshen(r) {
   Object.assign(r, fromRow(data));
 }
 
-const takeOver = (s) => s.self || ask(`Take over from ${s.name}?`, 'Their form locks instead. What they have typed but not saved is kept on their device. Best to check with them first.', { ok: 'Take over' });
-
 /** Reading a record: say so if someone is editing it, and hold back the Edit button. */
 function watchRecord(r) {
   const page = panel().querySelector('.sheet'), $edit = $('edit');
@@ -1566,9 +1567,9 @@ function watchRecord(r) {
     onLocked: (s) => {
       $edit.disabled = true;
       if (!$n) { $n = document.createElement('div'); $n.className = 'notice'; $n.setAttribute('role', 'status'); page.querySelector('.sheet-top').after($n); }
-      $n.innerHTML = lockText(s, { page: true, force: isSupervisor() });
-      const b = $n.querySelector('[data-lock-force]');
-      if (b) b.onclick = async () => { if (await takeOver(s) && page.isConnected) editRecord(r, { first: s.self ? 'open' : 'force' }); };
+      $n.innerHTML = lockText(s, { page: true });
+      const b = $n.querySelector('[data-lock-mine]');
+      if (b) b.onclick = () => editRecord(r);
     },
     onFree: async () => { await freshen(r); if (page.isConnected) openRecord(r.id, false); },
   });
@@ -1579,10 +1580,10 @@ function holdRecord(r, form, draft, opts) {
   const $n = document.createElement('div');
   const again = async () => {
     if (!form.isConnected) return;
-    if (S.dirty) editRecord(r, { ...opts, first: 'open', draft: draft() }); // a newer version is caught on saving
+    if (S.dirty) editRecord(r, { ...opts, draft: draft() }); // a newer version is caught on saving
     else { await freshen(r); if (form.isConnected) editRecord(r); }
   };
-  const watch = newLock(form, r.id, { first: opts.first,
+  const watch = newLock(form, r.id, {
     onLocked: (s) => {
       if (!$n.isConnected) {
         $n.className = 'notice';
@@ -1591,9 +1592,9 @@ function holdRecord(r, form, draft, opts) {
         freeze(form, '#cancel, #cancel2, .notice *');
         if (S.dirty) toast(`Locked: ${s.self ? 'open on your other device' : `${s.name} is editing this record`}`, 'err');
       }
-      $n.innerHTML = lockText(s, { unsaved: S.dirty, force: isSupervisor() });
-      const b = $n.querySelector('[data-lock-force]');
-      if (b) b.onclick = async () => { if (await takeOver(s)) watch.take(s.self); };
+      $n.innerHTML = lockText(s, { unsaved: S.dirty });
+      const b = $n.querySelector('[data-lock-mine]');
+      if (b) b.onclick = () => watch.takeMine();
     },
     onFree: async () => { await again(); toast('Unlocked: you can edit this record now'); },
     onMine: (s) => { if (!S.dirty && s.updated && Date.parse(s.updated) > Date.parse(r._rowUpdated)) again(); },
