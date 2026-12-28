@@ -480,6 +480,10 @@ New tables with a `site_code` column are picked up automatically by the app (`fw
 - **`<type>_recorded`** is a boolean that is true when the app has the record. Style "surveyed but not recorded yet" from it.
 - **Measures:** polygons get `area_m2` and lines get `length_m`.
 - **Slots repeat once per context.** `excavated_slots_linked` gives one row per context dug in the slot: its own `context_no` plus every app context with that intervention. `fid = slot fid × 1000 + n`, so it stays unique (QGIS and QField require that), and `slot_fid` keeps the original.
+- **Heights for 3D blocks** (`gis.fw_slot_heights()`, `supabase/slot-heights.sql`): `z_base`, `z_top`, `z_thickness`, `rel_base`, `rel_top`, `z_from`, `z_check` on `excavated_slots_linked`.
+  - Deposits are stacked by relationship inside the first cut beneath them; a skeleton doesn't lift the fill round it; a recut starts from the top of what it cuts.
+  - The stack is hung from a `Base of cut` level, else a `Top of context` level. With neither, only the `rel_` columns are filled.
+  - Nothing is stored. The function works out every slot once per read of the view (about 0.2 s for 5,000 contexts).
 - **Other layers:**
   - `site_plan_linked.slot_contexts` and `slot_interventions` list the contexts and interventions in slots crossing each feature.
   - `limit_of_excavation_linked` gives `contexts_in_area` and `contexts_recorded`.

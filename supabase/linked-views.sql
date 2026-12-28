@@ -205,6 +205,12 @@ begin
       sel := sel || $$(select string_agg(x.number, ', ' order by length(x.number), x.number) from fw_private.fw_contexts x
                       where x.site_code = s.site_code and gis.fw_bare(x.intervention) = gis.fw_bare(s.intervention_no::text)) as contexts_in_slot$$::text;
     end if;
+    -- Slots: each context's base and top height, for 3D blocks (slot-heights.sql). The function runs once per read.
+    if r.tab = 'excavated_slots' and 'slot_fid' = any(used) and to_regprocedure('gis.fw_slot_heights()') is not null then
+      joins := joins || $$left join gis.fw_slot_heights() a_z on a_z.site = s.site_code and a_z.ctx = gis.fw_bare(s.context_no::text)
+        and a_z.ivn = coalesce(nullif(gis.fw_bare(s.intervention_no::text), ''), '~' || gis.fw_bare(s.context_no::text))$$::text;
+      sel := sel || array['a_z.z_base', 'a_z.z_top', 'a_z.z_thickness', 'a_z.rel_base', 'a_z.rel_top', 'a_z.z_from', 'a_z.z_check'];
+    end if;
     -- Site plan: every context dug in a slot that crosses the shape, e.g. "1000, 1001, 1002"
     if r.tab = 'site_plan' and to_regclass('gis.excavated_slots') is not null and to_regclass('fw_private.fw_contexts') is not null then
       sel := sel || format($q$(select string_agg(d.ctx, ', ' order by length(d.ctx), d.ctx)

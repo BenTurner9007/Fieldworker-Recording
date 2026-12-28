@@ -476,6 +476,12 @@ Every survey layer that carries a record number has a `gis.<layer>_linked` view 
 - **`<type>_recorded`** is true when the app has that record: style "surveyed but not recorded yet" in red, for example.
 - Polygons get `area_m2`, lines `length_m`; slots list `contexts_in_slot`; trenches count `contexts_recorded`.
 - **Slots: one shape per context.** `excavated_slots_linked` repeats a slot's shape once for each context dug in it (its own `context_no` plus every app context with that intervention), so each context labels, styles and joins on its own. `fid` stays unique (slot fid × 1000 + n) so QGIS and QField accept the view; `slot_fid` is the slot's own fid.
+- **Slots in 3D:** each context in `excavated_slots_linked` also has a base and top height, so it can be drawn as a block.
+  - `z_base`, `z_top` (m OD) and `z_thickness` come from the context's **depth**, the **relationships** (what lies on what) and the **levels**. `z_from` says which level was used.
+  - `rel_base`, `rel_top` are metres from the top of the slot, for slots with no levels yet.
+  - `z_check` says what was assumed or doesn't agree, e.g. *The fills add up to 1.30 m but cut 1003 is 1.20 m deep*. Differences up to 5 cm are let through.
+  - **In QGIS:** filter the layer to `"context_type" <> 'Cut' and "z_base" is not null` (a cut's block would hide its fills). Then **Layer Properties → 3D View → Single Symbol**: Height = `z_base`, Extrusion = `z_thickness` (both by the data-defined button), Altitude clamping = **Absolute**. Open **View → 3D Map Views → New 3D Map View**. With no levels, use `rel_base` in place of `z_base` in both places.
+  - **What it isn't:** every block has the slot's outline, vertical sides and one flat thickness. Tip lines, sloping sides and narrower fills don't show, and a recut overlaps what it cuts unless it has its own slot shape.
 - **Site plan:** `site_plan_linked.slot_contexts` lists every context in the slots that cross each feature (e.g. `1000, 1001, 1002`), with `slot_interventions`.
 - **Limit of excavation:** `area_no` is the area number, the same value as **Area** on the context sheet (the app suggests these). `limit_of_excavation_linked` gives `contexts_in_area` and `contexts_recorded`.
 - **Numbers can be typed as on paper:** `[1000]` for a cut, `(1001)` for a deposit, `SF12` for a small find. Brackets and prefixes are ignored when linking shapes to app records, in QGIS and on the app's site plan, and kept when the app renumbers a shape.
@@ -630,6 +636,7 @@ After changing any app file, bump `VERSION` in `sw.js` so installed devices pick
 | `supabase/site-boundary.sql` | `gis.site_boundary` red-line layer: shapes inside a boundary take its site code (re-run after adding a layer) |
 | `supabase/scheduled-monuments.sql` | `gis.scheduled_monuments`: Historic England scheduled monument boundaries near a site (read-only, fetched by the `fw-scheduled-monuments` Edge Function), its QGIS style, and the search-area and save functions |
 | `supabase/gis-fid.sql` | Auto-numbers `fid` on every `gis` layer so new shapes from QField / QFieldCloud save (re-run after adding a layer) |
+| `supabase/slot-heights.sql` | Base and top height of each context in a slot, for 3D blocks in QGIS and ArcGIS Pro. Run before `linked-views.sql` |
 | `supabase/linked-views.sql` | Builds the QGIS `gis.*_linked` views: every app field joined onto each survey layer |
 | `js/shape-fields.js` | Which QGIS shape attributes fill which app record fields |
 | `js/qgis-style.js` | Draws layers with their saved QGIS styles |
