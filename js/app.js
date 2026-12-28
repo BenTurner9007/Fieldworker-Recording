@@ -3,7 +3,7 @@ import { db, uid, numericSort } from './db.js';
 import { icon } from './icons.js';
 import { TYPES, PROJECT_FIELDS, PROJECT_REGISTERS, RELATIONSHIPS, RECIPROCAL, CONFIDENCE, VOCAB, recName, checkList, STAFF_ROLES, niceDate, staffHours, staffTotals } from './schema.js';
 import { conceptFor } from './fish-terms.js';
-import { shapeFields, recordToShapes, measure, surveyMatches, surveyMatcher, surveyCheck, surveyKey, recordNo, OWN_COLUMN, PLACED_BY_CONTEXT } from './shape-fields.js';
+import { shapeFields, recordToShapes, measure, surveyMatches, surveyMatcher, surveyCheck, surveyKey, recordNo, OWN_COLUMN, PLACED_BY_CONTEXT, IVN_FROM, contextIvn, ivnFollowers } from './shape-fields.js';
 import { attachBuilders, contextPicker, ctxLabel, photoBoardHTML, followContexts, isPicture } from './helpers.js';
 import { sketchFieldHTML, attachSketches, annotateImage, composeImage } from './sketch.js';
 import { attachMunsell } from './munsell.js';
@@ -1115,10 +1115,7 @@ function planCtx(project, all, extra = {}) {
         notes: `Created from the site plan${from ? ` (${from})` : ''}`,
       };
       Object.assign(rec, shapeFields(type, props));
-      if (type === 'bulk' && rec.context && !rec.intervention) {
-        const c = all.find((r) => r.type === 'context' && String(r.number) === String(rec.context));
-        if (c?.intervention) rec.intervention = c.intervention;
-      }
+      if (IVN_FROM[type]) setIvn(rec, all.filter((r) => r.type === 'context'));
       await db.save('records', rec);
       all.push(rec);
       sync.syncSoon();
@@ -1128,8 +1125,11 @@ function planCtx(project, all, extra = {}) {
     updateRecord: async (rec, fields) => {
       const changed = Object.keys(fields).filter((k) => String(rec[k] ?? '') !== String(fields[k] ?? ''));
       if (!changed.length) return false;
+      const was = { ...rec };
       for (const k of changed) { if (fields[k] === '') delete rec[k]; else rec[k] = fields[k]; }
+      if (IVN_FROM[rec.type]) setIvn(rec, all.filter((r) => r.type === 'context'));
       await db.save('records', rec);
+      if (rec.type === 'context') await ivnFollows(pid, was, rec);
       sync.syncSoon();
       return true;
     },
@@ -1509,7 +1509,7 @@ async function applyImport(project, type, plan, doUpdate) {
     saved.push([original, rec]);
     original ? updated++ : added++;
   }
-  // Fill-ins the forms do: a context's feature from its intervention, a bulk find's intervention from its context
+  // Fill-ins the forms do: a context's feature from its intervention; a bulk find's, drawing's or model's intervention from its context
   const ints = await db.records(pid, 'intervention'), ctxs = await db.records(pid, 'context');
   for (const [, rec] of saved) {
     let changed = false;
@@ -1517,12 +1517,10 @@ async function applyImport(project, type, plan, doUpdate) {
       const i = ints.find((r) => String(r.number) === String(rec.intervention));
       if (i?.feature) { rec.feature = i.feature; changed = true; }
     }
-    if (type === 'bulk' && rec.context && !rec.intervention) {
-      const c = ctxs.find((r) => String(r.number) === String(rec.context));
-      if (c?.intervention) { rec.intervention = c.intervention; changed = true; }
-    }
+    if (IVN_FROM[type] && setIvn(rec, ctxs)) changed = true;
     if (changed) await db.save('records', rec);
   }
+  if (type === 'context') for (const [original, rec] of saved) await ivnFollows(pid, original, rec);
   // Two-way stratigraphy: "1001 fills 1000" gives 1000 "filled by 1001"
   if (type === 'context') {
     for (const [original, rec] of saved) {
@@ -1681,7 +1679,7 @@ async function viewRecord(pid, type, rid) {
   const existingImages = isNew ? [] : await db.filesFor(record.id);
   // A record made on this phone stays quiet the first time it's reopened (it won't be surveyed yet)
   const quiet = !isNew && surveyFresh.take(record.id);
-  // A sample's intervention is its context's (bulk finds carry their own)
+  // A sample's intervention is its context's (bulk finds and models carry their own)
   const ctxIvn = PLACED_BY_CONTEXT.includes(type) ? contexts.find((c) => !c.deleted && bareNo(c.number) === bareNo(record.context))?.intervention || '' : '';
   const surveyNote = isNew || !project.siteCode ? '' : surveyNoteHTML(type, def, record, await db.get('layers', project.siteCode), quiet, ctxIvn);
   // Toolbox talks: names to tick, from the staff logs (supervisors), earlier talks and the team list
@@ -2221,21 +2219,12 @@ async function viewRecord(pid, type, rid) {
       if (i?.feature && (featureHidden || !$feat.value.trim())) $feat.value = i.feature;
     });
   }
-  // Bulk finds: the intervention comes from the context
-  const $ctx = field(form, 'context');
-  if (type === 'bulk' && $ctx && $int) {
-    $ctx.addEventListener('change', () => {
-      const c = registers.context.find((r) => String(r.number) === $ctx.value.trim());
-      if (c?.intervention && !$int.value.trim()) $int.value = c.intervention;
-    });
-  }
-  // Drawings and photogrammetry models: the intervention follows the contexts shown
-  if (type === 'drawing' || type === 'photomodel') followContexts(form, contexts, { isNew });
+  // Bulk finds, drawings and photogrammetry models: the intervention is the context's
+  followContexts(form, type, contexts);
   document.getElementById('rel-me') && field(form, 'number').addEventListener('input', (e) => { document.getElementById('rel-me').textContent = e.target.value; });
   // + Small find / Bulk find / Sample from a context sheet: filled in, and back here after saving
   for (const b of document.querySelectorAll('[data-add]')) b.onclick = () => {
     const fields = b.dataset.add === 'photo' || b.dataset.add === 'photomodel' ? { contexts: String(record.number) } : b.dataset.add === 'drawing' ? { sheet: String(record.number) } : { context: String(record.number) };
-    if (b.dataset.add === 'bulk' && record.intervention) fields.intervention = record.intervention;
     try {
       sessionStorage.setItem('fw:prefill', JSON.stringify({ type: b.dataset.add, fields }));
       sessionStorage.setItem('fw:back', location.hash);
@@ -2619,6 +2608,7 @@ async function viewRecord(pid, type, rid) {
     }
 
     readForm(form, def.fields, record);
+    if (IVN_FROM[type]) setIvn(record, contexts);
     // A changed interpretation keeps the earlier one, so the record shows how thinking developed
     if (def.history && original && def.history.some((k) => original[k])
       && def.history.some((k) => String(original[k] ?? '') !== String(record[k] ?? ''))) {
@@ -2633,10 +2623,6 @@ async function viewRecord(pid, type, rid) {
     if (featureHidden && record.intervention) {
       const i = (await db.records(pid, 'intervention')).find((r) => String(r.number) === String(record.intervention));
       if (i?.feature) record.feature = i.feature;
-    }
-    if (type === 'bulk' && record.context && !record.intervention) {
-      const c = contexts.find((r) => String(r.number) === String(record.context));
-      if (c?.intervention) record.intervention = c.intervention;
     }
     // JPEG numbers stay as typed, so 0101 keeps its leading zero
     record.number = /^\d+$/.test(number) && !def.runField ? Number(number) : number;
@@ -2669,7 +2655,7 @@ async function viewRecord(pid, type, rid) {
     for (const f of pendingImages) await db.save('files', f);
     for (const id of removedImages) await db.removeFile(id);
     await keep.done();
-    if (type === 'context') await syncReciprocals(pid, original, record, siblings);
+    if (type === 'context') { await syncReciprocals(pid, original, record, siblings); await ivnFollows(pid, original, record); }
 
     const madeDrawings = onSheet ? await saveSheetDrawings(project, record, onSheet) : [];
 
@@ -2708,7 +2694,7 @@ async function viewRecord(pid, type, rid) {
   if (document.getElementById('save-new')) document.getElementById('save-new').onclick = async () => {
     if (!(await save())) return;
     // Next bulk find from the same context: keep the context filled in
-    if (type === 'bulk') try { sessionStorage.setItem('fw:prefill', JSON.stringify({ type, fields: { context: record.context, intervention: record.intervention } })); } catch {}
+    if (type === 'bulk') try { sessionStorage.setItem('fw:prefill', JSON.stringify({ type, fields: { context: record.context } })); } catch {}
     // Next shot (e.g. the same view without the board) keeps everything but the JPEG number
     if (type === 'photo') try { sessionStorage.setItem('fw:prefill', JSON.stringify({ type, fields: { subject: record.subject, contexts: record.contexts, facing: record.facing, scales: record.scales, recorder: record.recorder } })); } catch {}
     const next = `#/p/${pid}/${type}/new`;
@@ -2919,7 +2905,7 @@ const surveyHidden = {
 // and zooms to its shapes (the same ones the "On the survey" line counts).
 const MAP_FOCUS = 'fw:map-focus';
 function setMapFocus(type, record, ivn = '') {
-  try { sessionStorage.setItem(MAP_FOCUS, JSON.stringify({ type, number: String(record.number ?? ''), context: record.context, intervention: record.intervention, ivn, material: record.material, projectId: record.projectId })); } catch {}
+  try { sessionStorage.setItem(MAP_FOCUS, JSON.stringify({ type, number: String(record.number ?? ''), context: record.context, contexts: record.contexts, intervention: record.intervention, ivn, material: record.material, projectId: record.projectId })); } catch {}
 }
 async function takeMapFocus(project) {
   let f = null;
@@ -2933,15 +2919,16 @@ function surveyNoteHTML(type, def, record, cache, quiet = false, ctxIvn = '') {
   const m = surveyMatches(type, record, cache, ctxIvn);
   const placedBy = PLACED_BY_CONTEXT.includes(type);
   if (!m || (quiet && !m.hits.length && !m.placed?.length)) return '';
-  // Bulk finds and samples don't need surveying: they're placed by their context and intervention
+  // Bulk finds, samples and models don't need surveying: they're placed by their context and intervention
+  const them = type === 'photomodel' ? 'Models' : def.plural;
   if (placedBy && !m.hits.length) {
     const by = [m.ctx && `context ${m.ctx}`, m.ivn && `intervention ${m.ivn}`].filter(Boolean).join(' and ');
     if (m.placed.length) {
       const where = [...new Set(m.placed.map((h) => layerLabel(h.layer)))].join(', ');
-      return `<p class="survey-status on" role="note">${icon('pin')} <strong>On the survey</strong> through its ${esc([...new Set(m.placed.map((h) => `${h.via} ${h.number}`))].join(' and '))} (${esc(where)}). ${esc(def.plural)} don’t need surveying themselves.
+      return `<p class="survey-status on" role="note">${icon('pin')} <strong>On the survey</strong> through its ${esc([...new Set(m.placed.map((h) => `${h.via} ${h.number}`))].join(' and '))} (${esc(where)}). ${esc(them)} don’t need surveying themselves.
         <a class="survey-map" href="#/p/${record.projectId}/plan" data-survey-map>Show on the map ›</a></p>`;
     }
-    return `<p class="survey-status" role="note">${icon('pin')} ${esc(def.plural)} don’t need surveying: they’re placed by their context and intervention. ${by
+    return `<p class="survey-status" role="note">${icon('pin')} ${esc(them)} don’t need surveying: they’re placed by their context and intervention. ${by
       ? `${esc(by.charAt(0).toUpperCase() + by.slice(1))} ${m.ctx && m.ivn ? 'aren’t' : 'isn’t'} on the survey yet; this follows once ${m.ctx && m.ivn ? 'they are' : 'it is'}.`
       : 'Give it a context to place it.'}</p>`;
   }
@@ -3047,6 +3034,26 @@ function insideShape(geom, outline) {
 }
 
 /** Keep relationships two-way: "1001 cuts 1002" also records "1002 cut by 1001". */
+/** A bulk find's, drawing's or model's intervention, from its contexts. true if that changed it. */
+function setIvn(rec, contexts) {
+  const v = contextIvn(rec.type, rec, contexts).value;
+  if (String(rec.intervention ?? '') === String(v)) return false;
+  rec.intervention = v;
+  return true;
+}
+
+/**
+ * A context's intervention changed: the bulk finds, drawings and models that list it follow. With team
+ * sharing the database does the same for everyone (intervention-from-context.sql), so this phone's
+ * copies aren't sent up: that could put an old copy over someone else's newer edit.
+ */
+async function ivnFollows(pid, before, after) {
+  for (const { rec, value } of ivnFollowers(before, after, await db.records(pid))) {
+    rec.intervention = value;
+    await (cloud.enabled ? db.put('records', rec) : db.save('records', rec));
+  }
+}
+
 async function syncReciprocals(pid, before, after, contexts) {
   const key = (r) => `${r.rel}|${r.target}`;
   const oldSet = new Map((before?.relationships || []).map((r) => [key(r), r]));

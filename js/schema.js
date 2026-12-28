@@ -564,7 +564,7 @@ export const TYPES = {
     summary: (r) => [r.count && `× ${r.count}`, r.weight && `${r.weight} g`, r.period, r.bagged && 'bagged'].filter(Boolean).join(' — '),
     fields: [
       { key: 'context', label: 'Context', type: 'ref', refType: 'context', required: true },
-      { key: 'intervention', label: 'Intervention no.', type: 'ref', refType: 'intervention', hint: 'Filled in from the context' },
+      { key: 'intervention', label: 'Intervention no.', type: 'ref', refType: 'intervention', hint: 'Only needed if there is no context', showIf: notTestPit('intervention') },
       { key: 'material', label: 'Material', type: 'select', required: true,
         options: ['Pottery', 'CBM', 'Animal bone', 'Human bone', 'Burnt bone', 'Flint / Lithic', 'Burnt flint', 'Glass', 'Clay pipe', 'Iron', 'Slag', 'Fired clay', 'Stone', 'Shell', 'Other'] },
       { key: 'count', label: 'Fragment count', type: 'number' },
@@ -662,8 +662,8 @@ export const TYPES = {
       { key: 'drawingType', label: 'Type', type: 'select', options: ['Plan', 'Section', 'Elevation', 'Profile', 'Other'] },
       { key: 'scale', label: 'Scale', type: 'select', options: ['1:5', '1:10', '1:20', '1:50', '1:100', 'Other'] },
       { key: 'sheet', label: 'Sheet no.', type: 'ref', refType: 'sheet', hint: 'From the Drawing sheets register' },
-      { key: 'intervention', label: 'Intervention no.', type: 'ref', refType: 'intervention', hint: 'Follows the contexts shown', showIf: notTestPit('intervention') },
       { key: 'contexts', label: 'Contexts shown', type: 'text', wide: true, hint: 'e.g. 1001, 1002 — or pick below' },
+      { key: 'intervention', label: 'Intervention no.', type: 'ref', refType: 'intervention', hint: 'Only needed if no contexts are shown', showIf: notTestPit('intervention') },
       { key: 'description', label: 'Description', type: 'textarea', wide: true },
       common.recorder, common.date,
     ],
@@ -685,7 +685,7 @@ export const TYPES = {
     fields: [
       { key: 'subject', label: 'What it shows', type: 'select', required: true, options: ['Feature', 'Section', 'Skeleton', 'Structure', 'Trench', 'Open area', 'Find', 'Other'] },
       { key: 'contexts', label: 'Contexts shown', type: 'text', wide: true, hint: 'e.g. 1001, 1002 — or pick below' },
-      { key: 'intervention', label: 'Intervention no.', type: 'ref', refType: 'intervention', hint: 'Follows the contexts shown', showIf: notTestPit('intervention') },
+      { key: 'intervention', label: 'Intervention no.', type: 'ref', refType: 'intervention', hint: 'Only needed if no contexts are shown', showIf: notTestPit('intervention') },
       { key: 'trench', label: 'Trench no.', type: 'ref', refType: 'trench', showIf: notTestPit('trench') },
       { key: 'description', label: 'Description', type: 'textarea', wide: true, hint: 'e.g. Fully excavated pit [1003], before the baulk came out' },
       { key: 'gcps', label: 'Ground control points', type: 'gcps' },

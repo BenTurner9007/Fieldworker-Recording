@@ -149,7 +149,7 @@ const BY_TYPE = {
   },
   bulk: {
     context: ['The context the bag came from. Never mix two contexts in one bag.'],
-    intervention: ['The slot it came from. Filled in from the context.'],
+    intervention: ['The slot it came from. It’s taken from the context: to change it, change it there.'],
     material: ['One material to a bag and to an entry.', 'Human bone? Stop and tell the supervisor.'],
     weight: ['Total weight in grams, without the bag.', 'Usually done after washing and drying: leave it empty until then.'],
     bags: ['How many bags of this material from this context.'],

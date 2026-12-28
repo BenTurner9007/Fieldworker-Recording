@@ -131,6 +131,10 @@ main { --side: 290px; --panel: 420px; flex: 1; display: grid; grid-template-colu
 .field textarea { resize: vertical; }
 .field small { color: var(--muted); font-size: 0.8rem; }
 .field .ro { padding: 0.3rem 0; }
+/* The intervention, taken from the context: a line of text in place of the box */
+.ivn-line { display: none; margin: 0; padding: 0.3rem 0; }
+.field.from-ctx > .ivn-line { display: block; }
+.field.from-ctx > :not(label):not(.ivn-line) { display: none; }
 .tagpick { display: flex; flex-wrap: wrap; gap: 0.2rem 0.9rem; }
 .tagpick label { font-weight: 400; display: inline-flex; gap: 0.3rem; align-items: center; }
 .actions { margin-top: 1rem; display: flex; gap: 0.5rem; }

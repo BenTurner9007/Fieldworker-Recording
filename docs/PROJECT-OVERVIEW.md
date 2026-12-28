@@ -151,7 +151,7 @@ Type-level options: `label`, `plural`, `prefix` (e.g. `SF`, `D`), `startNumber`,
 | **Sample** | Register (block 20) | Environmental and other samples | Type, context, tubs, volume, purpose… |
 | **Photo** | Camera's **JPEG number** (no blocks) | DSLR photo register | Camera, subject, contexts shown, facing (optional, not on the board), scales, recorder, date |
 | **Drawing sheet** | n (block 10) | Drawing sheet register | Size, what's on it, drawings on the sheet (picked, or typed to create them), recorder, date, notes. Drawings point to it with their sheet number |
-| **Drawing** | `D` + n (block 20) | Drawing register | Type (plan/section/elevation/profile), scale, sheet, intervention (filled in from the contexts), contexts shown, description; **drawing sheet scans** (camera or upload, kept full size up to 6000 px, for georeferencing in QGIS via `qgis/download-drawing-scans.py` and `gis.drawing_scans`) |
+| **Drawing** | `D` + n (block 20) | Drawing register | Type (plan/section/elevation/profile), scale, sheet, contexts shown, intervention (taken from the contexts), description; **drawing sheet scans** (camera or upload, kept full size up to 6000 px, for georeferencing in QGIS via `qgis/download-drawing-scans.py` and `gis.drawing_scans`) |
 | **Photogrammetry model** | `M` + n (block 10) | Photos and control points for one 3D model | What it shows, contexts, intervention, trench, description, control points (1.1, 1.2…), scale bars, camera, light, stage, and the full-size photo set. Downloaded as a ZIP from the web map |
 | **Diary** | None | Site diary (several a day) | Name, date, time, area, notes, weather, ground conditions, visitors, H&S, delays, ⚑ follow-up for the PM |
 | **Staff log** | None, one per day | Supervisor/admin-only timesheet | Supervisor, site hours, unpaid break, staff present (name, role, in/out, notes), hours totalled. **Copy attendance** from the last log |
@@ -660,7 +660,7 @@ Other points:
 - **Saving:** works like the forms:
   - `db.save` marks records for sync;
   - a changed interpretation goes into `interpretationHistory`;
-  - a context's feature is filled from its intervention, and a bulk find's intervention from its context;
+  - a context's feature is filled from its intervention, and a bulk find's, drawing's or model's intervention from its context;
   - stratigraphic relationships get their reciprocals.
 
   GIS shapes are not changed by an import.
@@ -840,6 +840,14 @@ Other points:
 - **IDs** (`fw_kit.code`) always contain a number, so they can't clash with the page names (`#/kit/out`), and are never reused.
 - **On the web map (v165, `js/kit-web.js`):** the same `viewKit()` pages in a dialog. `kit.js` moves between pages only through links (`#/kit/…`) and `ctx.go()`, which the dialog handles itself. `keepInMemory()` swaps the IndexedDB stores for ones in the page, so it never touches a phone app open in the same browser.
 - **QR codes** were tried in v161 and taken out in v163: staff type the ID instead. The scanner is in the git history (`js/qr-scan.js`).
+
+### Intervention from the context (v171, `contextIvn` in `js/shape-fields.js`, `supabase/intervention-from-context.sql`)
+
+- The intervention is only typed on the context. Bulk finds, drawings and models store the one their context(s) have, so views, exports and QGIS still read it from the record itself.
+- On those forms it is a line of text (`followContexts` in `js/helpers.js`). The box only shows while no context is listed.
+- One intervention among the contexts: stored. More than one: left empty. None, or a context not recorded yet: what was there is kept.
+- When a context's intervention or number changes, triggers on `fw_records` update every record that lists it. They stamp those records one millisecond later than before, not with the current time, so an edit waiting on an offline phone still wins.
+- **Show on map** goes to the context label, then the slot, then anything else (`mapLayers`).
 
 ### Photogrammetry models (v168, `js/photogrammetry.js`, `js/model-pack.js`, `supabase/photogrammetry.sql`)
 

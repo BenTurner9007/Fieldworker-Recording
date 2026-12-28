@@ -3,6 +3,7 @@
 // cut profile pictures) and the photo board (what to write on the whiteboard).
 // Each picker fills the normal text box, so the recorder can always type over it.
 import { INCL_FREQ, INCL_SIZE, INCL_SHAPE, INCL_STUFF } from './research.js';
+import { IVN_FROM, contextIvn, contextRefs } from './shape-fields.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -435,28 +436,37 @@ export function contextPicker(form, contexts, key = 'contexts', opts = {}) {
 }
 
 /**
- * Drawings and photogrammetry models: the intervention follows the contexts shown. It changes whenever
- * they point to a different intervention, and is cleared if they no longer point to just one (none, or
- * two at once). One typed by hand stays until then. isNew: fill it in straight away from a prefilled context.
+ * Bulk finds, drawings and photogrammetry models: the intervention is the context's, so it shows as a
+ * line of text, not a box. The box is only there while no context is listed (e.g. a drawing of a whole
+ * slot). The box still holds the value, so saving and drafts work as they do for any other field.
  */
-export function followContexts(form, contexts, { isNew = false } = {}) {
-  const $ctx = form.querySelector('[name="contexts"]'), $int = form.querySelector('[name="intervention"]');
+export function followContexts(form, type, contexts) {
+  const key = IVN_FROM[type];
+  const $ctx = key && form.querySelector(`[name="${key}"]`), $int = form.querySelector('[name="intervention"]');
   if (!$ctx || !$int) return;
-  const bare = (v) => String(v ?? '').trim().replace(/^[[(]\s*|\s*[\])]$/g, '').replace(/^[A-Za-z]+\s*/, '').toLowerCase();
-  const ints = () => {
-    const nos = $ctx.value.split(/[\s,;]+/).map(bare).filter(Boolean);
-    return [...new Set(contexts.filter((c) => !c.deleted && nos.includes(bare(c.number)) && c.intervention).map((c) => String(c.intervention)))].sort();
+  const box = $int.closest('.field'), line = document.createElement('p');
+  line.className = 'ivn-line';
+  line.setAttribute('aria-live', 'polite');
+  box.append(line);
+  const refsOf = (v) => contextRefs({ [key]: v });
+  const start = { refs: refsOf($ctx.value), ivn: $int.value.trim() };
+  let typed = null; // put in the box by hand, while no context was listed
+  const draw = (first) => {
+    const got = contextIvn(type, { [key]: $ctx.value, intervention: '' }, contexts);
+    // The contexts don't say: one typed by hand stays; one that came with other contexts doesn't
+    const kept = start.refs.length && start.refs.join() === got.refs.join() ? start.ivn : typed ?? (start.refs.length ? '' : start.ivn);
+    const v = got.state === 'one' ? got.value : got.state === 'many' ? '' : kept;
+    if ($int.value !== v) { if (first) $int.value = v; else setValue($int, v); }
+    box.classList.toggle('from-ctx', got.state !== 'typed');
+    const many = got.refs.length > 1, which = `context${many ? 's' : ''} ${got.refs.join(', ')}`;
+    const why = got.state === 'one' ? 'from the context'
+      : got.state === 'many' ? `more than one (${got.ivns.join(', ')}), so none is stored`
+      : got.state === 'unknown' ? `${which} ${many ? 'aren’t' : 'isn’t'} recorded yet` : `${which} ${many ? 'have' : 'has'} none: add it on the context sheet`;
+    line.innerHTML = got.state === 'typed' ? '' : `${v ? `<strong>${esc(v)}</strong> ` : ''}<span class="muted">${esc(v || got.state === 'many' ? why : `None yet. ${why.charAt(0).toUpperCase()}${why.slice(1)}`)}</span>`;
   };
-  const put = (v) => { if ($int.value !== v) setValue($int, v); };
-  let was = ints();
-  if (isNew && !$int.value.trim() && was.length === 1) put(was[0]);
-  $ctx.addEventListener('change', () => {
-    const now = ints(), same = now.join() === was.join(), before = was;
-    was = now;
-    if (now.length === 1 && (!same || !$int.value.trim())) put(now[0]);
-    // Nothing to go on now: take off one that came from the contexts, but not one typed by hand
-    else if (now.length !== 1 && !same && before.includes($int.value.trim())) put('');
-  });
+  $int.addEventListener('change', () => { if (!box.classList.contains('from-ctx') && !refsOf($ctx.value).length) typed = $int.value.trim(); });
+  $ctx.addEventListener('change', () => draw(false));
+  draw(true);
 }
 
 /**

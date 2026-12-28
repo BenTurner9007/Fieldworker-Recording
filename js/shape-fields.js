@@ -204,19 +204,61 @@ function surveyLayers(type, cache) {
   }).map(([layer]) => layer);
 }
 
-// ---------- bulk finds and samples: placed by their context and intervention ----------
-// They don't need surveying themselves: once their context's or intervention's shapes are on the
-// survey (slots, site plan, context labels, levels), so are they. A point of their own still counts.
-export const PLACED_BY_CONTEXT = ['bulk', 'sample'];
-/** The context and intervention numbers a bulk find or sample is placed by. ivn: the context's
- *  intervention, if the caller knows it (a bulk find carries its own). */
-const placeOf = (record, ivn) => ({ ctx: bare(record?.context).toLowerCase(), ivn: bare(record?.intervention || ivn).toLowerCase() });
+// ---------- the intervention comes from the context ----------
+// It is only typed on the context. Bulk finds, drawings and models take it from the context(s) they
+// list, so the numbers can't drift apart. The database keeps the same rule (intervention-from-context.sql).
+export const IVN_FROM = { bulk: 'context', drawing: 'contexts', photomodel: 'contexts' };
+/** The context numbers a record lists, tidied: "[1001], 1002" → ['1001', '1002'] */
+export const contextRefs = (r) => [...new Set(`${r?.contexts || ''} ${r?.context || ''}`.split(/[\s,;]+/).map((n) => bare(n).toLowerCase()).filter(Boolean))];
+/**
+ * A record's intervention, from the contexts it lists.
+ * state: 'typed' (no context listed: whatever was typed), 'unknown' (contexts not recorded yet),
+ * 'none' (they have no intervention), 'one', or 'many' (more than one: none is stored).
+ * value: what the record should hold; if the contexts don't say, what it holds already.
+ */
+export function contextIvn(type, record, contexts) {
+  const refs = contextRefs({ [IVN_FROM[type]]: record?.[IVN_FROM[type]] });
+  const known = contexts.filter((c) => !c.deleted && refs.includes(bare(c.number).toLowerCase()));
+  const ivns = [...new Map(known.filter((c) => bare(c.intervention)).map((c) => [bare(c.intervention).toLowerCase(), String(c.intervention).trim()])).values()].sort();
+  const state = !refs.length ? 'typed' : ivns.length === 1 ? 'one' : ivns.length ? 'many' : known.length ? 'none' : 'unknown';
+  return { state, refs, ivns, value: state === 'one' ? ivns[0] : state === 'many' ? '' : record?.intervention ?? '' };
+}
+/**
+ * After a context is saved: the bulk finds, drawings and models that list it and hold a different
+ * intervention now. → [{ rec, value }]. before: the context as it was (null if new).
+ */
+export function ivnFollowers(before, after, records) {
+  const ivn = (c) => bare(c?.intervention).toLowerCase();
+  if (before && ivn(before) === ivn(after) && same(before.number, after.number)) return [];
+  const nos = [before, after].filter(Boolean).map((c) => bare(c.number).toLowerCase());
+  const contexts = [after, ...records.filter((r) => r.type === 'context' && r.id !== after.id)];
+  return records.filter((r) => IVN_FROM[r.type] && !r.deleted && contextRefs({ [IVN_FROM[r.type]]: r[IVN_FROM[r.type]] }).some((n) => nos.includes(n))).map((rec) => {
+    const got = contextIvn(rec.type, rec, contexts);
+    // The context has none now: take off the one that came from it, but not one typed by hand
+    const gone = ['none', 'unknown'].includes(got.state) && ivn(before) && ivn(rec) === ivn(before);
+    return { rec, value: gone ? '' : got.value };
+  }).filter(({ rec, value }) => bare(value).toLowerCase() !== ivn(rec));
+}
+
+// ---------- bulk finds, samples and models: placed by their context ----------
+// They don't need surveying themselves: once their context's label or shapes are on the survey (or
+// their intervention's slot), so are they. A point of their own still counts.
+export const PLACED_BY_CONTEXT = ['bulk', 'sample', 'photomodel'];
+/** The context and intervention numbers such a record is placed by. ivn: the context's
+ *  intervention, if the caller knows it (bulk finds and models carry their own). */
+const placeOf = (record, ivn) => ({ ctx: contextRefs(record), ivn: bare(record?.intervention || ivn).toLowerCase() });
+/** Where "Show on map" goes: the context label first, then the slot, then anything else that is the
+ *  record. layers: the names of the layers its shapes are on. → the ones to go to. */
+export const mapLayers = (layers) => {
+  const best = ['context_labels', 'excavated_slots'].find((l) => layers.includes(l));
+  return best ? [best] : layers;
+};
 /** For each placing type, a test of whether a shape is the record's context or intervention. */
 function placeTests(record, cache, ivn) {
   const { ctx, ivn: i } = placeOf(record, ivn);
   const tests = [];
-  if (ctx) tests.push(['context', new Set(surveyLayers('context', cache)), ctx]);
-  if (i) tests.push(['intervention', new Set(surveyLayers('intervention', cache)), i]);
+  if (ctx.length) tests.push(['context', new Set(surveyLayers('context', cache)), ctx]);
+  if (i) tests.push(['intervention', new Set(surveyLayers('intervention', cache)), [i]]);
   return tests;
 }
 /** context number → its intervention, from the app's context records */
@@ -224,20 +266,26 @@ export const contextInterventions = (records) => new Map((records || []).filter(
   .map((r) => [bare(r.number).toLowerCase(), r.intervention]));
 
 /**
- * (layer, props) → is this shape the record? The same rule as surveyMatches, for zooming the Site plan to it.
+ * (layer, props) → is this a shape to zoom the Site plan to for the record? The same rule as surveyMatches,
+ * but a record found by its context goes to the context's label if there is one, then the slot (mapLayers).
  * record: { number } (a bulk find: { context, material }). null if nothing surveyed could carry it.
  */
 export function surveyMatcher(type, record, cache, ivn = '') {
   const want = new Set(surveyKeys(type, record));
   const layers = new Set(surveyLayers(type, cache));
   const own = want.size && layers.size ? (layer, props) => layers.has(layer) && !isGuess(props) && want.has(shapeKey(type, props)) : null;
+  const nearest = (match) => {
+    const on = match && mapLayers(Object.entries(cache.layers).filter(([l, fs]) => Array.isArray(fs) && fs.some((f) => match(l, f.props))).map(([l]) => l));
+    return on?.length ? (layer, props) => on.includes(layer) && match(layer, props) : match;
+  };
+  if (type === 'context') return nearest(own);
   if (!PLACED_BY_CONTEXT.includes(type)) return own;
   const tests = placeTests(record, cache, ivn).filter(([, l]) => l.size);
   if (!tests.length) return own;
-  const placed = (layer, props) => !isGuess(props) && tests.some(([t, l, n]) => l.has(layer) && shapeKey(t, props) === n);
+  const placed = (layer, props) => !isGuess(props) && tests.some(([t, l, n]) => l.has(layer) && n.includes(shapeKey(t, props)));
   // Its own point if it has one, otherwise where its context / intervention is
   if (own && Object.entries(cache.layers).some(([l, fs]) => fs.some((f) => own(l, f.props)))) return own;
-  return placed;
+  return nearest(placed);
 }
 
 /**
@@ -258,14 +306,14 @@ export function surveyMatches(type, record, cache, ivn = '') {
   const placed = [];
   for (const [t, l, n] of tests) {
     for (const layer of l) {
-      const k = cache.layers[layer].filter((f) => !isGuess(f.props) && shapeKey(t, f.props) === n).length;
-      if (k) placed.push({ layer, n: k, via: t, number: n });
+      const k = cache.layers[layer].filter((f) => !isGuess(f.props) && n.includes(shapeKey(t, f.props))).length;
+      if (k) placed.push({ layer, n: k, via: t, number: n.join(', ') });
     }
   }
   const all = [...new Set([...layers, ...tests.flatMap(([, l]) => [...l])])];
   if (!all.length) return null;
   const { ctx, ivn: i } = placeOf(record, ivn);
-  return { layers: all, hits, placed, ctx, ivn: i };
+  return { layers: all, hits, placed, ctx: ctx.join(', '), ivn: i };
 }
 
 /**
@@ -303,7 +351,7 @@ export function surveyCheck(records, cache) {
     const placed = (r) => {
       if (!placedBy) return false;
       const { ctx, ivn } = placeOf(r, ivns.get(bare(r.context).toLowerCase()));
-      return (ctx && ctxOn.has(ctx)) || (ivn && ivnOn.has(ivn));
+      return ctx.some((c) => ctxOn.has(c)) || (ivn && ivnOn.has(ivn));
     };
     const unlinked = recs.filter((r) => !surveyKeys(type, r).some((k) => onSurvey.has(k)) && !placed(r));
     for (const [n, shapes] of onSurvey) {

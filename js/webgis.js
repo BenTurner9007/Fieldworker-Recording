@@ -18,7 +18,7 @@ import { icon } from './icons.js';
 import { symbolFor, colour, evalLabel, mainColour } from './qgis-style.js';
 import { HACHURE_LAYER, SLOPE_LAYER, isHachures, hachureParts } from './hachures.js';
 import { registerForms } from './custom-forms.js';
-import { shapeNo, OWN_COLUMN, recordToShapes, bulkRecordKeys, bulkShapeKey, PLACED_BY_CONTEXT, surveyCheck } from './shape-fields.js';
+import { shapeNo, OWN_COLUMN, recordToShapes, bulkRecordKeys, bulkShapeKey, PLACED_BY_CONTEXT, surveyCheck, contextRefs, mapLayers, ivnFollowers } from './shape-fields.js';
 import { munsellHex } from './munsell.js';
 import { termsFieldHTML, termsOf } from './terms.js';
 import { depositPack, archiveTypes } from './archive.js';
@@ -962,15 +962,15 @@ function recordsForShape(props) {
   return out;
 }
 
-/** Shapes that are (or carry the number of) a record. Bulk finds and samples with no point of their
- *  own: the shapes of their context and intervention (they don't need surveying), marked via. */
+/** Shapes that are (or carry the number of) a record. Bulk finds, samples, models and drawings with no
+ *  shape of their own: the shapes of their contexts and intervention, marked via. */
 function shapesForRecord(r) {
   const own = ownShapes(r);
-  return own.length || !PLACED_BY_CONTEXT.includes(r.type) ? own : placedShapes(r);
+  return own.length || !(PLACED_BY_CONTEXT.includes(r.type) || r.type === 'drawing') ? own : placedShapes(r);
 }
 function placedShapes(r) {
-  const ctx = bare(r.context);
-  const ctxRec = ctx ? S.records.find((c) => c.type === 'context' && bare(c.number) === ctx) : null;
+  const ctx = contextRefs(r);
+  const ctxRec = ctx.length === 1 ? S.records.find((c) => c.type === 'context' && bare(c.number).toLowerCase() === ctx[0]) : null;
   const ivn = bare(r.intervention || ctxRec?.intervention);
   const hits = [];
   for (const [name, feats] of Object.entries(S.layers)) {
@@ -978,7 +978,7 @@ function placedShapes(r) {
     if (feats.some((f) => f.props && ('find_no' in f.props || 'sample_no' in f.props || 'finds_type' in f.props)) || /find|sample/i.test(name)) continue;
     feats.forEach((f, i) => {
       if (/^auto/i.test(f.props?.context_from || '')) return;
-      if ((ctx && f.props?.context_no != null && bare(f.props.context_no) === ctx) || (ivn && f.props?.intervention_no != null && bare(f.props.intervention_no) === ivn)) hits.push({ name, i, f, via: true });
+      if ((f.props?.context_no != null && ctx.includes(bare(f.props.context_no).toLowerCase())) || (ivn && f.props?.intervention_no != null && bare(f.props.intervention_no) === ivn)) hits.push({ name, i, f, via: true });
     });
   }
   return hits;
@@ -1390,7 +1390,9 @@ function markInList(id) {
 }
 
 function zoomToRecord(r, shapes, quiet = false) {
-  const geoms = shapes.map((s) => s.f.geom);
+  // A context, or a record placed by one: go to the context's label, else the slot, else whatever there is
+  const on = r.type === 'context' || shapes[0]?.via ? mapLayers(shapes.map((s) => s.name)) : null;
+  const geoms = shapes.filter((s) => !on || on.includes(s.name)).map((s) => s.f.geom);
   const pos = posOf(r);
   if (pos && Number.isFinite(Number(pos.easting))) geoms.push({ type: 'Point', coordinates: [Number(pos.easting), Number(pos.northing)] });
   if (r.type === 'walk' && r.track?.segs) for (const s of r.track.segs) if (s.length > 1) geoms.push({ type: 'LineString', coordinates: s.map((p) => [p[0], p[1]]) });
@@ -1573,7 +1575,7 @@ function editRecord(r, opts = {}) {
       tp.logEditor(form, { taken: tp.contextNumbersIn(S.records.filter((x) => x.type === r.type), r.id), pitNo: () => r.number, site: S.project?.siteCode || '', get: () => ({ finalDepth: form.elements.finalDepth?.value, date: form.elements.date?.value }) });
     }
     if (def.fields.some((f) => f.type === 'gcps')) photogram.attachGcps(form, { number: () => r.number, feats: S.layers?.[photogram.GCP_LAYER], saved: r });
-    if (r.type === 'drawing' || r.type === 'photomodel') followContexts(form, S.records.filter((x) => x.type === 'context'));
+    followContexts(form, r.type, S.records.filter((x) => x.type === 'context'));
     S.dirty = !!opts.draft;
     form.oninput = form.onchange = () => {
       S.dirty = true;
@@ -1647,8 +1649,23 @@ async function saveRecord(original, draft, form) {
     for (const e of edits) await S.sb.rpc('fw_update_gis_feature', { p_site_code: S.project.siteCode, p_layer: e.layer, p_key: String(e.key), p_changes: e.changes });
     if (edits.length) await reloadLayers();
   } catch (err) { console.warn('Shape update skipped:', err); }
+  if (original.type === 'context') await followersFrom(before, original);
   openRecord(original.id, false);
   drawRegister();
+}
+
+// A context's intervention changed: the database has moved its bulk finds, drawings and models too, so fetch those
+async function followersFrom(before, after) {
+  const ids = ivnFollowers(before, after, S.records).map(({ rec }) => rec.id);
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data } = await S.sb.from('fw_records').select('id,type,number,data,updated_at,easting,northing').in('id', ids.slice(i, i + 100));
+    for (const row of data || []) {
+      const rec = S.byId.get(row.id);
+      if (!rec) continue;
+      Object.keys(rec).forEach((k) => delete rec[k]);
+      Object.assign(rec, fromRow(row));
+    }
+  }
 }
 
 /**
